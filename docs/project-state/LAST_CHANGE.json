@@ -1,18 +1,16 @@
 {
   "actor": "root",
   "branch_at_record": "fix/first-login-rotation-20261127",
-  "change_id": "3884b12cb0d6d4414085",
+  "change_id": "c53bd424c1fc3bba89b1",
   "changed_files": [
-    "apps/web/app/(staff)/staff/change-password/page.tsx",
     "supabase/migrations/20261127190737_first_login_password_rotation.sql"
   ],
-  "diff_sha256": "3884b12cb0d6d4414085b78c73f631be291f1ffc84af547bf2a3891fcf9be906",
+  "diff_sha256": "c53bd424c1fc3bba89b1292c4ad7e53dff8744600420a6996a8addb6afafcfcb",
   "domains": [
-    "backend",
-    "web"
+    "backend"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-11-27T19:19:32.162163+00:00",
+  "recorded_at_utc": "2026-11-27T19:22:46.390493+00:00",
   "schema_version": 1,
-  "source_parent": "81b783b4e1792148a8f571629c9ee5745f3f06c3"
+  "source_parent": "b274c984e933ed2f5ed1f33750c392e5c1b98b4c"
 }

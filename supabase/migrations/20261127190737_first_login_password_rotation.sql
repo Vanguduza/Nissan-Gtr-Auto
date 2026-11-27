@@ -53,6 +53,9 @@ $$;
 REVOKE ALL ON FUNCTION private.staff_password_session_is_current(uuid)
 FROM PUBLIC, anon, authenticated, authenticator, service_role;
 
+-- PostgreSQL retains the legacy application function ownership on replacement.
+GRANT EXECUTE ON FUNCTION private.staff_password_session_is_current(uuid) TO postgres;
+
 CREATE FUNCTION private.complete_staff_password_rotation()
 RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER
