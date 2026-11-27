@@ -21,6 +21,38 @@ BEGIN
 END;
 $$;
 
+CREATE TABLE private.staff_password_rotations (
+  user_id uuid PRIMARY KEY REFERENCES public.profiles(id) ON DELETE CASCADE,
+  rotated_at timestamptz NOT NULL
+);
+
+ALTER TABLE private.staff_password_rotations ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE private.staff_password_rotations
+FROM PUBLIC, anon, authenticated, authenticator, service_role;
+
+-- Old and refreshed access tokens can still refer to a pre-rotation session.
+CREATE FUNCTION private.staff_password_session_is_current(p_user_id uuid)
+RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path TO ''
+AS $$
+  SELECT NOT EXISTS (
+    SELECT 1
+    FROM private.staff_password_rotations r
+    WHERE r.user_id = p_user_id
+      AND NOT EXISTS (
+        SELECT 1
+        FROM auth.sessions s
+        WHERE s.user_id = r.user_id
+          AND s.id::text = auth.jwt() ->> 'session_id'
+          AND s.created_at >= r.rotated_at
+      )
+  );
+$$;
+
+REVOKE ALL ON FUNCTION private.staff_password_session_is_current(uuid)
+FROM PUBLIC, anon, authenticated, authenticator, service_role;
+
 CREATE FUNCTION private.complete_staff_password_rotation()
 RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER
@@ -30,6 +62,11 @@ BEGIN
   UPDATE public.profiles
   SET must_change_password = false
   WHERE id = NEW.id AND must_change_password;
+  IF FOUND THEN
+    INSERT INTO private.staff_password_rotations (user_id, rotated_at)
+    VALUES (NEW.id, clock_timestamp())
+    ON CONFLICT (user_id) DO UPDATE SET rotated_at = EXCLUDED.rotated_at;
+  END IF;
   RETURN NEW;
 END;
 $$;
@@ -77,6 +114,7 @@ AS $$
     WHERE sr.user_id = auth.uid()
       AND sr.role = ANY (roles)
       AND NOT p.must_change_password
+      AND private.staff_password_session_is_current(p.id)
   );
 $$;
 
@@ -86,7 +124,11 @@ LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path TO ''
 AS $$
   SELECT COALESCE(
-    (SELECT is_staff AND NOT must_change_password FROM public.profiles WHERE id = auth.uid()),
+    (
+      SELECT is_staff AND NOT must_change_password
+        AND private.staff_password_session_is_current(id)
+      FROM public.profiles WHERE id = auth.uid()
+    ),
     false
   );
 $$;

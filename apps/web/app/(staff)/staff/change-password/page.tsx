@@ -40,13 +40,18 @@ export default function StaffChangePasswordPage() {
       return;
     }
     const { error: clearErr } = await client.rpc("clear_must_change_password");
-    setBusy(false);
     if (clearErr) {
+      setBusy(false);
       setMessage(clearErr.message);
       return;
     }
-    setMessage("Password updated.");
-    router.replace("/staff");
+    const { error: signOutError } = await client.auth.signOut({ scope: "local" });
+    if (signOutError) {
+      setBusy(false);
+      setMessage("Password updated. Sign out and sign in again with your new password.");
+      return;
+    }
+    router.replace("/login");
   }
 
   return (
