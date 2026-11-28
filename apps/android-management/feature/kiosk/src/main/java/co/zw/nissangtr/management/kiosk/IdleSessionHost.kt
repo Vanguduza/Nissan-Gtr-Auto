@@ -183,6 +183,11 @@ fun IdleLockOverlay(
                                 }
                                 else -> {
                                     supabase.signInWithEmail(signedInEmail, password)
+                                    if (supabase.requiresStaffPasswordChange()) {
+                                        password = ""
+                                        supabase.signOut()
+                                        error("Change the temporary password on the main sign-in screen.")
+                                    }
                                     password = ""
                                     onUnlocked()
                                 }
