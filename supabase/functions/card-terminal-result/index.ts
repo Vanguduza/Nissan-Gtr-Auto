@@ -2,6 +2,7 @@
 // committed. Type annotations were stripped by the deploy bundler.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, jsonResponse, requireBearerJwt } from "../_shared/payment_edge.ts";
+import { hasCurrentStaffSession } from "../_shared/current_staff_session.ts";
 function bytesFromBase64(value: string) {
   const normalized = value.replace(/\s+/g, "");
   const raw = atob(normalized);
@@ -90,6 +91,9 @@ Deno.serve(async (req)=>{
     if (userError || !userData.user) return jsonResponse({
       error: "invalid staff session"
     }, 401, cors);
+    if (!await hasCurrentStaffSession(userClient)) return jsonResponse({
+      error: "current staff session required"
+    }, 403, cors);
     const actorId = userData.user.id;
     const admin = createClient(url, serviceRole, {
       auth: {

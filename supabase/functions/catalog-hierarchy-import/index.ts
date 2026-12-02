@@ -13,6 +13,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, jsonResponse, requireBearerJwt } from "../_shared/payment_edge.ts";
+import { hasCurrentStaffSession } from "../_shared/current_staff_session.ts";
 
 type VariantKey = { model_slug: string; variant_slug: string };
 
@@ -22,7 +23,7 @@ function isStaffEmail(email: string | undefined): boolean {
     .split(",")
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
-  if (allow.length === 0) return true; // open to authenticated users until allow-list is set
+  if (allow.length === 0) return true; // optional email restriction; staff RPC is mandatory
   return allow.includes(email.toLowerCase());
 }
 
@@ -108,7 +109,7 @@ Deno.serve(async (req) => {
     if (userErr || !userData.user) {
       return jsonResponse({ error: "Invalid JWT" }, 401, corsHeaders(req));
     }
-    if (!isStaffEmail(userData.user.email)) {
+    if (!await hasCurrentStaffSession(userClient) || !isStaffEmail(userData.user.email)) {
       return jsonResponse({ error: "Not authorized for catalog import" }, 403, corsHeaders(req));
     }
 

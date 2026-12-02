@@ -7,6 +7,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { GetObjectCommand, S3Client } from "npm:@aws-sdk/client-s3@3";
 import { getSignedUrl } from "npm:@aws-sdk/s3-request-presigner@3";
+import { hasCurrentStaffSession } from "../_shared/current_staff_session.ts";
 const B64 = (b: Uint8Array) => {
   let s = "";
   for (const x of b)s += String.fromCharCode(x);
@@ -30,7 +31,8 @@ Deno.serve(async (req)=>{
   });
   const supabaseUrl = Deno.env.get("SUPABASE_URL")?.trim();
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim();
-  if (!supabaseUrl || !serviceKey) return json(503, {
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY")?.trim();
+  if (!supabaseUrl || !serviceKey || !anonKey) return json(503, {
     error: "service unavailable"
   });
   const admin = createClient(supabaseUrl, serviceKey, {
@@ -45,12 +47,12 @@ Deno.serve(async (req)=>{
   if (userError || !userId) return json(401, {
     error: "invalid session"
   });
-  const [{ data: profile }, { data: roles }] = await Promise.all([
-    admin.from("profiles").select("is_staff").eq("id", userId).maybeSingle(),
-    admin.from("staff_roles").select("role").eq("user_id", userId).limit(1)
-  ]);
-  if (profile?.is_staff !== true && (roles?.length ?? 0) === 0) return json(403, {
-    error: "staff access required"
+  const userClient = createClient(supabaseUrl, anonKey, {
+    global: { headers: { Authorization: auth } },
+    auth: { persistSession: false, autoRefreshToken: false }
+  });
+  if (!await hasCurrentStaffSession(userClient)) return json(403, {
+    error: "current staff session required"
   });
   const body = await req.json().catch(()=>({}));
   const publicKeyB64 = String(body.device_public_key_spki_b64 ?? "").trim();
@@ -94,11 +96,14 @@ Deno.serve(async (req)=>{
   if (releaseError || !release?.release_id || !release?.content_key_b64) return json(503, {
     error: "offline catalogue release unavailable"
   });
-  const { data: revoked } = await admin.rpc("catalog_offline_device_is_revoked", {
+  const { data: revoked, error: revokedError } = await admin.rpc("catalog_offline_device_is_revoked", {
     p_release_id: release.release_id,
     p_user_id: userId,
     p_device_key_sha256: deviceHash,
     p_app_flavor: appFlavor
+  });
+  if (revokedError || typeof revoked !== "boolean") return json(503, {
+    error: "device grant verification unavailable"
   });
   if (revoked === true) return json(403, {
     error: "device catalogue grant revoked"
@@ -145,12 +150,17 @@ Deno.serve(async (req)=>{
   }), {
     expiresIn: 21600
   });
-  await admin.rpc("catalog_offline_record_device_grant", {
+  const { error: grantError } = await admin.rpc("catalog_offline_record_device_grant", {
     p_release_id: release.release_id,
     p_user_id: userId,
     p_device_key_sha256: deviceHash,
     p_app_flavor: appFlavor
   });
+  if (grantError) {
+    return json(grantError.code === "42501" ? 403 : 503, {
+      error: grantError.code === "42501" ? "device catalogue grant revoked" : "device grant recording unavailable"
+    });
+  }
   return json(200, {
     release_id: release.release_id,
     version: release.version,
