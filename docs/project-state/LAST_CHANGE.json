@@ -1,17 +1,18 @@
 {
   "actor": "root",
-  "branch_at_record": "fix/gtr-frozen-edge-lock-20261202",
-  "change_id": "8fcb472d3db48c679a52",
+  "branch_at_record": "fix/gtr-repeatable-edge-build-20261202",
+  "change_id": "f44a11ea8a457b1f47d2",
   "changed_files": [
-    "supabase/functions/deno.json",
-    "supabase/functions/deno.lock"
+    ".github/workflows/payment-security.yml",
+    "scripts/check_edge_bundles.py"
   ],
-  "diff_sha256": "8fcb472d3db48c679a52f0f7fdb1fa78e9c6a1e3dff9219bae9457fd1b35262f",
+  "diff_sha256": "f44a11ea8a457b1f47d2ea9a8fbdbec65f115b2236953a8926bf118adf94a79b",
   "domains": [
-    "backend"
+    "ci",
+    "repository"
   ],
-  "intent": "Preserve existing SDK resolution and complete frozen Edge dependencies; 31/31 bundles compile under 1 MiB; 24 unchanged byte-for-byte; no runtime or deployment qualification",
-  "recorded_at_utc": "2026-12-02T06:11:57.289926+00:00",
+  "intent": "Retain reproducible frozen compile-only evidence for all 31 captured Edge functions; no change to admission or function execution",
+  "recorded_at_utc": "2026-12-02T08:11:29.461515+00:00",
   "schema_version": 1,
-  "source_parent": "79a0beb576fc29f2b72df75dcc0a809490f254ee"
+  "source_parent": "2a071525fc702cd22e6462842b7b22f6ff5ae47a"
 }

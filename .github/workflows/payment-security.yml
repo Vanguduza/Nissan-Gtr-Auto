@@ -2,7 +2,7 @@ name: Payment security
 
 on:
   pull_request:
-    paths: ["supabase/functions/**", "services/whatsapp-flows/**", ".github/workflows/payment-security.yml"]
+    paths: ["supabase/functions/**", "scripts/check_edge_bundles.py", "docs/migration/hosted-edge-runtime-inventory-20261125.json", "services/whatsapp-flows/**", ".github/workflows/payment-security.yml"]
   push:
     branches: [main, cursor/erp-cursor-setup-ad25, cursor/deployment-reconciliation-ad25]
   workflow_dispatch:
@@ -19,6 +19,15 @@ jobs:
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
         with:
           deno-version: v2.9.6
+      - name: Compile every captured Edge function with frozen dependencies
+        run: python3 scripts/check_edge_bundles.py --output "${{ runner.temp }}/gtr-edge-bundle-evidence"
+      - name: Retain compile-only function manifest
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: gtr-edge-compile-manifest
+          path: ${{ runner.temp }}/gtr-edge-bundle-evidence/manifest.json
+          if-no-files-found: ignore
       - name: Check current callback contracts
         run: |
           deno check --config supabase/functions/deno.json --frozen \
