@@ -1,16 +1,19 @@
 {
   "actor": "root",
-  "branch_at_record": "fix/gtr-canonical-release-lanes-20261202",
-  "change_id": "f3f4df1085d86cc13c85",
+  "branch_at_record": "fix/gtr-explicit-edge-inventory-20261202",
+  "change_id": "4b9e2644fc9a14b4fde4",
   "changed_files": [
-    "scripts/self_hosted_endpoint_preflight.py"
+    "package.json",
+    "scripts/check_edge_inventory.py",
+    "supabase/config.toml"
   ],
-  "diff_sha256": "f3f4df1085d86cc13c85e66d66f071686441025c9f6ad88308ea7749041e975d",
+  "diff_sha256": "4b9e2644fc9a14b4fde48ae6aaac16dd4daba932dcc5a967e8931cc430f6558e",
   "domains": [
+    "backend",
     "repository"
   ],
-  "intent": "Correct static endpoint artifact coverage to canonical physical Android and iOS release variants; reject duplicate artifact evidence",
-  "recorded_at_utc": "2026-12-02T05:52:04.244401+00:00",
+  "intent": "Make all captured Edge JWT modes explicit and require static source inventory parity without changing effective authentication modes",
+  "recorded_at_utc": "2026-12-02T05:56:16.179236+00:00",
   "schema_version": 1,
-  "source_parent": "c993808e957470676ef45d64a584b0df9f195da5"
+  "source_parent": "08e279fe7a2fed0313a1b3dc0b50a5cd3a95daf0"
 }
