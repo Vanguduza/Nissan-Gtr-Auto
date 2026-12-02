@@ -21,7 +21,7 @@
     "staff:rotate-passwords": "node scripts/provision-canonical-staff.mjs --rotate-passwords",
     "test:promptfoo": "npm --prefix promptfoo run gate",
     "test:web": "playwright test",
-    "test:provenance": "python3 scripts/test_project_truth_guard.py && node --test scripts/test-web-environment.mjs scripts/test-public-production.mjs && python3 scripts/self_hosted_endpoint_preflight.py --self-test && python3 scripts/self_hosted_android_artifact_preflight.py --self-test",
+    "test:provenance": "python3 scripts/test_project_truth_guard.py && node --test scripts/test-web-environment.mjs scripts/test-public-production.mjs && python3 scripts/self_hosted_endpoint_preflight.py --self-test && python3 scripts/self_hosted_android_artifact_preflight.py --self-test && python3 scripts/self_hosted_ios_artifact_preflight.py --self-test",
     "test:web:staff": "playwright test --config playwright.staff.config.ts"
   },
   "engines": {
