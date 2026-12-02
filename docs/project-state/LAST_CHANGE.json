@@ -1,16 +1,16 @@
 {
   "actor": "chatgpt",
-  "branch_at_record": "gtr-android-artifact-evidence-work-20261202",
-  "change_id": "e31f94bf8a20bc5d74b7",
+  "branch_at_record": "gtr-android-evidence-ci-work-20261202",
+  "change_id": "1d1e53c2513d54330ca2",
   "changed_files": [
-    "scripts/self_hosted_android_artifact_preflight.py"
+    "package.json"
   ],
-  "diff_sha256": "e31f94bf8a20bc5d74b7bb5e19227f4b3644d3ea021b103c18c4338164011592",
+  "diff_sha256": "1d1e53c2513d54330ca20e0c0f490f31270b0bf45bc9b4e6472f8e6bd595e26c",
   "domains": [
     "repository"
   ],
-  "intent": "verify-all-android-release-artifact-lanes",
-  "recorded_at_utc": "2026-12-02T03:16:21.046748+00:00",
+  "intent": "regress-migration-artifact-evidence-in-existing-CI",
+  "recorded_at_utc": "2026-12-02T03:18:05.949340+00:00",
   "schema_version": 1,
-  "source_parent": "5b060d557ad3177ed2966b0e9f54393ea88313eb"
+  "source_parent": "2b65634b71d4e654a9edc49a2851a07ce24bd132"
 }
