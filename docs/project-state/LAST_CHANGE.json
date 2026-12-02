@@ -1,19 +1,17 @@
 {
   "actor": "root",
-  "branch_at_record": "fix/gtr-explicit-edge-inventory-20261202",
-  "change_id": "4b9e2644fc9a14b4fde4",
+  "branch_at_record": "fix/gtr-frozen-edge-lock-20261202",
+  "change_id": "8fcb472d3db48c679a52",
   "changed_files": [
-    "package.json",
-    "scripts/check_edge_inventory.py",
-    "supabase/config.toml"
+    "supabase/functions/deno.json",
+    "supabase/functions/deno.lock"
   ],
-  "diff_sha256": "4b9e2644fc9a14b4fde48ae6aaac16dd4daba932dcc5a967e8931cc430f6558e",
+  "diff_sha256": "8fcb472d3db48c679a52f0f7fdb1fa78e9c6a1e3dff9219bae9457fd1b35262f",
   "domains": [
-    "backend",
-    "repository"
+    "backend"
   ],
-  "intent": "Make all captured Edge JWT modes explicit and require static source inventory parity without changing effective authentication modes",
-  "recorded_at_utc": "2026-12-02T05:56:16.179236+00:00",
+  "intent": "Preserve existing SDK resolution and complete frozen Edge dependencies; 31/31 bundles compile under 1 MiB; 24 unchanged byte-for-byte; no runtime or deployment qualification",
+  "recorded_at_utc": "2026-12-02T06:11:57.289926+00:00",
   "schema_version": 1,
-  "source_parent": "08e279fe7a2fed0313a1b3dc0b50a5cd3a95daf0"
+  "source_parent": "79a0beb576fc29f2b72df75dcc0a809490f254ee"
 }
