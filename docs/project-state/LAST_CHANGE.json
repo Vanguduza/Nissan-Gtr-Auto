@@ -1,17 +1,16 @@
 {
   "actor": "root",
-  "branch_at_record": "fix/gtr-ios-artifact-evidence-20261202",
-  "change_id": "9b3f6a3962e0c8150c05",
+  "branch_at_record": "fix/gtr-canonical-release-lanes-20261202",
+  "change_id": "f3f4df1085d86cc13c85",
   "changed_files": [
-    "package.json",
-    "scripts/self_hosted_ios_artifact_preflight.py"
+    "scripts/self_hosted_endpoint_preflight.py"
   ],
-  "diff_sha256": "9b3f6a3962e0c8150c05c56bf34b3b4afb31520c71b4973eac6fbeb66bd9b03d",
+  "diff_sha256": "f3f4df1085d86cc13c85e66d66f071686441025c9f6ad88308ea7749041e975d",
   "domains": [
     "repository"
   ],
-  "intent": "Add offline iOS release IPA evidence checks without altering runtime release admission",
-  "recorded_at_utc": "2026-12-02T04:30:21.677818+00:00",
+  "intent": "Correct static endpoint artifact coverage to canonical physical Android and iOS release variants; reject duplicate artifact evidence",
+  "recorded_at_utc": "2026-12-02T05:52:04.244401+00:00",
   "schema_version": 1,
-  "source_parent": "9c70d6df850d72d9c9df265aeb22da2900fd55dc"
+  "source_parent": "c993808e957470676ef45d64a584b0df9f195da5"
 }

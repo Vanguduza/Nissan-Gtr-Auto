@@ -6,6 +6,7 @@ The expected HTTPS origin must be supplied from the reviewed release record.
 No network, credentials, deployment, or signing actions are performed.
 """
 import argparse
+import hashlib
 import json
 import pathlib
 import re
@@ -16,7 +17,14 @@ import zipfile
 from urllib.parse import urlsplit
 
 RETIRED = ("bicyjghgdnzlnjqxzoud.supabase.co", "gylrgwqyuiwkyykardwc.supabase.co")
-REQUIRED = {"web", "android-customer", "android-delivery", "android-management", "android-pos", "ios-customer"}
+# The canonical POS feature ships inside both management variants. There is
+# no standalone POS release lane. Inspect both distribution formats for every
+# Android application/variant, not a single sample APK per application.
+ANDROID_VARIANTS = ("customer", "delivery", "management-phone", "management-tablet")
+FORMATS = {f"android-{variant}-{ext}": "." + ext
+           for variant in ANDROID_VARIANTS for ext in ("apk", "aab")}
+FORMATS["ios-customer"] = ".ipa"
+REQUIRED = {"web", *FORMATS}
 OPTIONAL = {"catalog-apk"}
 MAX_BYTES = 4 * 1024 ** 3
 MAX_FILES = 100000
@@ -98,19 +106,63 @@ def scan(path, host):
 def audit(origin, artifacts):
     host = host_from_origin(origin)
     if set(artifacts) - REQUIRED - OPTIONAL:
-        raise ValueError("Unknown artifact lane")
+        raise ValueError("Unknown artifact lane; POS is integrated into management phone/tablet")
     results = {}
-    for label in sorted(REQUIRED | set(artifacts)):
-        if label not in artifacts:
-            results[label] = {"status": "MISSING"}
-            continue
+    accepted = {}
+    # Detect duplicate paths, hard links, copied bytes, and overlapping roots
+    # before scanning. A single binary cannot satisfy two physical lanes.
+    conflicts = set()
+    for label, value in sorted(artifacts.items()):
         try:
-            results[label] = scan(artifacts[label], host)
-        except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, NotImplementedError):
+            path = pathlib.Path(value)
+            resolved = path.resolve(strict=True)
+            if resolved != path.absolute() or path.is_symlink():
+                raise ValueError("Noncanonical or symbolic-link path")
+            suffix = FORMATS.get(label, ".apk" if label == "catalog-apk" else None)
+            if suffix is not None and (not path.is_file() or path.suffix.lower() != suffix):
+                raise ValueError("Wrong physical artifact format")
+            if not path.is_dir() and not path.is_file():
+                raise ValueError("Unsupported artifact type")
+            st = path.stat()
+            if path.is_file() and not 0 < st.st_size <= MAX_BYTES:
+                raise ValueError("Artifact byte budget exceeded")
+            digest = None
+            if path.is_file():
+                with path.open("rb") as stream:
+                    digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            for prev, (other, inode, other_digest) in accepted.items():
+                if (resolved == other or resolved in other.parents or other in resolved.parents
+                        or (st.st_dev, st.st_ino) == inode
+                        or (digest is not None and digest == other_digest)):
+                    conflicts.update((label, prev))
+            accepted[label] = (resolved, (st.st_dev, st.st_ino), digest)
+        except (OSError, ValueError, RuntimeError, TypeError):
             results[label] = {"status": "UNSCANNABLE"}
+    for label in sorted(REQUIRED | set(artifacts)):
+        if label in conflicts:
+            results[label] = {"status": "DUPLICATE_OR_OVERLAPPING_ARTIFACT"}
+        elif label not in artifacts:
+            results[label] = {"status": "MISSING"}
+        elif label in accepted:
+            path, inode, digest = accepted[label]
+            try:
+                result = scan(path, host)
+                st = path.stat()
+                if (st.st_dev, st.st_ino) != inode:
+                    raise ValueError("Artifact identity changed during scan")
+                if digest is not None:
+                    with path.open("rb") as stream:
+                        if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+                            raise ValueError("Artifact bytes changed during scan")
+                    result["sha256"] = digest
+                results[label] = result
+            except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, NotImplementedError):
+                results[label] = {"status": "UNSCANNABLE"}
     return {"status": "PASS_STATIC_ONLY" if all(v["status"] == "PASS_STATIC_ONLY" for v in results.values()) else "FAIL",
             "expected_host": host, "artifacts": results, "production_authorized": False,
-            "runtime_traffic_verified": False, "scope": "literal ASCII hostnames in supplied artifact bytes; encoded, generated or remote config requires live verification"}
+            "runtime_traffic_verified": False, "canonical_pos_distribution": ["android-management-phone", "android-management-tablet"],
+            "catalogue_runtime_selection_verified": False,
+            "scope": "literal ASCII hostnames in supplied distinct artifact bytes; no package identity, signature, provenance or runtime acceptance; catalogue runtime selection requires separate live verification"}
 
 class Tests(unittest.TestCase):
     HOST = "backend.gtr.example.com"
@@ -157,13 +209,64 @@ class Tests(unittest.TestCase):
             with zipfile.ZipFile(p, "w", zipfile.ZIP_DEFLATED) as z:
                 z.writestr("artifact", b"https://" + self.HOST.encode())
             self.assertEqual(scan(p, self.HOST)["status"], "PASS_STATIC_ONLY")
+    def complete_lanes(self):
+        artifacts = {}
+        for label in REQUIRED:
+            path = self.root / (label + FORMATS.get(label, ".js"))
+            body = self.HOST.encode() + b"/ " + label.encode()
+            if label in FORMATS:
+                with zipfile.ZipFile(path, "w") as z:
+                    z.writestr("fixture", body)
+            else:
+                path.write_bytes(body)
+            artifacts[label] = path
+        return artifacts
     def test_all_lanes(self):
-        p = self.blob(self.HOST.encode())
-        r = audit("https://" + self.HOST, {k: p for k in REQUIRED})
+        artifacts = self.complete_lanes()
+        r = audit("https://" + self.HOST, artifacts)
         self.assertEqual(r["status"], "PASS_STATIC_ONLY")
+        self.assertEqual(len(r["artifacts"]), 10)
         self.assertFalse(r["production_authorized"])
         self.assertFalse(r["runtime_traffic_verified"])
-        self.assertEqual(audit("https://" + self.HOST, {"web": p})["status"], "FAIL")
+        self.assertFalse(r["catalogue_runtime_selection_verified"])
+        self.assertEqual(len(set(v["sha256"] for v in r["artifacts"].values())), 10)
+    def test_missing_tablet_bundle(self):
+        artifacts = self.complete_lanes()
+        artifacts.pop("android-management-tablet-aab")
+        self.assertEqual(audit("https://" + self.HOST, artifacts)["status"], "FAIL")
+    def test_obsolete_pos_lane_refused(self):
+        with self.assertRaises(ValueError):
+            audit("https://" + self.HOST, {"android-pos": self.blob(self.HOST.encode())})
+    def test_same_file_reused(self):
+        artifacts = self.complete_lanes()
+        artifacts["android-management-tablet-apk"] = artifacts["android-management-phone-apk"]
+        r = audit("https://" + self.HOST, artifacts)
+        self.assertEqual(r["status"], "FAIL")
+        self.assertEqual(r["artifacts"]["android-management-phone-apk"]["status"], "DUPLICATE_OR_OVERLAPPING_ARTIFACT")
+    def test_copied_bytes_refused(self):
+        artifacts = self.complete_lanes()
+        artifacts["android-management-tablet-apk"].write_bytes(artifacts["android-management-phone-apk"].read_bytes())
+        self.assertEqual(audit("https://" + self.HOST, artifacts)["artifacts"]["android-management-tablet-apk"]["status"], "DUPLICATE_OR_OVERLAPPING_ARTIFACT")
+    def test_hardlinked_file_refused(self):
+        artifacts = self.complete_lanes()
+        target = artifacts["android-management-tablet-apk"]
+        target.unlink()
+        target.hardlink_to(artifacts["android-management-phone-apk"])
+        self.assertEqual(audit("https://" + self.HOST, artifacts)["artifacts"]["android-management-tablet-apk"]["status"], "DUPLICATE_OR_OVERLAPPING_ARTIFACT")
+    def test_overlapping_directory_refused(self):
+        artifacts = self.complete_lanes()
+        artifacts["web"] = self.root
+        self.assertEqual(audit("https://" + self.HOST, artifacts)["artifacts"]["web"]["status"], "DUPLICATE_OR_OVERLAPPING_ARTIFACT")
+    def test_wrong_physical_format(self):
+        artifacts = self.complete_lanes()
+        artifacts["android-customer-aab"] = artifacts["android-customer-apk"]
+        self.assertEqual(audit("https://" + self.HOST, artifacts)["artifacts"]["android-customer-aab"]["status"], "UNSCANNABLE")
+    def test_symlinked_parent_refused(self):
+        artifacts = self.complete_lanes()
+        alias = self.root / "alias"
+        alias.symlink_to(self.root, target_is_directory=True)
+        artifacts["android-customer-apk"] = alias / artifacts["android-customer-apk"].name
+        self.assertEqual(audit("https://" + self.HOST, artifacts)["artifacts"]["android-customer-apk"]["status"], "UNSCANNABLE")
     def test_bad_origin(self):
         for v in ("http://" + self.HOST, "https://" + RETIRED[0], "https://" + self.HOST + "/auth", "https://user@" + self.HOST, "https://127.0.0.1"):
             with self.assertRaises(ValueError):
@@ -171,7 +274,7 @@ class Tests(unittest.TestCase):
     def test_corrupt_zip(self):
         p = self.root / "bad.apk"
         p.write_bytes(b"not a zip")
-        self.assertEqual(audit("https://" + self.HOST, {"android-pos": p})["artifacts"]["android-pos"]["status"], "UNSCANNABLE")
+        self.assertEqual(audit("https://" + self.HOST, {"android-management-tablet-apk": p})["artifacts"]["android-management-tablet-apk"]["status"], "UNSCANNABLE")
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
