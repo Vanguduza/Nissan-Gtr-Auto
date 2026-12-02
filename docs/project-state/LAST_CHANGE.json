@@ -1,20 +1,21 @@
 {
-  "actor": "unknown",
-  "branch_at_record": "cursor/android-first-login-rotation-ad25",
-  "change_id": "62cab3c29cd6da18ba1c",
+  "actor": "root",
+  "branch_at_record": "fix/gtr-auth-hook-dependency-20261202",
+  "change_id": "f4f94042f64b8c3ae629",
   "changed_files": [
-    "apps/android-management/app/src/main/java/co/zw/nissangtr/management/MainActivity.kt",
-    "apps/android-management/core/rpc/src/main/java/co/zw/nissangtr/management/rpc/SupabaseRpcClient.kt",
-    "apps/android-management/feature/auth/src/main/java/co/zw/nissangtr/management/auth/AuthSessionViewModel.kt",
-    "apps/android-management/feature/auth/src/main/java/co/zw/nissangtr/management/auth/SignInScreen.kt",
-    "apps/android-management/feature/kiosk/src/main/java/co/zw/nissangtr/management/kiosk/IdleSessionHost.kt"
+    ".github/workflows/payment-security.yml",
+    "supabase/functions/_shared/auth_hook_signature_test.ts",
+    "supabase/functions/auth-send-email-hook/index.ts",
+    "supabase/functions/auth-send-sms-hook/index.ts",
+    "supabase/functions/deno.lock"
   ],
-  "diff_sha256": "62cab3c29cd6da18ba1c373c09297a888a8ca88cd54d8cb2417e9d2f0d1986a1",
+  "diff_sha256": "f4f94042f64b8c3ae629ee4b786875895f08b91a203dd21a349c8f1a8532e21a",
   "domains": [
-    "management-android"
+    "backend",
+    "ci"
   ],
-  "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-11-28T16:51:44.273539+00:00",
+  "intent": "Pin identical Standard Webhooks version directly to npm with frozen integrity; verify independent signature fixtures and remove auth hook ESM network dependency",
+  "recorded_at_utc": "2026-12-02T08:38:40.646932+00:00",
   "schema_version": 1,
-  "source_parent": "7cafac7f042e8f0afaf67782fec43e471e98265d"
+  "source_parent": "c087031da1b420a839ae46ba952ea1cffea7d7f2"
 }

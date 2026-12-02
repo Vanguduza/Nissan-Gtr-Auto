@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { Webhook } from "https://esm.sh/standardwebhooks@1.0.0?target=deno";
+import { Webhook } from "npm:standardwebhooks@1.0.0";
 import { getSmsGatewayConfig, sendSms } from "../_shared/sms_gateway.ts";
 
 type SmsHookPayload = {
