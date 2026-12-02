@@ -9,6 +9,7 @@
  */
 
 import { allowUnverifiedLocal } from "./local_env.ts";
+import { publicProjectOrigin } from "./public_project_origin.ts";
 
 const ALLOWED_ORIGINS = new Set([
   "https://nissangtrauto.co.zw",
@@ -493,39 +494,12 @@ export function contipayWebhookContract(): { signatureHeader: string } | null {
   return { signatureHeader };
 }
 
-/**
- * The private data API origin and externally reachable callback origin are
- * different in the one-install shared Edge runtime. The latter must be
- * supplied by trusted project configuration, never by an incoming request.
- */
+/** Generate externally reachable provider callbacks from trusted project configuration. */
 export function defaultWebhookUrl(functionName: string): string {
   if (!/^[a-z][a-z0-9-]{1,47}$/.test(functionName)) {
     throw new Error("Invalid payment webhook function name");
   }
-  const sharedProject = Boolean(Deno.env.get("DIAL_PROJECT_ID")?.trim());
-  const configuredPublic = Deno.env.get("SUPABASE_PUBLIC_URL")?.trim();
-  if (sharedProject && !configuredPublic) {
-    throw new Error("Shared Edge payment callbacks require the project public HTTPS origin");
-  }
-  const value = configuredPublic || Deno.env.get("SUPABASE_URL")?.trim() || "";
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    throw new Error("Payment callback origin is missing or invalid");
-  }
-  const host = url.hostname.toLowerCase();
-  if (
-    url.protocol !== "https:" || url.username || url.password || url.port ||
-    url.pathname !== "/" || url.search || url.hash ||
-    !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/.test(host) ||
-    /^\d+(?:\.\d+)+$/.test(host) ||
-    /\.(?:internal|local|localhost|invalid|test|example)$/.test(host) ||
-    (sharedProject && (host === "supabase.co" || host.endsWith(".supabase.co")))
-  ) {
-    throw new Error("Payment callbacks require a valid public HTTPS project origin");
-  }
-  return `${url.origin}/functions/v1/${functionName}`;
+  return `${publicProjectOrigin()}/functions/v1/${functionName}`;
 }
 
 export function normalizeEcocashMsisdn(raw: string): string | null {
