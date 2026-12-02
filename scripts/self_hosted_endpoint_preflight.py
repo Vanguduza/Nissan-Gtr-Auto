@@ -48,20 +48,28 @@ def scan(path, host):
         if count > MAX_FILES:
             raise ValueError("Artifact file-count budget exceeded")
         tail = b""
+        offset = 0
+        # Retain enough bytes for a hostname and both boundary characters.
+        # A truncated window's first byte is not necessarily a hostname boundary.
+        overlap = max(len(n.encode()) for n in names) + 2
         while True:
             part = stream.read(CHUNK)
             total += len(part)
             if total > MAX_BYTES:
                 raise ValueError("Artifact byte budget exceeded")
             data = tail + part
-            # Keep a boundary byte on either side of the retained match window.
-            limit = len(data) if not part else max(0, len(data) - 512)
             for name, regex in patterns.items():
                 if not found[name]:
-                    found[name] = any(m.end() <= limit for m in regex.finditer(data))
+                    found[name] = any(
+                        (offset == 0 or m.start() > 0)
+                        and (not part or m.end() < len(data))
+                        for m in regex.finditer(data)
+                    )
             if not part:
                 break
-            tail = data[max(0, limit - 512):]
+            discard = max(0, len(data) - overlap)
+            offset += discard
+            tail = data[discard:]
     if path.is_dir():
         for item in path.rglob("*"):
             if item.is_symlink():
@@ -125,6 +133,24 @@ class Tests(unittest.TestCase):
         self.assertEqual(scan(self.blob(self.HOST.encode() + b".other.com"), self.HOST)["status"], "FAIL")
     def test_cross_chunk(self):
         self.assertEqual(scan(self.blob(b" " * (CHUNK - 4) + self.HOST.encode() + b"/"), self.HOST)["status"], "PASS_STATIC_ONLY")
+    def test_truncated_prefix_boundary(self):
+        # Regression: an earlier retained window began inside a longer hostname.
+        body = b" " * (CHUNK - 1025) + b"x" + self.HOST.encode() + b"/" + b" " * 1100
+        self.assertFalse(scan(self.blob(body), self.HOST)["expected_host_present"])
+    def test_stream_boundary_matrix(self):
+        # Exercise both sides of chunk boundaries and EOF, including windows
+        # whose retained prefix begins inside a longer domain.
+        for name in (self.HOST, RETIRED[0]):
+            for offset in range(-len(name)-4, 5):
+                for prefix, suffix, expected in (
+                    (b"/", b"/", True), (b"x", b"/", False),
+                    (b"/", b".extra", False), (b"/", b"", True),
+                ):
+                    with self.subTest(name=name, offset=offset, prefix=prefix, suffix=suffix):
+                        body = b" " * (CHUNK + offset - 1) + prefix + name.encode() + suffix
+                        r = scan(self.blob(body), self.HOST)
+                        actual = r["expected_host_present"] if name == self.HOST else name in r["hosted_hosts_present"]
+                        self.assertEqual(actual, expected)
     def test_archives(self):
         for ext in (".apk", ".aab", ".ipa"):
             p = self.root / ("app" + ext)

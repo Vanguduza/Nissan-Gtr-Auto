@@ -1,16 +1,16 @@
 {
   "actor": "chatgpt",
-  "branch_at_record": "gtr-android-evidence-ci-work-20261202",
-  "change_id": "1d1e53c2513d54330ca2",
+  "branch_at_record": "gtr-streaming-artifact-correction-20261202",
+  "change_id": "f32ad15a4610d81e23c7",
   "changed_files": [
-    "package.json"
+    "scripts/self_hosted_endpoint_preflight.py"
   ],
-  "diff_sha256": "1d1e53c2513d54330ca20e0c0f490f31270b0bf45bc9b4e6472f8e6bd595e26c",
+  "diff_sha256": "f32ad15a4610d81e23c75acba71edcfba4745987d16149457bda106c7b979a88",
   "domains": [
     "repository"
   ],
-  "intent": "regress-migration-artifact-evidence-in-existing-CI",
-  "recorded_at_utc": "2026-12-02T03:18:05.949340+00:00",
+  "intent": "correct-streaming-hostname-boundaries",
+  "recorded_at_utc": "2026-12-02T03:58:36.557864+00:00",
   "schema_version": 1,
-  "source_parent": "2b65634b71d4e654a9edc49a2851a07ce24bd132"
+  "source_parent": "b3ac8b8aef9d60300714bfc00e6076061b0184da"
 }
