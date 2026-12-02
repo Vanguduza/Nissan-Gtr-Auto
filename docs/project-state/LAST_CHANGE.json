@@ -1,20 +1,24 @@
 {
-  "actor": "unknown",
-  "branch_at_record": "cursor/android-first-login-rotation-ad25",
-  "change_id": "62cab3c29cd6da18ba1c",
+  "actor": "chatgpt",
+  "branch_at_record": "fix/self-hosted-migration-provenance-20261202",
+  "change_id": "ab5227de37aa9a5094b6",
   "changed_files": [
-    "apps/android-management/app/src/main/java/co/zw/nissangtr/management/MainActivity.kt",
-    "apps/android-management/core/rpc/src/main/java/co/zw/nissangtr/management/rpc/SupabaseRpcClient.kt",
-    "apps/android-management/feature/auth/src/main/java/co/zw/nissangtr/management/auth/AuthSessionViewModel.kt",
-    "apps/android-management/feature/auth/src/main/java/co/zw/nissangtr/management/auth/SignInScreen.kt",
-    "apps/android-management/feature/kiosk/src/main/java/co/zw/nissangtr/management/kiosk/IdleSessionHost.kt"
+    "docs/migration/edge-cutover-acceptance.md",
+    "docs/migration/hosted-edge-runtime-inventory-20261125.json",
+    "scripts/self_hosted_endpoint_preflight.py",
+    "scripts/tests/self_hosted_callback_helpers.mjs",
+    "scripts/tests/self_hosted_callback_origin.mjs",
+    "scripts/tests/self_hosted_payment_handlers.mjs",
+    "supabase/functions/_shared/payment_edge.ts"
   ],
-  "diff_sha256": "62cab3c29cd6da18ba1c373c09297a888a8ca88cd54d8cb2417e9d2f0d1986a1",
+  "diff_sha256": "ab5227de37aa9a5094b66bd9782a37bcd192c8bea282c9bd11345ee6227185a4",
   "domains": [
-    "management-android"
+    "backend",
+    "documentation",
+    "repository"
   ],
-  "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-11-28T16:51:44.273539+00:00",
+  "intent": "consolidate-reviewed-migration-candidate",
+  "recorded_at_utc": "2026-12-02T02:58:23.358240+00:00",
   "schema_version": 1,
-  "source_parent": "7cafac7f042e8f0afaf67782fec43e471e98265d"
+  "source_parent": "867902a121a040c660751665250b89c190d22d03"
 }
