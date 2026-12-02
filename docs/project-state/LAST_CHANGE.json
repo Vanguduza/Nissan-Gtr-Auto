@@ -1,20 +1,16 @@
 {
   "actor": "chatgpt",
-  "branch_at_record": "gtr-email-origin-work-20261202",
-  "change_id": "0a77d07c2f02b09ab455",
+  "branch_at_record": "gtr-android-artifact-evidence-work-20261202",
+  "change_id": "e31f94bf8a20bc5d74b7",
   "changed_files": [
-    "scripts/tests/self_hosted_auth_email_hook.mjs",
-    "supabase/functions/_shared/payment_edge.ts",
-    "supabase/functions/_shared/public_project_origin.ts",
-    "supabase/functions/auth-send-email-hook/index.ts"
+    "scripts/self_hosted_android_artifact_preflight.py"
   ],
-  "diff_sha256": "0a77d07c2f02b09ab4556ff57b9a242c123dee37eb242559887c521cd38e1008",
+  "diff_sha256": "e31f94bf8a20bc5d74b7bb5e19227f4b3644d3ea021b103c18c4338164011592",
   "domains": [
-    "backend",
     "repository"
   ],
-  "intent": "preserve-public-auth-email-verification-origin",
-  "recorded_at_utc": "2026-12-02T03:03:01.755585+00:00",
+  "intent": "verify-all-android-release-artifact-lanes",
+  "recorded_at_utc": "2026-12-02T03:16:21.046748+00:00",
   "schema_version": 1,
-  "source_parent": "3a9b9cfa8ea41895462d10c53d5266c93c667431"
+  "source_parent": "5b060d557ad3177ed2966b0e9f54393ea88313eb"
 }
