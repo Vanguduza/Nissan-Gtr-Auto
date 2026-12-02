@@ -28,14 +28,12 @@ jobs:
           name: gtr-edge-compile-manifest
           path: ${{ runner.temp }}/gtr-edge-bundle-evidence/manifest.json
           if-no-files-found: ignore
-      - name: Check current callback contracts
-        run: |
-          deno check --config supabase/functions/deno.json --frozen \
-            supabase/functions/ecocash-webhook/index.ts \
-            supabase/functions/contipay-webhook/index.ts \
-            supabase/functions/paynow-webhook/index.ts \
-            supabase/functions/contipay-initiate/index.ts \
-            supabase/functions/render-branded-doc/index.ts
+      - name: Typecheck every Edge entrypoint with frozen dependencies
+        working-directory: supabase/functions
+        run: deno check --frozen-lockfile --node-modules-dir=none */index.ts
+      - name: Payroll heartbeat regression without network or credentials
+        working-directory: supabase/functions
+        run: deno test --frozen-lockfile --node-modules-dir=none process-payroll-schedules/heartbeat_test.ts
       - name: Exercise status, auth and local-mode refusal
         run: |
           deno test --config supabase/functions/deno.json --frozen --allow-env \

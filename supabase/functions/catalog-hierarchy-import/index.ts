@@ -11,7 +11,7 @@
  * Server uses service role for upserts after verifying the caller JWT.
  */
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, jsonResponse, requireBearerJwt } from "../_shared/payment_edge.ts";
 
 type VariantKey = { model_slug: string; variant_slug: string };
@@ -62,7 +62,7 @@ function filterBundle(
 }
 
 async function upsertTable(
-  admin: ReturnType<typeof createClient>,
+  admin: SupabaseClient,
   table: string,
   rows: unknown,
   onConflict: string,

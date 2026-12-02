@@ -1,18 +1,28 @@
 {
   "actor": "root",
-  "branch_at_record": "fix/gtr-repeatable-edge-build-20261202",
-  "change_id": "f44a11ea8a457b1f47d2",
+  "branch_at_record": "fix/gtr-complete-edge-typecheck-20261202",
+  "change_id": "df56ed078ac4ea899bd3",
   "changed_files": [
     ".github/workflows/payment-security.yml",
-    "scripts/check_edge_bundles.py"
+    "supabase/functions/_shared/meili_search.ts",
+    "supabase/functions/_shared/receipt_pdf.ts",
+    "supabase/functions/card-terminal-result/index.ts",
+    "supabase/functions/catalog-hierarchy-import/index.ts",
+    "supabase/functions/catalog-live-r2/index.ts",
+    "supabase/functions/catalog-offline-release/index.ts",
+    "supabase/functions/process-payroll-schedules/heartbeat.ts",
+    "supabase/functions/process-payroll-schedules/heartbeat_test.ts",
+    "supabase/functions/process-payroll-schedules/index.ts",
+    "supabase/functions/render-payment-resolution-letter/index.ts",
+    "supabase/functions/whatsapp-webhook/index.ts"
   ],
-  "diff_sha256": "f44a11ea8a457b1f47d2ea9a8fbdbec65f115b2236953a8926bf118adf94a79b",
+  "diff_sha256": "df56ed078ac4ea899bd31cf734cc17eb8ebb545125c4c92bfb742a7cbd8d57a2",
   "domains": [
-    "ci",
-    "repository"
+    "backend",
+    "ci"
   ],
-  "intent": "Retain reproducible frozen compile-only evidence for all 31 captured Edge functions; no change to admission or function execution",
-  "recorded_at_utc": "2026-12-02T08:11:29.461515+00:00",
+  "intent": "Correct all Edge type errors and best-effort payroll heartbeat; verify all 31 frozen entrypoints, bundles and synthetic SDK tests; no live provider invocation",
+  "recorded_at_utc": "2026-12-02T08:21:05.573097+00:00",
   "schema_version": 1,
-  "source_parent": "2a071525fc702cd22e6462842b7b22f6ff5ae47a"
+  "source_parent": "60445fa2275398077bd2d73a55df97071ee63699"
 }

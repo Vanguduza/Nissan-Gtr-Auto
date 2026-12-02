@@ -61,7 +61,7 @@ Deno.serve(async (req)=>{
   ].includes(appFlavor)) return json(400, {
     error: "device key and app flavor required"
   });
-  let spki: Uint8Array;
+  let spki: Uint8Array<ArrayBuffer>;
   try {
     spki = fromB64(publicKeyB64);
   } catch  {
@@ -103,7 +103,7 @@ Deno.serve(async (req)=>{
   if (revoked === true) return json(403, {
     error: "device catalogue grant revoked"
   });
-  let contentKey: Uint8Array;
+  let contentKey: Uint8Array<ArrayBuffer>;
   try {
     contentKey = fromB64(String(release.content_key_b64));
   } catch  {

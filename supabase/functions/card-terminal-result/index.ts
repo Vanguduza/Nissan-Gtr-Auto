@@ -2,14 +2,14 @@
 // committed. Type annotations were stripped by the deploy bundler.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, jsonResponse, requireBearerJwt } from "../_shared/payment_edge.ts";
-function bytesFromBase64(value) {
+function bytesFromBase64(value: string) {
   const normalized = value.replace(/\s+/g, "");
   const raw = atob(normalized);
   return Uint8Array.from(raw, (ch)=>ch.charCodeAt(0));
 }
-function normalizedPayload(input) {
-  const p = input ?? {};
-  const nullable = (key)=>{
+function normalizedPayload(input: unknown) {
+  const p = input && typeof input === "object" ? input as Record<string, unknown> : {};
+  const nullable = (key: string)=>{
     const value = p[key];
     return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
   };
@@ -64,7 +64,7 @@ Deno.serve(async (req)=>{
     const url = Deno.env.get("SUPABASE_URL");
     const anon = Deno.env.get("SUPABASE_ANON_KEY");
     const serviceRole = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim();
-    if (!serviceRole) return jsonResponse({
+    if (!url || !anon || !serviceRole) return jsonResponse({
       error: "card terminal verifier is not configured"
     }, 503, cors);
     const body = await req.json();
