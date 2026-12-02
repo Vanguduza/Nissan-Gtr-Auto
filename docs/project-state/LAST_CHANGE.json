@@ -1,26 +1,21 @@
 {
   "actor": "root",
-  "branch_at_record": "fix/gtr-device-revocation-and-staff-session-20261202",
-  "change_id": "6bceac4093def1ebc00f",
+  "branch_at_record": "fix/gtr-auth-hook-dependency-20261202",
+  "change_id": "f4f94042f64b8c3ae629",
   "changed_files": [
     ".github/workflows/payment-security.yml",
-    "scripts/verify-database-baseline.py",
-    "supabase/functions/_shared/current_staff_session.ts",
-    "supabase/functions/_shared/current_staff_session_test.ts",
-    "supabase/functions/card-terminal-result/index.ts",
-    "supabase/functions/catalog-hierarchy-import/index.ts",
-    "supabase/functions/catalog-offline-release/index.ts",
-    "supabase/migrations/20261202083000_preserve_catalogue_device_revocation.sql",
-    "supabase/tests/catalogue_device_revocation_smoke.sql"
+    "supabase/functions/_shared/auth_hook_signature_test.ts",
+    "supabase/functions/auth-send-email-hook/index.ts",
+    "supabase/functions/auth-send-sms-hook/index.ts",
+    "supabase/functions/deno.lock"
   ],
-  "diff_sha256": "6bceac4093def1ebc00f3ecbe1a420d5612d246ea7b8635a4d12a375087a4950",
+  "diff_sha256": "f4f94042f64b8c3ae629ee4b786875895f08b91a203dd21a349c8f1a8532e21a",
   "domains": [
     "backend",
-    "ci",
-    "repository"
+    "ci"
   ],
-  "intent": "Enforce canonical current staff session in privileged terminal/catalogue Edge lanes and preserve revoked offline catalogue grants with a forward SQL migration and rollback-only regression",
-  "recorded_at_utc": "2026-12-02T08:29:17.155294+00:00",
+  "intent": "Pin identical Standard Webhooks version directly to npm with frozen integrity; verify independent signature fixtures and remove auth hook ESM network dependency",
+  "recorded_at_utc": "2026-12-02T08:38:40.646932+00:00",
   "schema_version": 1,
-  "source_parent": "a35bbea8daf97752e5de9845387f0f6095494927"
+  "source_parent": "c087031da1b420a839ae46ba952ea1cffea7d7f2"
 }

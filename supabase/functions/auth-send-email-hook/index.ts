@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { Webhook } from "https://esm.sh/standardwebhooks@1.0.0?target=deno";
+import { Webhook } from "npm:standardwebhooks@1.0.0";
 import { getEmailSendConfig, sendEmail } from "../_shared/email_send.ts";
 import { publicProjectOrigin } from "../_shared/public_project_origin.ts";
 

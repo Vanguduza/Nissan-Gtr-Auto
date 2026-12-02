@@ -31,9 +31,9 @@ jobs:
       - name: Typecheck every Edge entrypoint with frozen dependencies
         working-directory: supabase/functions
         run: deno check --frozen-lockfile --node-modules-dir=none */index.ts
-      - name: Payroll heartbeat and staff-session regression without network or credentials
+      - name: Payroll heartbeat, staff-session and Auth hook signature regression without network or credentials
         working-directory: supabase/functions
-        run: deno test --frozen-lockfile --node-modules-dir=none process-payroll-schedules/heartbeat_test.ts _shared/current_staff_session_test.ts
+        run: deno test --frozen-lockfile --node-modules-dir=none process-payroll-schedules/heartbeat_test.ts _shared/current_staff_session_test.ts _shared/auth_hook_signature_test.ts
       - name: Exercise status, auth and local-mode refusal
         run: |
           deno test --config supabase/functions/deno.json --frozen --allow-env \
