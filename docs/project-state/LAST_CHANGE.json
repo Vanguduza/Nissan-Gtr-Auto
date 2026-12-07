@@ -1,26 +1,19 @@
 {
   "actor": "ChatGPT",
-  "branch_at_record": "fix/core-powersync-issuer-20261207",
-  "change_id": "b7a6fe529836cef8fd62",
+  "branch_at_record": "fix/core-powersync-android-sdk-20261207",
+  "change_id": "6f57f7f3a4dc78d33be1",
   "changed_files": [
     ".github/workflows/ci.yml",
-    "powersync/README.md",
-    "powersync/credential-issuer/issuer.mjs",
-    "powersync/credential-issuer/issuer.test.mjs",
-    "powersync/credential-issuer/server.mjs",
-    "scripts/verify-database-baseline.py",
-    "supabase/migrations/20261207171000_management_sync_session_entitlement.sql",
-    "supabase/tests/management_sync_session_entitlement_smoke.sql"
+    "apps/android-management/feature/pos/src/main/java/co/zw/nissangtr/management/pos/offline/SqlCipherOfflinePosStore.kt"
   ],
-  "diff_sha256": "b7a6fe529836cef8fd628dbb4f419da84f70f9206c1e322dcd16b4f06821c976",
+  "diff_sha256": "6f57f7f3a4dc78d33be16217b98c2e6c83d5c3e72f92ec3339463cd3a9fbd033",
   "domains": [
-    "backend",
     "ci",
-    "documentation",
+    "management-android",
     "repository"
   ],
-  "intent": "Implement bounded dedicated PowerSync credential issuer and active session role entitlement RPC with isolated tests; no activation",
-  "recorded_at_utc": "2026-12-07T17:14:30.802692+00:00",
+  "intent": "Correct Kotlin 2.3 mixed SQL bind array inference and prevent disposable Supabase CI startup collision after registry failure",
+  "recorded_at_utc": "2026-12-07T18:06:25.301014+00:00",
   "schema_version": 1,
-  "source_parent": "c01664410c6ed08e318e4add214457a1b1c6162d"
+  "source_parent": "810c44c503fb6479ef750d28ab8825e730a79566"
 }
