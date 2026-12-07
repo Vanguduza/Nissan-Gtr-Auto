@@ -1,20 +1,19 @@
 {
   "actor": "ChatGPT",
-  "branch_at_record": "fix/core-payroll-heartbeat-20261207",
-  "change_id": "a9e28eedc82e888ab2b9",
+  "branch_at_record": "fix/core-device-revocation-20261207",
+  "change_id": "cd86742fb0e0bd183a0e",
   "changed_files": [
-    ".github/workflows/payment-security.yml",
-    "supabase/functions/process-payroll-schedules/heartbeat.ts",
-    "supabase/functions/process-payroll-schedules/heartbeat_test.ts",
-    "supabase/functions/process-payroll-schedules/index.ts"
+    "scripts/verify-database-baseline.py",
+    "supabase/migrations/20261202083000_preserve_catalogue_device_revocation.sql",
+    "supabase/tests/catalogue_device_revocation_smoke.sql"
   ],
-  "diff_sha256": "a9e28eedc82e888ab2b95d0e6f5b08b106e70449d7088700c9119e1c264d7d7a",
+  "diff_sha256": "cd86742fb0e0bd183a0ecead4e5d2743830ed5c69e32cddb03aee55b5e6a122b",
   "domains": [
     "backend",
-    "ci"
+    "repository"
   ],
-  "intent": "Preserve committed payroll work on best-effort heartbeat errors and verify the native RPC thenable with focused offline and CI regressions",
-  "recorded_at_utc": "2026-12-07T11:56:03.571288+00:00",
+  "intent": "Reconcile previously verified device grant revocation migration and exercise its rollback-isolated SQL smoke in normal database CI",
+  "recorded_at_utc": "2026-12-07T12:12:04.356769+00:00",
   "schema_version": 1,
-  "source_parent": "984d4cc143e8a278d8647afef1c0070fe0279834"
+  "source_parent": "70d39685e8c6ea03814bcad970610fa94555a42e"
 }
