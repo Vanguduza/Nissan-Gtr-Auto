@@ -46,3 +46,12 @@ The management application compatibility branch pins PowerSync 1.11.2, AndroidX 
 Vendor artifact inspection verified 16 KB ELF segment alignment for the ARM64 and x86-64 PowerSync 0.4.12 native extension and AndroidX bundled SQLite JNI library. The PowerSync 32-bit variants retain 4 KB alignment; the existing artifact verification policy checks the supported 64-bit variants. The complete APK still requires its existing alignment and build verification.
 
 The SDK compatibility unit test checks schema construction and compiles the stable subscribe and disconnectAndClear APIs. It does not open a database, authorize a session, or claim encrypted cache and device lifecycle readiness. Existing offline POS writes remain RPC intents. Do not connect the SDK to production until the credential issuer, app-session transitions, secure storage and actual device tests are qualified.
+
+
+## Encrypted management read-cache candidate
+
+The isolated `core:sync-cache` Android module uses the vendor's encrypted database factory (SQLite3 Multiple Ciphers, version 1.11.2) and compile SDK 36. The schema has the same 20 table names and 105 explicit non-ID columns as the qualified management-read contract; PowerSync supplies implicit IDs. Decimal columns are represented as text rather than rounded client-side floating point. Coordinates are real and booleans integer. Actual wire type conversion remains to be qualified against PostgreSQL.
+
+The cache is disposable and distinct from the durable encrypted POS outbox. It uses a newly generated random passphrase held only in memory, a unique directory in Android no-backup storage, no persisted credentials, and a hard clear/close/delete operation. This intentionally does not retain replicated business reads across process restarts. Abandoned ciphertext has no persisted key; stale directory cleanup and cancellation/account/role transition integration must be qualified before enabling the cache in the application. The current module is not wired to the app and does not open a network connection.
+
+The native 16KB emulator workflow retains the existing SQLCipher legacy outbox upgrade checks and adds two tests for the new module: native encrypted file write/read/reopen and wrong-key rejection, plus opening all 20 PowerSync views, restricted table lookup, and disposal of the cache directory. Do not infer native test success from source inspection alone.

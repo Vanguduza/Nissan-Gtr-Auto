@@ -1,19 +1,25 @@
 {
   "actor": "ChatGPT",
-  "branch_at_record": "fix/core-powersync-android-sdk-20261207",
-  "change_id": "6f57f7f3a4dc78d33be1",
+  "branch_at_record": "fix/core-powersync-encrypted-cache-20261207",
+  "change_id": "c9fbba3420ffb7c65728",
   "changed_files": [
-    ".github/workflows/ci.yml",
-    "apps/android-management/feature/pos/src/main/java/co/zw/nissangtr/management/pos/offline/SqlCipherOfflinePosStore.kt"
+    ".github/workflows/android-native-16k.yml",
+    "apps/android-management/core/sync-cache/build.gradle.kts",
+    "apps/android-management/core/sync-cache/src/androidTest/java/co/zw/nissangtr/management/sync/EncryptedManagementCacheTest.kt",
+    "apps/android-management/core/sync-cache/src/main/java/co/zw/nissangtr/management/sync/EncryptedManagementCache.kt",
+    "apps/android-management/core/sync-cache/src/main/java/co/zw/nissangtr/management/sync/ManagementSyncSchema.kt",
+    "apps/android-management/settings.gradle.kts",
+    "powersync/README.md"
   ],
-  "diff_sha256": "6f57f7f3a4dc78d33be16217b98c2e6c83d5c3e72f92ec3339463cd3a9fbd033",
+  "diff_sha256": "c9fbba3420ffb7c65728f3b82e14202a9530e6b2223415546d0ca501f73ba918",
   "domains": [
     "ci",
+    "documentation",
     "management-android",
     "repository"
   ],
-  "intent": "Correct Kotlin 2.3 mixed SQL bind array inference and prevent disposable Supabase CI startup collision after registry failure",
-  "recorded_at_utc": "2026-12-07T18:06:25.301014+00:00",
+  "intent": "Implement isolated vendor-encrypted management read cache and actual 16KB native encryption/lifecycle tests; preserve POS outbox and no live connection",
+  "recorded_at_utc": "2026-12-07T18:23:31.375322+00:00",
   "schema_version": 1,
-  "source_parent": "810c44c503fb6479ef750d28ab8825e730a79566"
+  "source_parent": "7e14014622c55498b656ee787da86e0aa87e7607"
 }
