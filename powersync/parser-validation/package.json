@@ -1,0 +1,8 @@
+{
+  "name": "gtr-management-sync-parser-validation",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@powersync/service-sync-rules": "0.45.3"
+  }
+}
