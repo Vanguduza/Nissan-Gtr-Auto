@@ -66,6 +66,15 @@ def configuration_errors(app: str, config: dict[str, str]) -> list[str]:
         client_id = config.get("GOOGLE_WEB_CLIENT_ID", "").strip()
         if not re.fullmatch(r"[0-9]+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com", client_id):
             errors.append("GOOGLE_WEB_CLIENT_ID must configure the customer Google sign-in client.")
+    if app == "management-android":
+        sync = config.get("GTR_SYNC_PUBLIC_URL", "").strip()
+        # Blank preserves the existing authorized RPC-only mode. A configured
+        # sync origin must match the management app's explicit build contract.
+        if sync and (
+            not re.fullmatch(r"https://[a-z0-9-]+\.nissangtrauto\.co\.zw", sync)
+            or sync == "https://api.nissangtrauto.co.zw"
+        ):
+            errors.append("GTR_SYNC_PUBLIC_URL must be a dedicated HTTPS sync origin.")
     if app == "delivery-android":
         route = config.get("ROUTING_BASE_URL", "").strip()
         if not https_endpoint(route) or urlparse(route).hostname == "router.project-osrm.org":
