@@ -1,26 +1,26 @@
 {
   "actor": "ChatGPT",
-  "branch_at_record": "fix/core-ecosystem-pos-integrity-20261207",
-  "change_id": "d27ab7b5f8dae70a0fd0",
+  "branch_at_record": "fix/core-receipt-public-origin-20261207",
+  "change_id": "b3039370175b6bb86eb7",
   "changed_files": [
-    "apps/android-management/feature/pos/src/main/java/co/zw/nissangtr/management/pos/offline/bundle/OfflineCatalogBundle.kt",
-    "apps/android-management/feature/pos/src/test/java/co/zw/nissangtr/management/pos/offline/bundle/OfflineCatalogBundleTest.kt",
-    "apps/web/lib/pos/offline/catalog.ts",
-    "apps/web/tests/offline-catalog-integrity.test.ts",
-    "data-pipeline/scripts/build_pos_offline_bundle.py",
-    "data-pipeline/tests/test_pos_offline_bundle.py",
-    "docs/guides/self-hosted-ecosystem-continuation.md"
+    ".github/workflows/payment-security.yml",
+    "supabase/functions/_shared/local_env.ts",
+    "supabase/functions/_shared/local_env_test.ts",
+    "supabase/functions/_shared/public_project_origin.ts",
+    "supabase/functions/_shared/public_receipt_storage_url.ts",
+    "supabase/functions/_shared/public_receipt_storage_url_test.ts",
+    "supabase/functions/_shared/receipt_pdf.ts",
+    "supabase/functions/process-customer-receipts/index.ts",
+    "supabase/functions/receipt-download/index.ts",
+    "supabase/functions/render-payment-resolution-letter/index.ts"
   ],
-  "diff_sha256": "d27ab7b5f8dae70a0fd0cf70513e25c096c4590abc7462407bfc2a51f94cff72",
+  "diff_sha256": "b3039370175b6bb86eb7bd67b40b17a21f7b61653838d60aef15477d10d96295",
   "domains": [
-    "catalog-data",
-    "documentation",
-    "management-android",
-    "pos-android",
-    "web"
+    "backend",
+    "ci"
   ],
-  "intent": "Exclude independent catalogue APK; reconcile core POS offline bundle integrity and migration scope",
-  "recorded_at_utc": "2026-12-07T09:43:06.656541+00:00",
+  "intent": "Reconcile self-hosted receipt public URLs and scoped runtime environment handling; preserve existing auth and release checks",
+  "recorded_at_utc": "2026-12-07T10:08:07.369490+00:00",
   "schema_version": 1,
-  "source_parent": "8131858c7c7479d178cbe9e246f83cb49ed80f5e"
+  "source_parent": "7c98a9fc15a7e72230b54aa572e666fbdc0253dd"
 }

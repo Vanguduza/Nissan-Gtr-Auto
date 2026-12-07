@@ -7,7 +7,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, jsonResponse } from "../_shared/payment_edge.ts";
 import { buildPaymentResolutionLetterPdf } from "../_shared/branded_docs_pdf.ts";
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  const digest = await crypto.subtle.digest("SHA-256", new Uint8Array(bytes));
   return Array.from(new Uint8Array(digest)).map((b)=>b.toString(16).padStart(2, "0")).join("");
 }
 function text(value: unknown): string | null {
@@ -170,7 +170,7 @@ Deno.serve(async (req)=>{
     }, 500, cors);
   }
   const filename = `${text(letter.document_number) ?? "payment-resolution"}.pdf`;
-  return new Response(pdf, {
+  return new Response(new Uint8Array(pdf), {
     status: 200,
     headers: {
       ...cors,

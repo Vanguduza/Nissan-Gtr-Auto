@@ -10,6 +10,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { assertWorkerSecret } from "../_shared/worker_auth.ts";
+import { publicReceiptStorageUrl } from "../_shared/public_receipt_storage_url.ts";
 import {
   allowLocalChannelStub,
   jsonErr,
@@ -310,7 +311,9 @@ async function sendOutboxChannel(
         const { data: signed } = await supabase.storage
           .from(BUCKET)
           .createSignedUrl(row.pdf_storage_path, 60 * 60); // 1h — Meta fetch window
-        docLink = signed?.signedUrl ?? null;
+        if (signed?.signedUrl) {
+          docLink = publicReceiptStorageUrl(signed.signedUrl, row.pdf_storage_path);
+        }
       }
       if (docLink) {
         await sendWhatsAppDocument(cfg, to, {
