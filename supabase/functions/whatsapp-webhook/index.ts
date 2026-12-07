@@ -244,7 +244,7 @@ Deno.serve(async (req) => {
     const messages = extractInboundTextMessages(payload);
     if (messages.length === 0) {
       // Status callbacks / non-text — ack Meta
-      return jsonResponse({ ok: true, handled: 0 });
+      return jsonResponse({ ok: true, handled: 0 }, 200);
     }
 
     const supabase = serviceClient();
@@ -272,7 +272,7 @@ Deno.serve(async (req) => {
       results,
       stub: localUnverified,
       unverified_local: localUnverified,
-    });
+    }, 200);
   } catch (e) {
     console.error("whatsapp-webhook: unhandled error", e);
     return jsonResponse({ error: "internal error" }, 500);

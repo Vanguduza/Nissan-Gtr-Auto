@@ -77,6 +77,7 @@ import co.zw.nissangtr.management.rpc.ManagementHomeLanding
 import co.zw.nissangtr.management.rpc.ManagementHomeRoles
 import co.zw.nissangtr.management.rpc.RpcClient
 import co.zw.nissangtr.management.rpc.RpcClientFactory
+import co.zw.nissangtr.management.rpc.StaffPasswordChangeRequiredException
 import co.zw.nissangtr.management.rpc.SupabaseRpcClient
 import co.zw.nissangtr.management.warehouse.BinsScreen
 import co.zw.nissangtr.management.warehouse.ConsignmentScreen
@@ -646,9 +647,12 @@ private fun ManagementApp(
                                 salesHome = false
                                 openModule = null
                                 route = ManagementRoute.Home
-                            } catch (_: Throwable) {
+                            } catch (failure: Throwable) {
                                 staffPortalGuard.edit().putBoolean("elevation_in_progress", false).apply()
-                                staffPortalError = "Staff sign-in failed"
+                                staffPortalPassword = ""
+                                staffPortalError = if (failure is StaffPasswordChangeRequiredException) {
+                                    failure.message
+                                } else "Staff sign-in failed"
                             } finally {
                                 staffPortalBusy = false
                             }

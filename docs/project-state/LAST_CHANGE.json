@@ -1,19 +1,24 @@
 {
   "actor": "ChatGPT",
-  "branch_at_record": "fix/core-device-revocation-20261207",
-  "change_id": "cd86742fb0e0bd183a0e",
+  "branch_at_record": "fix/core-edge-inventory-20261207",
+  "change_id": "87caa14f2cbcf415fd7f",
   "changed_files": [
-    "scripts/verify-database-baseline.py",
-    "supabase/migrations/20261202083000_preserve_catalogue_device_revocation.sql",
-    "supabase/tests/catalogue_device_revocation_smoke.sql"
+    ".github/workflows/payment-security.yml",
+    "docs/migration/edge-cutover-acceptance.md",
+    "docs/migration/hosted-edge-runtime-inventory-20261125.json",
+    "scripts/check_edge_bundles.py",
+    "scripts/check_edge_inventory.py",
+    "supabase/config.toml"
   ],
-  "diff_sha256": "cd86742fb0e0bd183a0ecead4e5d2743830ed5c69e32cddb03aee55b5e6a122b",
+  "diff_sha256": "87caa14f2cbcf415fd7f1ae0b93ba54fb0c5b70634b21822c9bbb4d227a8c820",
   "domains": [
     "backend",
+    "ci",
+    "documentation",
     "repository"
   ],
-  "intent": "Reconcile previously verified device grant revocation migration and exercise its rollback-isolated SQL smoke in normal database CI",
-  "recorded_at_utc": "2026-12-07T12:12:04.356769+00:00",
+  "intent": "Retain historical Edge inventory and explicit local JWT modes; add deterministic offline inventory and compile-only evidence tooling",
+  "recorded_at_utc": "2026-12-07T13:21:41.777570+00:00",
   "schema_version": 1,
-  "source_parent": "70d39685e8c6ea03814bcad970610fa94555a42e"
+  "source_parent": "cecf81ef9a6142c9f0760e67a266687b1d989c4b"
 }

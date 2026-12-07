@@ -371,8 +371,63 @@ fun AuthGate(
                 sessionViewModel = vm,
             )
         }
+        is AuthGateState.PasswordChangeRequired -> {
+            ChangeTemporaryPasswordScreen(vm)
+        }
+        is AuthGateState.VerificationFailed -> {
+            KmpLoginScaffold {
+                Text("Staff access could not be verified.", style = MaterialTheme.typography.bodyMedium)
+                Spacer(modifier = Modifier.height(16.dp))
+                ShopSecondaryButton(label = "Back to sign in", onClick = vm::signOut)
+            }
+        }
         is AuthGateState.SignedIn -> {
             content(g.email, vm::signOut)
         }
+    }
+}
+
+
+@Composable
+private fun ChangeTemporaryPasswordScreen(vm: AuthSessionViewModel) {
+    val state by vm.signIn.collectAsState()
+    KmpLoginScaffold {
+        Text("Change your temporary password", style = MaterialTheme.typography.displaySmall)
+        Spacer(modifier = Modifier.height(16.dp))
+        Text("Choose a new password, then sign in again to continue.")
+        Spacer(modifier = Modifier.height(24.dp))
+        TextField(
+            value = state.password,
+            onValueChange = vm::onPasswordChange,
+            label = { Text("New password") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
+            enabled = !state.busy,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        TextField(
+            value = state.passwordConfirmation,
+            onValueChange = vm::onPasswordConfirmationChange,
+            label = { Text("Confirm new password") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+            enabled = !state.busy,
+        )
+        state.error?.let {
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(it, color = MaterialTheme.colorScheme.error)
+        }
+        Spacer(modifier = Modifier.height(24.dp))
+        ShopPrimaryButton(
+            label = if (state.busy) "Updating…" else "Update password",
+            onClick = vm::changeTemporaryPassword,
+            enabled = !state.busy && state.password.isNotEmpty() && state.passwordConfirmation.isNotEmpty(),
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        ShopSecondaryButton(label = "Back to sign in", onClick = vm::signOut, enabled = !state.busy)
     }
 }
