@@ -230,7 +230,7 @@
         "warehouse_id",
         "created_at"
       ],
-      "filter": "t.status IN ('draft','done')"
+      "filter": "(t.status = 'draft' OR t.status = 'done')"
     },
     "pick_list_lines": {
       "roles": [
@@ -249,7 +249,7 @@
         "qty_picked"
       ],
       "join": "JOIN pick_lists p ON t.pick_list_id = p.id",
-      "filter": "p.status IN ('draft','done')"
+      "filter": "(p.status = 'draft' OR p.status = 'done')"
     },
     "delivery_notes": {
       "roles": [
@@ -266,7 +266,7 @@
         "created_at",
         "submitted_at"
       ],
-      "filter": "t.status IN ('draft','submitted')"
+      "filter": "(t.status = 'draft' OR t.status = 'submitted')"
     },
     "delivery_note_lines": {
       "roles": [
@@ -285,7 +285,7 @@
         "qty_base"
       ],
       "join": "JOIN delivery_notes p ON t.delivery_note_id = p.id",
-      "filter": "p.status IN ('draft','submitted')"
+      "filter": "(p.status = 'draft' OR p.status = 'submitted')"
     },
     "delivery_jobs": {
       "roles": [
@@ -300,7 +300,7 @@
         "dispatched_at",
         "completed_at"
       ],
-      "filter": "t.status IN ('pending','dispatched','completed','failed')"
+      "filter": "(t.status = 'pending' OR t.status = 'dispatched' OR t.status = 'completed' OR t.status = 'failed')"
     },
     "delivery_locations": {
       "roles": [
@@ -316,7 +316,7 @@
         "recorded_at"
       ],
       "join": "JOIN delivery_jobs p ON t.delivery_job_id = p.id",
-      "filter": "p.status IN ('pending','dispatched','completed','failed')"
+      "filter": "(p.status = 'pending' OR p.status = 'dispatched' OR p.status = 'completed' OR p.status = 'failed')"
     },
     "stock_reconciliations": {
       "roles": [
@@ -334,7 +334,7 @@
         "notes",
         "created_at"
       ],
-      "filter": "t.status IN ('draft','pending_approval')"
+      "filter": "(t.status = 'draft' OR t.status = 'pending_approval')"
     },
     "stock_reconciliation_lines": {
       "roles": [
@@ -351,7 +351,7 @@
         "variance_qty"
       ],
       "join": "JOIN stock_reconciliations p ON t.stock_reconciliation_id = p.id",
-      "filter": "p.status IN ('draft','pending_approval')"
+      "filter": "(p.status = 'draft' OR p.status = 'pending_approval')"
     }
   },
   "never_replicate": [

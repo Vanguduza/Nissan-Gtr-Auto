@@ -9,6 +9,7 @@ The original sync rules and schema are retained as historical reference. Do not 
 - `management-read-contract.candidate.json`: explicit, schema-verified projections for all 20 intended management tables, with per-table role sets and parent/owner filters.
 - `scripts/compile_management_sync_candidate.py`: deterministic offline compiler to a Sync Streams edition 3 candidate; does not install or activate anything.
 - `scripts/tests/test_management_sync_candidate.py`: isolated SQL behavior, source column, role, ownership and parent-filter regressions.
+- `powersync/parser-validation/`: isolated, lock-pinned PowerSync parser validation, independent of production app dependencies.
 
 Generate a candidate in a new local file:
 
@@ -21,7 +22,7 @@ The candidate uses signed dedicated scope and role claims, not client-selected a
 
 The corrected contract projects actual stock-level row IDs and the actual invoice-line foreign key. Price-list item and customer override currencies must be resolved from their referenced price list or customer, not from nonexistent columns. This is a client schema change requiring SDK integration. Preserve all money values and currency semantics; never infer currency from device locale.
 
-Before live use, validate against the actual pinned PowerSync parser and engine (not only SQL fixtures), a reviewed least-privilege replication publication, current source schema, negative subscriber isolation cases, and Android client data lifecycle. The existing offline POS RPC-intent queue remains the write authority; no replicated table CRUD or direct ledger upload.
+The candidate passed the real PowerSync parser package 0.45.3 with zero errors or warnings and all 20 expected client table identities. CI repeats this check with the lockfile and the Node 22 explicit-resource-management flag; no production service is installed. Before live use, validate against the actual pinned PowerSync service engine (not only parser or SQL fixtures), a reviewed least-privilege replication publication, current source schema, negative subscriber isolation cases, and Android client data lifecycle. The existing offline POS RPC-intent queue remains the write authority; no replicated table CRUD or direct ledger upload.
 
 References:
 - https://docs.powersync.com/sync/streams/overview

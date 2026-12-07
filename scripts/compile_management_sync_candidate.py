@@ -24,15 +24,15 @@ def compile_candidate(contract):
             or any(not IDENTIFIER.fullmatch(c) for c in columns)
             or not roles or not set(roles) <= ROLES):
             raise ValueError("invalid management projection")
-        projection = ", ".join("t." + c for c in columns)
-        roles_sql = ", ".join("'" + role + "'" for role in sorted(set(roles)))
+        projection = ", ".join(table + "." + c for c in columns)
+        roles_sql = " OR ".join("auth.parameter('gtr_sync_role') = '" + role + "'" for role in sorted(set(roles)))
         guards = ["auth.parameter('gtr_sync_scope') = 'management-read-v1'",
-                  "auth.parameter('gtr_sync_role') IN (" + roles_sql + ")"]
+                  "(" + roles_sql + ")"]
         if row.get("filter"):
-            guards.append("(" + row["filter"] + ")")
-        query = "SELECT " + projection + " FROM " + table + " t"
+            guards.append("(" + row["filter"].replace("t.", table + ".") + ")")
+        query = "SELECT " + projection + " FROM " + table
         if row.get("join"):
-            query += " " + row["join"]
+            query += " " + row["join"].replace("t.", table + ".")
         query += " WHERE " + " AND ".join(guards)
         streams["management_" + table] = {"auto_subscribe": False, "query": query}
     return {"config": {"edition": 3}, "streams": streams}

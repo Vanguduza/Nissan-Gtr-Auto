@@ -1,23 +1,25 @@
 {
   "actor": "ChatGPT",
   "branch_at_record": "fix/core-powersync-contract-20261207",
-  "change_id": "bebdf611158718254a61",
+  "change_id": "fccd27a17852d505db8c",
   "changed_files": [
     ".github/workflows/ci.yml",
     "powersync/README.md",
     "powersync/management-read-contract.candidate.json",
-    "scripts/compile_management_sync_candidate.py",
-    "scripts/tests/test_management_sync_candidate.py"
+    "powersync/parser-validation/check.mjs",
+    "powersync/parser-validation/package-lock.json",
+    "powersync/parser-validation/package.json",
+    "scripts/compile_management_sync_candidate.py"
   ],
-  "diff_sha256": "bebdf611158718254a61405e71f8da8b5eb61b8628b34cc20b086556f679a4d3",
+  "diff_sha256": "fccd27a17852d505db8cfc3ba044381618b26cfce8550d1286d5b153581084f0",
   "domains": [
     "ci",
     "documentation",
     "management-android",
     "repository"
   ],
-  "intent": "Reconcile twenty management read projections with current schema and role boundaries, add offline compiler and regression tests without activating sync",
-  "recorded_at_utc": "2026-12-07T14:57:27.183368+00:00",
+  "intent": "Correct unsupported PowerSync expressions and output aliases, pin actual parser and add exact 20-table acceptance in CI",
+  "recorded_at_utc": "2026-12-07T15:04:55.368235+00:00",
   "schema_version": 1,
-  "source_parent": "9c64285f4e6ee2d762326acc8b08ebde20963981"
+  "source_parent": "86dbc55d83293f89627971aee88accb6da349367"
 }
