@@ -28,7 +28,8 @@ jobs:
         run: |
           python3.12 --version
           java -version
-          sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-34' 'build-tools;34.0.0'
       - name: Build standalone debug APK
         working-directory: apps/catalog-apk
         run: bash ./gradlew :app:assembleDebug --no-daemon --console=plain
