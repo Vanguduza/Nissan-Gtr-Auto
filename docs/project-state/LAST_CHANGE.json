@@ -1,26 +1,22 @@
 {
   "actor": "ChatGPT",
-  "branch_at_record": "fix/core-powersync-issuer-20261207",
-  "change_id": "b7a6fe529836cef8fd62",
+  "branch_at_record": "fix/core-powersync-android-sdk-20261207",
+  "change_id": "4c0fdacdfa58a3846432",
   "changed_files": [
-    ".github/workflows/ci.yml",
-    "powersync/README.md",
-    "powersync/credential-issuer/issuer.mjs",
-    "powersync/credential-issuer/issuer.test.mjs",
-    "powersync/credential-issuer/server.mjs",
-    "scripts/verify-database-baseline.py",
-    "supabase/migrations/20261207171000_management_sync_session_entitlement.sql",
-    "supabase/tests/management_sync_session_entitlement_smoke.sql"
+    "apps/android-management/build.gradle.kts",
+    "apps/android-management/core/rpc/build.gradle.kts",
+    "apps/android-management/core/rpc/src/test/java/co/zw/nissangtr/management/rpc/PowerSyncSdkCompatibilityTest.kt",
+    "apps/android-management/gradle/wrapper/gradle-wrapper.properties",
+    "powersync/README.md"
   ],
-  "diff_sha256": "b7a6fe529836cef8fd628dbb4f419da84f70f9206c1e322dcd16b4f06821c976",
+  "diff_sha256": "4c0fdacdfa58a384643294171dde24140a2463d8b42a2e31d0f269af5e12a98f",
   "domains": [
-    "backend",
-    "ci",
     "documentation",
+    "management-android",
     "repository"
   ],
-  "intent": "Implement bounded dedicated PowerSync credential issuer and active session role entitlement RPC with isolated tests; no activation",
-  "recorded_at_utc": "2026-12-07T17:14:30.802692+00:00",
+  "intent": "Qualify stable PowerSync Streams SDK with compatible management toolchain and schema/API test without enabling live synchronization",
+  "recorded_at_utc": "2026-12-07T17:43:46.676741+00:00",
   "schema_version": 1,
-  "source_parent": "c01664410c6ed08e318e4add214457a1b1c6162d"
+  "source_parent": "31462d96f1a78e96df34dc5a0ef91c1a451c6281"
 }

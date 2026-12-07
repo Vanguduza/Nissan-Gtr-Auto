@@ -33,5 +33,9 @@ dependencies {
     implementation("io.ktor:ktor-client-okhttp:3.0.3")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
 
+    // Qualify the stable Sync Streams SDK without enabling a live connection.
+    api("com.powersync:core:1.11.2")
+    implementation("androidx.sqlite:sqlite-bundled:2.6.0")
+
     testImplementation("junit:junit:4.13.2")
 }

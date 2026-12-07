@@ -37,3 +37,12 @@ The Node 22 loopback server exposes POST /sync/credentials with JSON `{"role":"s
 Required private deployment inputs: `GTR_SYNC_ISSUER_ENABLED=1`, `SUPABASE_ANON_KEY`, `GTR_SYNC_KEY_B64URL` (dedicated 32-byte signing key), `GTR_SYNC_KEY_ID`, `GTR_SYNC_PUBLIC_URL`. Bind only on loopback behind an approved HTTPS ingress route, and configure the independently enrolled PowerSync service to trust only the dedicated key and audience `gtr-management-sync-v1`. Do not generate or activate a live key until the actual target is accepted. The default server port is 18084. Rate limiting, active-stream expiry, role revocation, local encrypted cache lifecycle, and real device integration still require end-to-end verification.
 
 Tests: `node --test powersync/credential-issuer/issuer.test.mjs` and the existing database baseline smoke runner. The native ARM64 service fixture from checkpoint 5369 passed 18 subscriber tests and the replication-delta test against the same 20-table rules. It used synthetic credentials, not this new issuer or the production application.
+
+
+## Android SDK compatibility candidate
+
+The management application compatibility branch pins PowerSync 1.11.2, AndroidX bundled SQLite 2.6.0, Kotlin 2.3.21, KSP 2.3.7, AGP 8.13.2 and Gradle 8.13. This is a focused management-app toolchain upgrade for the stable Sync Streams and hard-clear APIs, not the production activation of the connector.
+
+Vendor artifact inspection verified 16 KB ELF segment alignment for the ARM64 and x86-64 PowerSync 0.4.12 native extension and AndroidX bundled SQLite JNI library. The PowerSync 32-bit variants retain 4 KB alignment; the existing artifact verification policy checks the supported 64-bit variants. The complete APK still requires its existing alignment and build verification.
+
+The SDK compatibility unit test checks schema construction and compiles the stable subscribe and disconnectAndClear APIs. It does not open a database, authorize a session, or claim encrypted cache and device lifecycle readiness. Existing offline POS writes remain RPC intents. Do not connect the SDK to production until the credential issuer, app-session transitions, secure storage and actual device tests are qualified.
