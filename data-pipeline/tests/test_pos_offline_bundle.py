@@ -175,7 +175,14 @@ def test_rerun_resumes_without_refetching(tmp_path):
     original = r2.get
     r2.get = lambda key: fetched.append(key) or original(key)
     assert bundle.build(catalog, lambda _r: r2, tmp_path / "work", threads=2, pack_target_bytes=300) == 0
-    assert fetched == []
+    # Reuse verifies the published manifest and every referenced pack/index;
+    # it must not re-fetch any original source objects or modify the active build.
+    manifest, files = published(r2)
+    prefix = "bundles/nissan/test-release/pos-offline"
+    assert set(fetched) == {f"{prefix}/manifest.json"} | {
+        f"{prefix}/{manifest['build']}/{name}" for name in files
+    }
+    assert not set(fetched).intersection(store)
 
 
 def test_write_fixture(tmp_path):
@@ -189,3 +196,266 @@ def test_write_fixture(tmp_path):
     (target / "manifest.json").write_text(json.dumps(manifest, indent=1))
     for name, body in files.items():
         (target / name).write_bytes(body)
+
+
+PREFIX = "bundles/nissan/test-release/pos-offline"
+
+
+def configured():
+    v, o, s = sample()
+    return FakeCatalog(v, o), FakeR2(s)
+
+
+def publish(catalog, r2, work, **kw):
+    return bundle.build(catalog, lambda _: r2, work, threads=2, pack_target_bytes=300, **kw)
+
+
+def assert_raises(kind, fn):
+    try:
+        fn()
+    except kind:
+        return
+    raise AssertionError("expected " + kind.__name__)
+
+
+def assert_valid(r2):
+    m, files = published(r2)
+    assert m["total_bytes"] == sum(f["bytes"] for f in m["files"])
+    for f in m["files"]:
+        assert len(files[f["path"]]) == f["bytes"]
+        assert hashlib.sha256(files[f["path"]]).hexdigest() == f["sha256"]
+    return m
+
+
+def pack_key(r2):
+    m, _ = published(r2)
+    f = next(f for f in m["files"] if f["kind"] == "pack")
+    return f"{PREFIX}/{m['build']}/{f['path']}"
+
+
+def test_missing_published_pack_rebuilds_unique_namespace(tmp_path):
+    c, r = configured()
+    assert publish(c, r, tmp_path) == 0
+    old = assert_valid(r)["build"]
+    key = pack_key(r)
+    del r.objects[key]
+    assert publish(c, r, tmp_path) == 0
+    assert assert_valid(r)["build"] != old and key not in r.objects
+
+
+def test_same_length_corrupt_pack_rebuilds_without_mutating_old(tmp_path):
+    c, r = configured()
+    assert publish(c, r, tmp_path) == 0
+    old = assert_valid(r)["build"]
+    key = pack_key(r)
+    body = r.objects[key]
+    corrupted = bytes([body[0] ^ 1]) + body[1:]
+    r.objects[key] = corrupted
+    assert publish(c, r, tmp_path) == 0
+    assert assert_valid(r)["build"] != old and r.objects[key] == corrupted
+
+
+def test_preview_cannot_replace_full_manifest_same_work(tmp_path):
+    c, r = configured()
+    assert publish(c, r, tmp_path) == 0
+    old = r.objects[PREFIX + "/manifest.json"]
+    assert publish(c, r, tmp_path, limit_images=1) == 0
+    assert r.objects[PREFIX + "/manifest.json"] == old
+    preview = json.loads(r.objects[PREFIX + "-preview-1/manifest.json"])
+    assert preview["counts"]["diagram_images"] == 1
+    assert_valid(r)
+    assert publish(c, r, tmp_path) == 0
+    assert r.objects[PREFIX + "/manifest.json"] == old
+
+
+def test_changed_routes_and_interruption_keep_old_build_intact(tmp_path):
+    c, r = configured()
+    assert publish(c, r, tmp_path) == 0
+    old = assert_valid(r)
+    old_objects = {k: v for k, v in r.objects.items() if k.startswith(f"{PREFIX}/{old['build']}/")}
+    old_pointer = r.objects[PREFIX + "/manifest.json"]
+    c._vehicles = [dict(v, model_family="Changed") for v in c._vehicles]
+    put = r.put
+    def interrupt(k, b, ct):
+        if k == PREFIX + "/manifest.json":
+            raise RuntimeError("interrupted publication")
+        put(k, b, ct)
+    r.put = interrupt
+    assert_raises(RuntimeError, lambda: publish(c, r, tmp_path))
+    assert r.objects[PREFIX + "/manifest.json"] == old_pointer
+    assert all(r.objects[k] == v for k, v in old_objects.items())
+    assert_valid(r)
+    r.put = put
+    assert publish(c, r, tmp_path) == 0
+    assert assert_valid(r)["build"] != old["build"]
+
+
+def test_lost_manifest_acknowledgement_reuses_exact_verified_build(tmp_path):
+    c, r = configured()
+    put = r.put
+    def lost(k, b, ct):
+        put(k, b, ct)
+        if k == PREFIX + "/manifest.json":
+            raise RuntimeError("lost acknowledgement")
+    r.put = lost
+    assert_raises(RuntimeError, lambda: publish(c, r, tmp_path))
+    old = dict(r.objects)
+    def no_write(*args):
+        raise AssertionError("sealed build must not be written again")
+    r.put = no_write
+    assert publish(c, r, tmp_path) == 0
+    assert r.objects == old
+    assert_valid(r)
+
+
+def test_failed_new_upload_readback_cannot_publish(tmp_path):
+    c, r = configured()
+    put = r.put
+    def corrupt(k, b, ct):
+        put(k, bytes([b[0] ^ 1]) + b[1:] if "/pack-" in k else b, ct)
+    r.put = corrupt
+    assert_raises(bundle.BundleIntegrityError, lambda: publish(c, r, tmp_path))
+    assert PREFIX + "/manifest.json" not in r.objects
+
+
+def test_failed_index_readback_preserves_active_manifest(tmp_path):
+    c, r = configured()
+    assert publish(c, r, tmp_path) == 0
+    old = r.objects[PREFIX + "/manifest.json"]
+    c._vehicles = [dict(v, model_family="Changed") for v in c._vehicles]
+    put = r.put
+    def corrupt(k, b, ct):
+        put(k, bytes([b[0] ^ 1]) + b[1:] if k.endswith("vehicles.json.gz") else b, ct)
+    r.put = corrupt
+    assert_raises(bundle.BundleIntegrityError, lambda: publish(c, r, tmp_path))
+    assert r.objects[PREFIX + "/manifest.json"] == old
+    assert_valid(r)
+
+
+def test_transient_readback_failure_does_not_republish(tmp_path):
+    c, r = configured()
+    assert publish(c, r, tmp_path) == 0
+    before = dict(r.objects)
+    def failure(k):
+        raise TimeoutError("temporary read failure")
+    r.get = failure
+    assert_raises(TimeoutError, lambda: publish(c, r, tmp_path))
+    assert r.objects == before
+
+
+def test_unfinished_pack_checkpoint_is_verified_before_resume(tmp_path):
+    c, r = configured()
+    put = r.put
+    def interrupt(k, b, ct):
+        if k.endswith("vehicles.json.gz"):
+            raise RuntimeError("stop after packs")
+        put(k, b, ct)
+    r.put = interrupt
+    assert_raises(RuntimeError, lambda: publish(c, r, tmp_path))
+    state = json.loads((tmp_path / "state.json").read_text())
+    assert state["phase"] == "packing" and state["packs"]
+    old = state["build"]
+    r.put = put
+    gets = []
+    get = r.get
+    r.get = lambda k: gets.append(k) or get(k)
+    assert publish(c, r, tmp_path) == 0
+    assert assert_valid(r)["build"] == old
+    assert not set(gets).intersection(sample()[2])
+
+
+def test_corrupt_unfinished_pack_is_never_reused(tmp_path):
+    c, r = configured()
+    put = r.put
+    def interrupt(k, b, ct):
+        if k.endswith("vehicles.json.gz"):
+            raise RuntimeError("stop after packs")
+        put(k, b, ct)
+    r.put = interrupt
+    assert_raises(RuntimeError, lambda: publish(c, r, tmp_path))
+    state = json.loads((tmp_path / "state.json").read_text())
+    key = f"{PREFIX}/{state['build']}/{state['packs'][0]['name']}"
+    del r.objects[key]
+    r.put = put
+    assert publish(c, r, tmp_path) == 0
+    assert assert_valid(r)["build"] != state["build"]
+    assert key not in r.objects
+
+
+def test_legacy_checkpoint_not_trusted(tmp_path):
+    c, r = configured()
+    (tmp_path / "state.json").write_text(json.dumps({"release": "test-release", "build": "legacy", "packs": []}))
+    assert publish(c, r, tmp_path) == 0
+    assert assert_valid(r)["build"] != "legacy"
+
+
+def test_raw_http_bytes_and_response_cleanup():
+    calls = []
+    class Response:
+        content = b"automatically decoded bytes"
+        def raise_for_status(self): pass
+        def close(self): calls.append("closed")
+        @property
+        def raw(self): return self
+        def read(self, decode_content):
+            assert decode_content is False
+            return b"exact stored bytes"
+    class Session:
+        def get(self, *args, **kw):
+            assert kw["stream"] is True
+            return Response()
+    r = bundle.R2("fixture", "fixture", "fixture", "fixture")
+    r._session = lambda: Session()
+    assert r.get("fixture") == b"exact stored bytes"
+    assert calls == ["closed"]
+
+
+def test_local_concurrent_writer_refused(tmp_path):
+    c, r = configured()
+    with bundle.publisher_lock(tmp_path / ".publisher.lock"):
+        assert_raises(OSError, lambda: publish(c, r, tmp_path))
+    assert not any(k.startswith(PREFIX) for k in r.objects)
+
+
+def test_release_change_at_publication_is_refused(tmp_path):
+    c, r = configured()
+    original = c.release
+    calls = []
+    def changed(maker):
+        v = original(maker)
+        calls.append(maker)
+        return v if len(calls) == 1 else dict(v, id="new-release")
+    c.release = changed
+    assert_raises(bundle.BundleIntegrityError, lambda: publish(c, r, tmp_path))
+    assert PREFIX + "/manifest.json" not in r.objects
+
+def _late_release_change(tmp_path, reuse):
+    c, r = configured()
+    assert publish(c, r, tmp_path) == 0
+    old = r.objects[PREFIX + "/manifest.json"]
+    if not reuse:
+        c._vehicles = [dict(v, model_family="Changed") for v in c._vehicles]
+    original_get = r.get
+    original_release = c.release("nissan")
+    switched = False
+
+    def get(key):
+        nonlocal switched
+        body = original_get(key)
+        if key.endswith("/routes-63.json.gz"):
+            switched = True
+        return body
+
+    c.release = lambda maker: dict(original_release, version="new-current-release") if switched else original_release
+    r.get = get
+    assert_raises(bundle.BundleIntegrityError, lambda: publish(c, r, tmp_path))
+    assert switched
+    assert r.objects[PREFIX + "/manifest.json"] == old
+
+
+def test_current_release_changes_during_final_readback(tmp_path):
+    _late_release_change(tmp_path, reuse=False)
+
+
+def test_current_release_changes_during_sealed_reuse_readback(tmp_path):
+    _late_release_change(tmp_path, reuse=True)

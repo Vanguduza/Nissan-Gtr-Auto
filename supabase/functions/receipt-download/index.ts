@@ -11,6 +11,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, jsonResponse } from "../_shared/payment_edge.ts";
+import { publicReceiptStorageUrl } from "../_shared/public_receipt_storage_url.ts";
 
 const BUCKET = "customer-receipts";
 /** Short-lived redirect target for company-domain receipt links. */
@@ -98,9 +99,15 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: "receipt not found" }, 404, cors);
   }
 
+  let publicUrl: string;
+  try {
+    publicUrl = publicReceiptStorageUrl(signed.signedUrl, objectPath);
+  } catch {
+    return jsonResponse({ error: "receipt service misconfigured" }, 503, cors);
+  }
   return jsonResponse(
     {
-      signed_url: signed.signedUrl,
+      signed_url: publicUrl,
       expires_in: SIGNED_URL_TTL_SEC,
     },
     200,
