@@ -15,7 +15,9 @@ Layout under ``bundles/<maker>/<release>/pos-offline/``::
 Diagram routes are split into ``ROUTE_BUCKETS`` files by ``fnv1a32(diagram_id) % ROUTE_BUCKETS`` so a
 till loads only the bucket it needs. Packs are filled data-first (vehicles, part lists, then images).
 
-The build is resumable: finished packs are recorded in ``--work/state.json`` and skipped on a rerun.
+The build is resumable: finished packs are recorded in ``--work/state.json`` and verified before reuse.
+Use one designated publisher per release. Preview runs use separate state and object prefixes;
+sealed generations are immutable. Retain old generations for existing signed download links.
 
 Database access is either PostgREST (SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY) or the Supabase
 Management API SQL endpoint (SUPABASE_ACCESS_TOKEN + SUPABASE_PROJECT_REF). R2 credentials as
@@ -30,6 +32,7 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import gzip
 import hashlib
@@ -40,6 +43,8 @@ import sys
 import time
 import urllib.parse
 import threading
+import tempfile
+import uuid
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
@@ -205,9 +210,12 @@ class R2:
                 headers = self._sign("GET", path, {}, hashlib.sha256(b"").hexdigest())
                 session = self._session()
                 if session is not None:
-                    r = session.get(f"https://{self.host}{path}", headers=headers, timeout=120)
-                    r.raise_for_status()
-                    return r.content
+                    r = session.get(f"https://{self.host}{path}", headers=headers, timeout=120, stream=True)
+                    try:
+                        r.raise_for_status()
+                        return r.raw.read(decode_content=False)
+                    finally:
+                        r.close()
                 req = urllib.request.Request(f"https://{self.host}{path}", headers=headers)
                 with urllib.request.urlopen(req, timeout=120) as r:
                     return r.read()
@@ -278,7 +286,93 @@ def main() -> int:
     return build(db, make_r2, Path(args.work), args.maker, args.threads, args.limit_images, args.pack_mb * 1024 * 1024)
 
 
+class BundleIntegrityError(RuntimeError):
+    """A stored object or local checkpoint cannot be safely reused."""
+
+
+def digest_json(value) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":"),
+                                     ensure_ascii=False, allow_nan=False).encode()).hexdigest()
+
+
+def save_state(path: Path, state: dict) -> None:
+    """Durable replace; a failed checkpoint never exposes a half-written JSON file."""
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as f:
+            tmp = Path(f.name)
+            json.dump(state, f, separators=(",", ":"))
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+        if hasattr(os, "O_DIRECTORY"):
+            fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+    finally:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
+
+
+def verified_bytes(r2, key: str, record: dict) -> bytes:
+    try:
+        body = r2.get(key)
+    except KeyError as exc:
+        raise BundleIntegrityError("stored object missing: " + key) from exc
+    except Exception as exc:
+        # Never convert timeout, throttling or access denial into a missing object.
+        status = getattr(exc, "code", None)
+        if status is None:
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+        if status == 404:
+            raise BundleIntegrityError("stored object missing: " + key) from exc
+        raise
+    if len(body) != record["bytes"] or hashlib.sha256(body).hexdigest() != record["sha256"]:
+        raise BundleIntegrityError("stored object integrity mismatch: " + key)
+    return body
+
+
+def fresh_state(release: dict, fingerprint: str) -> dict:
+    return {"schema": 2, "release": release["version"], "input_sha256": fingerprint,
+            "build": dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex,
+            "phase": "packing", "packs": []}
+
+
+@contextlib.contextmanager
+def publisher_lock(path: Path):
+    """Local writer exclusion; cross-host publishers still require a single writer."""
+    with path.open("a+b") as lock:
+        if os.name == "nt":  # retain the data pipeline's Windows entrypoint
+            import msvcrt
+            if lock.tell() == 0:
+                lock.write(b"\\0")
+                lock.flush()
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            try:
+                yield
+            finally:
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            yield
+
+
 def build(db, make_r2, work: Path, maker: str = "nissan", threads: int = 48, limit_images: int | None = None,
+          pack_target_bytes: int = PACK_TARGET_BYTES) -> int:
+    """Serialize publishers sharing a work directory. Use a single designated writer per release."""
+    if threads < 1 or pack_target_bytes < 1 or (limit_images is not None and limit_images < 0):
+        raise ValueError("invalid bundle resource or preview limit")
+    work.mkdir(parents=True, exist_ok=True)
+    with publisher_lock(work / ".publisher.lock"):
+        return _build(db, make_r2, work, maker, threads, limit_images, pack_target_bytes)
+
+
+def _build(db, make_r2, work: Path, maker: str, threads: int, limit_images: int | None,
           pack_target_bytes: int = PACK_TARGET_BYTES) -> int:
     """Builds and publishes the bundle. [db] is a `Catalog`; [make_r2] gives an object with
     get(key) -> bytes and put(key, body, content_type) for the release's bucket."""
@@ -288,12 +382,11 @@ def build(db, make_r2, work: Path, maker: str = "nissan", threads: int = 48, lim
         return 1
     r2 = make_r2(release)
     work.mkdir(parents=True, exist_ok=True)
-    state_path = work / "state.json"
+    # Preview runs are deliberately invisible to production clients.
+    suffix = "pos-offline" if limit_images is None else f"pos-offline-preview-{limit_images}"
+    prefix = f"bundles/{maker}/{release['version']}/{suffix}"
+    state_path = work / ("state.json" if limit_images is None else f"preview-{limit_images}.json")
     state = json.loads(state_path.read_text()) if state_path.exists() else {}
-    if state.get("release") != release["version"]:
-        state = {"release": release["version"], "build": dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ"), "packs": []}
-    prefix = f"bundles/{maker}/{release['version']}/pos-offline"
-    build_prefix = f"{prefix}/{state['build']}"
 
     # 1. What the bundle holds, from the routing manifest of the current release.
     vehicles = db.vehicles(maker)
@@ -317,20 +410,76 @@ def build(db, make_r2, work: Path, maker: str = "nissan", threads: int = 48, lim
                     ordered.append(key)
     print(f"distinct objects: {len(ordered)}", flush=True)
 
-    # 2. Packs: stored objects back to back, each pack uploaded then removed locally.
+    # Bind resume to the exact route snapshot, release identity and build parameters.
+    fingerprint = digest_json({"release": release, "maker": maker, "limit_images": limit_images,
+                               "pack_target_bytes": pack_target_bytes, "vehicles": vehicles,
+                               "objects": objects})
+    if state.get("schema") != 2 or state.get("input_sha256") != fingerprint:
+        state = fresh_state(release, fingerprint)
+        save_state(state_path, state)
+
+    # A sealed namespace is never rewritten, even after an ambiguous manifest PUT.
+    # If it is no longer the active, intact bundle, build a new unique namespace.
+    if state.get("phase") == "sealed":
+        try:
+            manifest = state["manifest"]
+            body = json.dumps(manifest, indent=1).encode()
+            active = verified_bytes(r2, f"{prefix}/manifest.json",
+                                    {"bytes": len(body), "sha256": hashlib.sha256(body).hexdigest()})
+            if active != body:
+                raise BundleIntegrityError("active manifest changed")
+            for record in manifest["files"]:
+                verified_bytes(r2, f"{prefix}/{state['build']}/{record['path']}", record)
+        except BundleIntegrityError:
+            state = fresh_state(release, fingerprint)
+            save_state(state_path, state)
+        else:
+            # A complete remote verification may take minutes. Do not report
+            # a superseded release as the verified current bundle.
+            if db.release(maker) != release:
+                raise BundleIntegrityError("current release changed during sealed bundle verification")
+            print("published bundle verified unchanged", flush=True)
+            return 0
+    if state.get("phase") != "packing":
+        raise BundleIntegrityError("invalid checkpoint phase")
+    build_prefix = f"{prefix}/{state['build']}"
+
+    # 2. Verify every resumed pack and its exact contiguous routing slices.
     located: dict[str, list[int]] = {}
-    for pack in state["packs"]:
-        for key, off, length in pack["entries"]:
-            located[key] = [pack["index"], off, length]
+    try:
+        for index, pack in enumerate(state["packs"]):
+            if pack["index"] != index or pack["name"] != f"pack-{index:04d}.bin":
+                raise BundleIntegrityError("invalid pack sequence")
+            verified_bytes(r2, f"{build_prefix}/{pack['name']}", pack)
+            cursor = 0
+            for key, off, length in pack["entries"]:
+                if (key in located or type(off) is not int or type(length) is not int
+                        or off != cursor or length <= 0):
+                    raise BundleIntegrityError("invalid checkpoint slice")
+                located[key] = [index, off, length]
+                cursor += length
+            if cursor != pack["bytes"]:
+                raise BundleIntegrityError("checkpoint pack coverage mismatch")
+        if list(located) != ordered[:len(located)]:
+            raise BundleIntegrityError("checkpoint source order mismatch")
+    except BundleIntegrityError:
+        # Never repair an old namespace in place. Leave it recoverable.
+        state = fresh_state(release, fingerprint)
+        save_state(state_path, state)
+        build_prefix = f"{prefix}/{state['build']}"
+        located.clear()
     todo = [k for k in ordered if k not in located]
     print(f"to pack: {len(todo)} (already packed: {len(located)})", flush=True)
 
     def flush(index: int, data: bytearray, entries: list) -> None:
         body = bytes(data)
         name = f"pack-{index:04d}.bin"
+        record = {"index": index, "name": name, "bytes": len(body),
+                  "sha256": hashlib.sha256(body).hexdigest(), "entries": entries}
         r2.put(f"{build_prefix}/{name}", body, "application/octet-stream")
-        state["packs"].append({"index": index, "name": name, "bytes": len(body), "sha256": hashlib.sha256(body).hexdigest(), "entries": entries})
-        state_path.write_text(json.dumps(state))
+        verified_bytes(r2, f"{build_prefix}/{name}", record)
+        state["packs"].append(record)
+        save_state(state_path, state)
         for key, off, length in entries:
             located[key] = [index, off, length]
         print(f"uploaded {name}: {len(body) / 1e6:.1f} MB, {len(entries)} objects", flush=True)
@@ -340,9 +489,12 @@ def build(db, make_r2, work: Path, maker: str = "nissan", threads: int = 48, lim
     t0 = time.time()
     done = 0
     with ThreadPoolExecutor(threads) as ex:
-        for start in range(0, len(todo), 4000):
-            chunk = todo[start : start + 4000]
+        # Bound outstanding object bodies to the configured worker count.
+        for start in range(0, len(todo), threads):
+            chunk = todo[start : start + threads]
             for key, body in zip(chunk, ex.map(r2.get, chunk)):
+                if not body:
+                    raise BundleIntegrityError("empty source object: " + key)
                 if data and len(data) + len(body) > pack_target_bytes:
                     flush(index, data, entries)
                     index, data, entries = index + 1, bytearray(), []
@@ -357,7 +509,7 @@ def build(db, make_r2, work: Path, maker: str = "nissan", threads: int = 48, lim
     files: list[dict] = [{"path": p["name"], "kind": "pack", "bytes": p["bytes"], "sha256": p["sha256"]} for p in state["packs"]]
 
     def publish_json(name: str, kind: str, payload) -> None:
-        body = gzip.compress(json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode(), 9)
+        body = gzip.compress(json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode(), 9, mtime=0)
         r2.put(f"{build_prefix}/{name}", body, "application/gzip")
         files.append({"path": name, "kind": kind, "bytes": len(body), "sha256": hashlib.sha256(body).hexdigest()})
 
@@ -379,6 +531,8 @@ def build(db, make_r2, work: Path, maker: str = "nissan", threads: int = 48, lim
         publish_json(f"routes-{i:02d}.json.gz", "routes", bucket)
 
     # 4. Manifest last: publishing it is what makes this build the one tills download.
+    if db.release(maker) != release:
+        raise BundleIntegrityError("current release changed before publication")
     manifest = {
         "format": FORMAT,
         "maker": maker,
@@ -395,7 +549,21 @@ def build(db, make_r2, work: Path, maker: str = "nissan", threads: int = 48, lim
         "total_bytes": sum(f["bytes"] for f in files),
         "files": files,
     }
-    r2.put(f"{prefix}/manifest.json", json.dumps(manifest, indent=1).encode(), "application/json")
+    # Read back every advertised byte before moving the active pointer.
+    for record in files:
+        verified_bytes(r2, f"{build_prefix}/{record['path']}", record)
+    # Persist the seal before the pointer write; retries cannot mutate this namespace.
+    state["phase"] = "sealed"
+    state["manifest"] = manifest
+    save_state(state_path, state)
+    body = json.dumps(manifest, indent=1).encode()
+    # Recheck after the potentially long full-file readback and durable seal,
+    # at the last possible boundary before publishing the active pointer.
+    if db.release(maker) != release:
+        raise BundleIntegrityError("current release changed during final bundle verification")
+    r2.put(f"{prefix}/manifest.json", body, "application/json")
+    verified_bytes(r2, f"{prefix}/manifest.json",
+                   {"bytes": len(body), "sha256": hashlib.sha256(body).hexdigest()})
     print(f"published {prefix}/manifest.json: {manifest['total_bytes'] / 1e9:.2f} GB in {len(files)} files", flush=True)
     return 0
 

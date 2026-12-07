@@ -155,10 +155,10 @@ export class OfflineCatalog {
     return saved ? { dir, saved } : null;
   }
 
-  /** Cheap startup check: every file present with its recorded size (checksums were verified on download). */
+  /** Verify the actual stored bytes before startup or rollback; hashes from an earlier download are not sufficient. */
   private async intact(b: Build): Promise<boolean> {
     const store = this.store(b.dir);
-    for (const f of b.saved.manifest.files) if ((await store.size(f.path)) !== f.bytes) return false;
+    for (const f of b.saved.manifest.files) if (!(await this.matches(f, store))) return false;
     return true;
   }
 
@@ -313,7 +313,7 @@ export class OfflineCatalog {
     const body = await this.store(a.dir).stream(file.path);
     if (!body) return false;
     await target.write(file.path, body, onBytes);
-    if ((await target.size(file.path)) !== file.bytes) {
+    if (!(await this.matches(file, target))) {
       await target.remove(file.path);
       return false;
     }
@@ -343,6 +343,14 @@ export class OfflineCatalog {
       const target = this.store(b.dir);
       if (typeof navigator !== "undefined" && navigator.storage?.persist) await navigator.storage.persist().catch(() => false);
       const done = new Set(saved.done);
+      for (const file of saved.manifest.files) {
+        if (done.has(file.path) && !(await this.matches(file, target))) {
+          done.delete(file.path);
+          await target.remove(file.path);
+        }
+      }
+      saved.done = saved.manifest.files.filter((f) => done.has(f.path)).map((f) => f.path);
+      await this.save(b);
       let doneBytes = this.doneBytes(saved);
       this.progress = { doneBytes, totalBytes: saved.manifest.total_bytes };
       this.emit();
@@ -384,12 +392,15 @@ export class OfflineCatalog {
     }
   }
 
-  /** Every file present with its verified size → the pointer is rewritten; the old build becomes previous. */
+  /** Recheck staged hashes before moving the pointer; the old build becomes previous. */
   private async activate(b: Build): Promise<void> {
     const store = this.store(b.dir);
     const done = new Set(b.saved.done);
     for (const f of b.saved.manifest.files) {
-      if (!done.has(f.path) || (await store.size(f.path)) !== f.bytes) {
+      if (!done.has(f.path) || !(await this.matches(f, store))) {
+        b.saved.done = b.saved.done.filter((path) => path !== f.path);
+        await store.remove(f.path);
+        await this.save(b);
         throw new Error(`${f.path} is missing from the new catalogue. Continue the download.`);
       }
     }
@@ -425,9 +436,13 @@ export class OfflineCatalog {
     this.emit();
   }
 
+  private async matches(file: BundleFile, store: BundleStorage): Promise<boolean> {
+    const bytes = await store.read(file.path).catch(() => null);
+    return !!bytes && bytes.length === file.bytes && (await sha256Hex(bytes)) === file.sha256;
+  }
+
   private async verify(file: BundleFile, store: BundleStorage): Promise<void> {
-    const bytes = await store.read(file.path);
-    if (!bytes || bytes.length !== file.bytes || (await sha256Hex(bytes)) !== file.sha256) {
+    if (!(await this.matches(file, store))) {
       await store.remove(file.path);
       throw new Error(`${file.path} arrived damaged. Continue the download to fetch it again.`);
     }
