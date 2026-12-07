@@ -166,7 +166,12 @@ class OfflineCatalogBundle(
                 downloading = true
                 publish(null)
                 for (file in state.files) {
-                    if (file.path in state.done) continue
+                    if (file.path in state.done) {
+                        if (verifiedFile(state, file)) continue
+                        state.done.remove(file.path)
+                        File(state.dir, file.path).delete()
+                        writeState(state)
+                    }
                     currentCoroutineContext().ensureActive()
                     if (!reuseFromActive(file, state)) {
                         val url = manifest.urlFor(file.path) ?: fetchManifest().also { manifest = it }.urlFor(file.path)
@@ -232,17 +237,22 @@ class OfflineCatalogBundle(
         val a = active ?: return false
         val same = a.files.firstOrNull { it.path == file.path && it.sha256 == file.sha256 && it.bytes == file.bytes } ?: return false
         val source = File(a.dir, same.path)
-        if (source.length() != file.bytes) return false
+        if (!verifiedFile(a, same)) return false
         val target = File(state.dir, file.path)
         target.delete()
         return runCatching { java.nio.file.Files.createLink(target.toPath(), source.toPath()); true }.getOrDefault(false)
     }
 
-    /** Every file present with its verified size → the pointer moves in one rename; the old build becomes previous. */
+    /** Recheck staged hashes before moving the pointer; the old build becomes previous. */
     private fun activate(state: Saved) {
         for (f in state.files) {
             val file = File(state.dir, f.path)
-            if (f.path !in state.done || file.length() != f.bytes) throw IOException("${f.path} is missing from the new catalogue. Continue the download.")
+            if (f.path !in state.done || !verifiedFile(state, f)) {
+                state.done.remove(f.path)
+                file.delete()
+                writeState(state)
+                throw IOException("${f.path} is missing or damaged in the new catalogue. Continue the download.")
+            }
             file.setReadOnly()
         }
         state.complete = true
@@ -361,8 +371,13 @@ class OfflineCatalogBundle(
         synchronized(routesCache) { routesCache.clear() }
     }
 
-    /** Cheap startup check: every file present with its recorded size (checksums were verified on download). */
-    private fun intact(s: Saved): Boolean = s.files.all { File(s.dir, it.path).length() == it.bytes }
+    /** Verify persisted bytes, not merely length or a previously recorded download result. */
+    private fun verifiedFile(s: Saved, f: FileEntry): Boolean {
+        val file = File(s.dir, f.path)
+        return runCatching { file.isFile && file.length() == f.bytes && sha256(file) == f.sha256 }.getOrDefault(false)
+    }
+
+    private fun intact(s: Saved): Boolean = s.files.all { verifiedFile(s, it) }
 
     private fun deleteBuild(s: Saved) {
         s.dir.listFiles().orEmpty().forEach { it.setWritable(true) }

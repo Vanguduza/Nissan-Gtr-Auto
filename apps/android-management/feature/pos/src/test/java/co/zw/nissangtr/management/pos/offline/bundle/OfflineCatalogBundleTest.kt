@@ -287,7 +287,9 @@ class OfflineCatalogBundleTest {
         // Only build two has this file (the others are shared with build one through hard links).
         val damaged = File(tmp.root, "bundle/builds/build-two/extra.txt")
         damaged.setWritable(true)
-        damaged.writeBytes(ByteArray(3))
+        val original = damaged.readBytes()
+        damaged.writeBytes(original.copyOf().also { it[0] = (it[0] + 1).toByte() })
+        assertEquals(original.size.toLong(), damaged.length())
         val reopened = OfflineCatalogBundle(File(tmp.root, "bundle"), FakeHttp(dir2)).apply { init() }
         val st = reopened.status.value
         assertTrue(reopened.ready)
@@ -295,6 +297,50 @@ class OfflineCatalogBundleTest {
         assertNull(st.previousRelease)
         assertTrue(st.message!!.contains("damaged"))
         assertEquals(listOf("VM-gtr-1", "VM-nav-1"), reopened.vehicleMaster().map { it.id })
+    }
+
+    @Test
+    fun sameLengthDamageInFinishedStagingFileIsRefetched() = runBlocking {
+        val dir = tmp.newFolder("bundle")
+        val http = FakeHttp(fixture).apply { cutOnce = "pack-0001.bin" to 40 }
+        val bundle = OfflineCatalogBundle(dir, http)
+        bundle.init()
+        try {
+            bundle.download { signed() }
+            fail("expected interruption")
+        } catch (_: IOException) { }
+        val file = File(dir, "builds/" + manifest["build"]!!.jsonPrimitive.content + "/pack-0000.bin")
+        val bytes = file.readBytes()
+        file.setWritable(true)
+        file.writeBytes(bytes.copyOf().also { it[0] = (it[0] + 1).toByte() })
+        http.requests.clear()
+        bundle.download { signed() }
+        assertTrue(bundle.ready)
+        assertTrue(http.requests.contains("pack-0000.bin" to 0L))
+        assertTrue(bytes.contentEquals(file.readBytes()))
+    }
+
+    @Test
+    fun corruptedActiveFileIsNotReusedDuringUpdate() = runBlocking {
+        val first = downloaded()
+        val (dir2, manifest2) = secondBuild()
+        val http2 = FakeHttp(dir2)
+        val dir = File(tmp.root, "bundle")
+        val bundle = OfflineCatalogBundle(dir, http2).apply { init() }
+        assertTrue(first.ready)
+        val bad = File(dir, "builds/" + manifest["build"]!!.jsonPrimitive.content + "/pack-0000.bin")
+        val bytes = bad.readBytes()
+        bad.setWritable(true)
+        bad.writeBytes(bytes.copyOf().also { it[0] = (it[0] + 1).toByte() })
+        bundle.download { manifest2 }
+        assertTrue(bundle.ready)
+        assertTrue(http2.requests.contains("pack-0000.bin" to 0L))
+        assertTrue(bytes.contentEquals(File(dir, "builds/build-two/pack-0000.bin").readBytes()))
+        try {
+            bundle.rollback()
+            fail("corrupt previous build must not be selected")
+        } catch (_: IOException) { }
+        assertEquals("release-two", bundle.status.value.activeRelease)
     }
 
     @Test

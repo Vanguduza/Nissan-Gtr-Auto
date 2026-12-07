@@ -1,21 +1,26 @@
 {
-  "actor": "codex",
-  "branch_at_record": "cursor/deployment-reconciliation-ad25",
-  "change_id": "ecdad86f2f57dfd5a4ed",
+  "actor": "ChatGPT",
+  "branch_at_record": "fix/core-ecosystem-pos-integrity-20261207",
+  "change_id": "d27ab7b5f8dae70a0fd0",
   "changed_files": [
-    ".github/workflows/ios.yml",
-    "apps/ios/GTRCustomer/SimulatorDebug.entitlements",
-    "docs/project-state/DEPLOYMENT_READINESS.json",
-    "docs/project-state/verification/2026-11-02-ios-simulator-signing.json"
+    "apps/android-management/feature/pos/src/main/java/co/zw/nissangtr/management/pos/offline/bundle/OfflineCatalogBundle.kt",
+    "apps/android-management/feature/pos/src/test/java/co/zw/nissangtr/management/pos/offline/bundle/OfflineCatalogBundleTest.kt",
+    "apps/web/lib/pos/offline/catalog.ts",
+    "apps/web/tests/offline-catalog-integrity.test.ts",
+    "data-pipeline/scripts/build_pos_offline_bundle.py",
+    "data-pipeline/tests/test_pos_offline_bundle.py",
+    "docs/guides/self-hosted-ecosystem-continuation.md"
   ],
-  "diff_sha256": "ecdad86f2f57dfd5a4ed5dc1451d5afdd91786e681f97ee327ad8b7445e380f7",
+  "diff_sha256": "d27ab7b5f8dae70a0fd0cf70513e25c096c4590abc7462407bfc2a51f94cff72",
   "domains": [
-    "ci",
+    "catalog-data",
     "documentation",
-    "ios"
+    "management-android",
+    "pos-android",
+    "web"
   ],
-  "intent": "Give the native simulator test host its scoped ad-hoc Keychain entitlements",
-  "recorded_at_utc": "2026-11-02T10:13:21.432247+00:00",
+  "intent": "Exclude independent catalogue APK; reconcile core POS offline bundle integrity and migration scope",
+  "recorded_at_utc": "2026-12-07T09:43:06.656541+00:00",
   "schema_version": 1,
-  "source_parent": "18c58724d70b8ada4a3f205da0f966e5e833ba51"
+  "source_parent": "8131858c7c7479d178cbe9e246f83cb49ed80f5e"
 }
