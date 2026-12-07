@@ -34,7 +34,7 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       {
         protocol: "https",
-        hostname: "*.supabase.co",
+        hostname: "api.nissangtrauto.co.zw",
         pathname: "/storage/v1/object/public/**",
       },
       {

@@ -1,26 +1,29 @@
 {
   "actor": "ChatGPT",
-  "branch_at_record": "fix/core-receipt-public-origin-20261207",
-  "change_id": "b3039370175b6bb86eb7",
+  "branch_at_record": "fix/core-web-self-hosted-target-20261207",
+  "change_id": "6a7b71ad00a71fc12202",
   "changed_files": [
-    ".github/workflows/payment-security.yml",
-    "supabase/functions/_shared/local_env.ts",
-    "supabase/functions/_shared/local_env_test.ts",
-    "supabase/functions/_shared/public_project_origin.ts",
-    "supabase/functions/_shared/public_receipt_storage_url.ts",
-    "supabase/functions/_shared/public_receipt_storage_url_test.ts",
-    "supabase/functions/_shared/receipt_pdf.ts",
-    "supabase/functions/process-customer-receipts/index.ts",
-    "supabase/functions/receipt-download/index.ts",
-    "supabase/functions/render-payment-resolution-letter/index.ts"
+    ".github/workflows/ci.yml",
+    ".github/workflows/production-public-checks.yml",
+    ".github/workflows/web.yml",
+    "apps/web/.env.example",
+    "apps/web/next.config.ts",
+    "playwright.config.ts",
+    "scripts/check-public-production.mjs",
+    "scripts/test-public-production.mjs",
+    "scripts/test-web-environment.mjs",
+    "scripts/web-environment.d.mts",
+    "scripts/web-environment.mjs",
+    "tests/web/release-boundaries.spec.ts"
   ],
-  "diff_sha256": "b3039370175b6bb86eb7bd67b40b17a21f7b61653838d60aef15477d10d96295",
+  "diff_sha256": "6a7b71ad00a71fc12202eba34e390c2bbcee765b60dea1cee893d1e103275d9c",
   "domains": [
-    "backend",
-    "ci"
+    "ci",
+    "repository",
+    "web"
   ],
-  "intent": "Reconcile self-hosted receipt public URLs and scoped runtime environment handling; preserve existing auth and release checks",
-  "recorded_at_utc": "2026-12-07T10:08:07.369490+00:00",
+  "intent": "Stage web self-hosted target build configuration and preserve current hosted production until target acceptance",
+  "recorded_at_utc": "2026-12-07T10:18:37.074563+00:00",
   "schema_version": 1,
-  "source_parent": "7c98a9fc15a7e72230b54aa572e666fbdc0253dd"
+  "source_parent": "984d4cc143e8a278d8647afef1c0070fe0279834"
 }

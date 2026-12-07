@@ -1,31 +1,36 @@
-export const APPROVED_SUPABASE_HOST = "bicyjghgdnzlnjqxzoud.supabase.co";
+import { createHash } from "node:crypto";
+export const APPROVED_SUPABASE_HOST = "api.nissangtrauto.co.zw";
+export const APPROVED_SUPABASE_ORIGIN = "https://" + APPROVED_SUPABASE_HOST;
+export const APPROVED_PROJECT_REF = "53d39b5d-bf19-4cf1-9a5b-0904192d90d1";
+export const APPROVED_ISSUER = APPROVED_SUPABASE_ORIGIN + "/auth/v1";
+const FIXTURE_SIGNATURE = "A".repeat(43);
 
-/** Structural release checks. Native authentication still requires live acceptance. */
+/** Structural release checks; fingerprint is independently supplied, not inferred from the key. */
 export function validateWebEnvironment(env) {
   const errors = [];
-  const rawUrl = env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const url = env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const key = env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
-  if (!rawUrl) errors.push("NEXT_PUBLIC_SUPABASE_URL is required.");
+  if (url !== APPROVED_SUPABASE_ORIGIN && url !== APPROVED_SUPABASE_ORIGIN + "/")
+    errors.push("The public Supabase URL must identify the exact approved HTTPS project.");
+  if (!key) errors.push("NEXT_PUBLIC_SUPABASE_ANON_KEY is required.");
   else {
     try {
-      const url = new URL(rawUrl);
-      if (url.protocol !== "https:" || url.hostname !== APPROVED_SUPABASE_HOST || url.username || url.password || url.port || url.search || url.hash || url.pathname !== "/")
-        errors.push("The public Supabase URL must identify the approved HTTPS project.");
-    } catch { errors.push("The public Supabase URL is invalid."); }
-  }
-  if (!key) errors.push("NEXT_PUBLIC_SUPABASE_ANON_KEY is required.");
-  else if (key.startsWith("sb_secret_")) errors.push("A secret key must never be embedded in a browser build.");
-  else if (key.startsWith("sb_publishable_")) {
-    if (!/^sb_publishable_[A-Za-z0-9_-]{20,}$/.test(key)) errors.push("The publishable key has an invalid format.");
-  } else {
-    try {
-      const pieces = key.split(".");
-      if (pieces.length !== 3) throw new Error("Invalid public-key format");
-      const claims = JSON.parse(Buffer.from(pieces[1], "base64url").toString("utf8"));
-      if (claims.role !== "anon") errors.push("Only an anon or publishable key may be embedded in a browser build.");
-      if (claims.ref !== APPROVED_SUPABASE_HOST.split(".")[0]) errors.push("The public key belongs to a different Supabase project.");
-      if (typeof claims.exp !== "number" || !Number.isFinite(claims.exp) || claims.exp <= Date.now() / 1000) errors.push("The legacy public key must have an unexpired expiry.");
-    } catch { errors.push("Use the approved project's publishable or legacy anon key."); }
+      const parts = key.split(".");
+      if (key.length > 16384 || parts.length !== 3 || !parts.every(p => /^[A-Za-z0-9_-]+$/.test(p)) || parts[2].length !== 43)
+        throw new Error("invalid JWT structure");
+      const header = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
+      const claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+      const fixtureOnly = env.GTR_COMPILE_FIXTURE_ONLY === "1" && env.GITHUB_ACTIONS === "true" && env.VERCEL !== "1";
+      if (parts[2] === FIXTURE_SIGNATURE && !fixtureOnly) throw new Error("fixture forbidden");
+      if (header.alg !== "HS256" || header.typ !== "JWT" || claims.role !== "anon" ||
+          claims.iss !== APPROVED_ISSUER || claims.project_ref !== APPROVED_PROJECT_REF ||
+          claims.aud !== "authenticated" || typeof claims.exp !== "number" ||
+          !Number.isFinite(claims.exp) || claims.exp <= Date.now() / 1000)
+        throw new Error("wrong project or invalid public JWT claims");
+      const fingerprint = env.GTR_PUBLIC_ANON_KEY_SHA256;
+      if (!/^[a-f0-9]{64}$/.test(fingerprint || "") || createHash("sha256").update(key).digest("hex") !== fingerprint)
+        errors.push("The public key must match the independently supplied release fingerprint.");
+    } catch { errors.push("Use the approved self-hosted project's unexpired anon JWT; server and fixture credentials are forbidden."); }
   }
   return errors;
 }

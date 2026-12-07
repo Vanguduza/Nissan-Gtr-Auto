@@ -18,10 +18,10 @@ export default defineConfig({
     timeout: 120_000,
     reuseExistingServer: false,
     env: {
-      NEXT_PUBLIC_SUPABASE_URL: "https://bicyjghgdnzlnjqxzoud.supabase.co",
+      NEXT_PUBLIC_SUPABASE_URL: "https://api.nissangtrauto.co.zw",
       // Browser requests are intercepted with explicit fixtures. Never publish
       // this fixture value or treat these tests as provider acceptance.
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: "sb_publishable_ci_fixture_only_not_for_deployment",
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6Imh0dHBzOi8vYXBpLm5pc3Nhbmd0cmF1dG8uY28uencvYXV0aC92MSIsInByb2plY3RfcmVmIjoiNTNkMzliNWQtYmYxOS00Y2YxLTlhNWItMDkwNDE5MmQ5MGQxIiwiYXVkIjoiYXV0aGVudGljYXRlZCIsImV4cCI6NDEwMjQ0NDgwMH0.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
       NEXT_PUBLIC_SITE_URL: "http://127.0.0.1:3000",
       NEXT_TELEMETRY_DISABLED: "1",
     },
