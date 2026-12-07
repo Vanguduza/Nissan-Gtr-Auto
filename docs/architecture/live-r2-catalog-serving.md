@@ -39,6 +39,20 @@ browsing still never requires it.
   (vehicle master + shard locations), `<build>/routes-NN.json.gz` (diagram id → part-list pages and
   image, bucketed by FNV-1a) and, last, `manifest.json` (format `gtr-pos-offline/1`, SHA-256 and size
   of every file).
+  The publisher binds resumable state to the release and exact input routing snapshot, verifies
+  stored pack bytes before reuse, reads back all advertised files before the manifest write,
+  and seals the generation before moving the active pointer. An interrupted or ambiguous
+  manifest write cannot cause sealed pack/index paths to be overwritten. Damaged or superseded
+  generations are retained; a fresh generation uses a unique build ID. An image-limited preview
+  writes only to its own preview prefix and checkpoint, never the full manifest.
+  The current release identity is checked again after complete readback and immediately
+  before active manifest publication, including on sealed-generation reuse. This is not
+  an atomic cross-service compare-and-swap: use a single designated publisher per release
+  (the local work directory lock is not a distributed lease). Source serving objects must
+  remain immutable for the selected release.
+  The builder does not establish a transactionally frozen database snapshot, production R2
+  byte acceptance, device performance, or production catalogue scope completeness by itself;
+  those are separate release checks. Retain old builds while signed links may still be in use.
 - Gateway: `catalog-live-r2` action `offline-bundle` (staff only) returns the manifest with a signed
   link per file (6 h).
 - Tills download file by file, verify each SHA-256, and resume after a pause. Prices and stock are
@@ -59,7 +73,7 @@ browsing still never requires it.
 `?action=` query parameter; the last path segment is accepted as a fallback for older clients.
 Parameters come from the body or the query string. R2 credentials come from Edge secrets when set,
 otherwise from Vault through `catalog_r2_runtime_config` (service role only). `health` reports
-`catalog_data_ready` / `live_browsing_ready` once all 16 published vehicles are routed and every
+`catalog_data_ready` / `live_browsing_ready` once all vehicles in the current published vehicle master are routed and every
 serving kind exists for the current release.
 
 ## R2 serving layout

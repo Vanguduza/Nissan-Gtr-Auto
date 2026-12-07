@@ -1,27 +1,42 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { APPROVED_SUPABASE_HOST, validateWebEnvironment } from "./web-environment.mjs";
+import { APPROVED_SUPABASE_HOST, APPROVED_ISSUER, APPROVED_PROJECT_REF, validateWebEnvironment } from "./web-environment.mjs";
 
-// Synthetic structural fixtures; these do not authenticate to a hosted service.
-const jwt = (claims) => ["test-only", Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600, ...claims })).toString("base64url"), "not-a-signature"].join(".");
-const good = { NEXT_PUBLIC_SUPABASE_URL: `https://${APPROVED_SUPABASE_HOST}`, NEXT_PUBLIC_SUPABASE_ANON_KEY: "sb_publishable_ci_fixture_only_not_for_deployment" };
+const jwt = (claims = {}, header = {alg:"HS256",typ:"JWT"}, signature = "B".repeat(43)) =>
+  [Buffer.from(JSON.stringify(header)).toString("base64url"),
+   Buffer.from(JSON.stringify({role:"anon",iss:APPROVED_ISSUER,project_ref:APPROVED_PROJECT_REF,aud:"authenticated",exp:4102444800,...claims})).toString("base64url"), signature].join(".");
+const withKey = (key) => ({ NEXT_PUBLIC_SUPABASE_URL: `https://${APPROVED_SUPABASE_HOST}`,
+  NEXT_PUBLIC_SUPABASE_ANON_KEY:key, GTR_PUBLIC_ANON_KEY_SHA256:createHash("sha256").update(key).digest("hex") });
+const good = withKey(jwt());
 
 test("missing production configuration fails closed", () => assert.equal(validateWebEnvironment({}).length, 2));
-test("retired project is rejected", () => assert.ok(validateWebEnvironment({ ...good, NEXT_PUBLIC_SUPABASE_URL: "https://gylrgwqyuiwkyykardwc.supabase.co" }).length));
-test("service-role and secret keys cannot enter a browser build", () => {
-  for (const key of ["sb_secret_test_only", jwt({ role: "service_role", ref: APPROVED_SUPABASE_HOST.split(".")[0] })])
-    assert.ok(validateWebEnvironment({ ...good, NEXT_PUBLIC_SUPABASE_ANON_KEY: key }).length);
+test("both hosted projects and unrelated endpoints are rejected", () => {
+  for (const host of ["bicyjghgdnzlnjqxzoud.supabase.co","gylrgwqyuiwkyykardwc.supabase.co","other.example.com"])
+    assert.ok(validateWebEnvironment({...good,NEXT_PUBLIC_SUPABASE_URL:"https://"+host}).length);
 });
-test("legacy anon key must match the URL project", () => {
-  assert.ok(validateWebEnvironment({ ...good, NEXT_PUBLIC_SUPABASE_ANON_KEY: jwt({ role: "anon", ref: "retired-project" }) }).length);
-  assert.deepEqual(validateWebEnvironment({ ...good, NEXT_PUBLIC_SUPABASE_ANON_KEY: jwt({ role: "anon", ref: APPROVED_SUPABASE_HOST.split(".")[0] }) }), []);
+test("server, opaque and wrong-scope credentials cannot enter release build", () => {
+  for (const key of ["sb_secret_test_only","sb_publishable_aaaaaaaaaaaaaaaaaaaaaaa",jwt({role:"service_role"}),jwt({iss:"https://other.example.com/auth/v1"}),jwt({project_ref:"other"}),jwt({aud:"other"}),jwt({}, {alg:"none",typ:"JWT"})])
+    assert.ok(validateWebEnvironment(withKey(key)).length);
 });
-test("only approved HTTPS origin is accepted", () => {
-  for (const url of [`http://${APPROVED_SUPABASE_HOST}`, `https://${APPROVED_SUPABASE_HOST}.attacker.invalid`, `https://user@${APPROVED_SUPABASE_HOST}`, `https://${APPROVED_SUPABASE_HOST}/extra`])
-    assert.ok(validateWebEnvironment({ ...good, NEXT_PUBLIC_SUPABASE_URL: url }).length, url);
-  assert.deepEqual(validateWebEnvironment(good), []);
+test("matching public fingerprint and scoped legacy key are mandatory", () => {
+  assert.deepEqual(validateWebEnvironment(good),[]);
+  assert.ok(validateWebEnvironment({...good,GTR_PUBLIC_ANON_KEY_SHA256:""}).length);
+  assert.ok(validateWebEnvironment({...good,GTR_PUBLIC_ANON_KEY_SHA256:"0".repeat(64)}).length);
 });
-test("empty or malformed opaque keys and expired legacy keys fail closed", () => {
-  for (const key of ["sb_publishable_", "sb_publishable_short", "sb_publishable_" + "!".repeat(30), jwt({ role: "anon", ref: APPROVED_SUPABASE_HOST.split(".")[0], exp: 1 }), jwt({ role: "anon", ref: APPROVED_SUPABASE_HOST.split(".")[0], exp: null })])
-    assert.ok(validateWebEnvironment({ ...good, NEXT_PUBLIC_SUPABASE_ANON_KEY: key }).length);
+test("only exact HTTPS origin is accepted", () => {
+  for (const url of [`http://${APPROVED_SUPABASE_HOST}`,`https://${APPROVED_SUPABASE_HOST}.attacker.invalid`,`https://user@${APPROVED_SUPABASE_HOST}`,`https://${APPROVED_SUPABASE_HOST}/extra`,`https://${APPROVED_SUPABASE_HOST}:443`,`https://${APPROVED_SUPABASE_HOST}/?x=1`])
+    assert.ok(validateWebEnvironment({...good,NEXT_PUBLIC_SUPABASE_URL:url}).length,url);
+  assert.deepEqual(validateWebEnvironment({...good,NEXT_PUBLIC_SUPABASE_URL:good.NEXT_PUBLIC_SUPABASE_URL+"/"}),[]);
+});
+test("malformed and expired keys fail closed", () => {
+  for (const key of ["",jwt({exp:1}),jwt({exp:null}),jwt({exp:"4102444800"}),jwt({exp:true}),jwt({exp:undefined}),jwt({},undefined,"bad")])
+    assert.ok(validateWebEnvironment(withKey(key)).length);
+});
+test("known compile fixture is refused outside explicit CI", () => {
+  const fixture = withKey(jwt({},undefined,"A".repeat(43)));
+  assert.ok(validateWebEnvironment(fixture).length);
+  assert.ok(validateWebEnvironment({...fixture,GTR_COMPILE_FIXTURE_ONLY:"1"}).length);
+  assert.deepEqual(validateWebEnvironment({...fixture,GTR_COMPILE_FIXTURE_ONLY:"1",GITHUB_ACTIONS:"true"}),[]);
+  assert.ok(validateWebEnvironment({...fixture,GTR_COMPILE_FIXTURE_ONLY:"1",GITHUB_ACTIONS:"true",VERCEL:"1"}).length);
 });

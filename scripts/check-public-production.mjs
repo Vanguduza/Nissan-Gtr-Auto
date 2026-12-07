@@ -8,7 +8,10 @@ export async function checkPublicProduction(env, request = fetch) {
   const check = (name, passed, detail) => receipt.checks.push({ name, passed, detail });
   const errors = validateWebEnvironment(env);
   check("approved_project_configuration", errors.length === 0, errors.length ? errors.join(" ") : APPROVED_SUPABASE_HOST);
-  if (errors.length) return receipt;
+  if (errors.length || env.GTR_COMPILE_FIXTURE_ONLY === "1") {
+    if (!errors.length) check("fixture_not_production", false, "Compile fixture cannot qualify live production.");
+    return receipt;
+  }
   const get = (url, options = {}) => request(url, { signal: AbortSignal.timeout(20_000), ...options });
   const site = "https://www.nissangtrauto.co.zw";
   try {
@@ -22,9 +25,9 @@ export async function checkPublicProduction(env, request = fetch) {
     await Promise.all(urls.map(async (url) => {
       const asset = await get(url);
       if (!asset.ok) throw new Error("A runtime asset could not be read");
-      for (const m of (await asset.text()).matchAll(/https:\/\/([a-z0-9]+\.supabase\.co)/g)) hosts.add(m[1]);
+      for (const m of (await asset.text()).matchAll(/https:\/\/([a-z0-9.-]+)(?=[\/:?#"'`\s]|$)/g)) hosts.add(m[1]);
     }));
-    check("served_backend_binding", urls.length > 0 && hosts.has(APPROVED_SUPABASE_HOST) && !hosts.has("gylrgwqyuiwkyykardwc.supabase.co"), { assets: urls.length, observed_hosts: [...hosts].sort() });
+    check("served_backend_binding", urls.length > 0 && hosts.has(APPROVED_SUPABASE_HOST) && !hosts.has("gylrgwqyuiwkyykardwc.supabase.co") && !hosts.has("bicyjghgdnzlnjqxzoud.supabase.co"), { assets: urls.length, observed_hosts: [...hosts].sort() });
     const staff = await get(site + "/staff", { redirect: "manual" });
     const destination = new URL(staff.headers.get("location") || "/", site);
     check("staff_requires_signin", [302,303,307,308].includes(staff.status) && destination.origin === site && destination.pathname === "/login", `HTTP ${staff.status}`);

@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 const itemId = "00000000-0000-4000-8000-000000000101";
 
 test.beforeEach(async ({ page }) => {
-  await page.route("https://bicyjghgdnzlnjqxzoud.supabase.co/**", async (route) => {
+  await page.route("https://api.nissangtrauto.co.zw/**", async (route) => {
     const url = new URL(route.request().url());
     const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "apikey,authorization,content-type,x-client-info", "access-control-allow-methods": "GET,POST,OPTIONS" };
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
@@ -53,7 +53,7 @@ test("guest checkout cannot submit a financial mutation", async ({ page }) => {
 test("Google sign-in keeps the callback on this app and rejects an external continuation", async ({ page }) => {
   await page.goto("/login?next=" + encodeURIComponent("/\\attacker.invalid"));
   await page.getByRole("button", { name: "Google", exact: true }).click();
-  await expect(page).toHaveURL((url) => url.hostname === "bicyjghgdnzlnjqxzoud.supabase.co" && url.pathname === "/auth/v1/authorize");
+  await expect(page).toHaveURL((url) => url.hostname === "api.nissangtrauto.co.zw" && url.pathname === "/auth/v1/authorize");
   const oauth = new URL(page.url());
   const callback = new URL(oauth.searchParams.get("redirect_to")!);
   expect(callback.origin).toBe("http://127.0.0.1:3000");

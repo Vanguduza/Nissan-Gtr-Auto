@@ -185,31 +185,40 @@ final class AuthLifecycleTests: XCTestCase {
 
     func testReleaseConfigurationRejectsFakeRetiredInsecureAndServerCredentials() throws {
         let url = "https://" + AppEnv.productionSupabaseHost
-        let publicKey = "sb_publishable_unit_test_fixture_0000000000"
+        let project = AppEnv.productionProjectRef
+        func encode(_ value: [String: Any]) throws -> String {
+            try JSONSerialization.data(withJSONObject: value).base64EncodedString()
+                .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+                .replacingOccurrences(of: "=", with: "")
+        }
+        let header = try encode(["alg": "HS256", "typ": "JWT"])
+        let good: [String: Any] = ["role": "anon", "iss": url + "/auth/v1",
+            "project_ref": project, "aud": "authenticated", "exp": Date().timeIntervalSince1970 + 3600]
+        func token(_ claims: [String: Any], signature: String = String(repeating: "B", count: 43)) throws -> String {
+            try header + "." + encode(claims) + "." + signature
+        }
+        let publicKey = try token(good)
         XCTAssertNoThrow(try AppEnv.validateReleaseConfiguration(url: url, anonKey: publicKey, forceFake: false))
-        for invalid in ["http://" + AppEnv.productionSupabaseHost, "https://gylrgwqyuiwkyykardwc.supabase.co", url + "/unexpected", url + "?override=1"] {
+        for invalid in ["http://" + AppEnv.productionSupabaseHost, "https://bicyjghgdnzlnjqxzoud.supabase.co",
+                        "https://gylrgwqyuiwkyykardwc.supabase.co", url + "/unexpected", url + "?override=1", url + ":443"] {
             XCTAssertThrowsError(try AppEnv.validateReleaseConfiguration(url: invalid, anonKey: publicKey, forceFake: false))
         }
         XCTAssertThrowsError(try AppEnv.validateReleaseConfiguration(url: url, anonKey: publicKey, forceFake: true))
-        XCTAssertThrowsError(try AppEnv.validateReleaseConfiguration(url: url, anonKey: "", forceFake: false))
-        XCTAssertThrowsError(try AppEnv.validateReleaseConfiguration(url: url, anonKey: "sb_secret_fixture", forceFake: false))
-        for malformed in ["sb_publishable_x", "sb_publishable_", "sb_publishable_aaaaaaaaaaaaaaaaaaaa!", "sb_publishable_aaaaaaaaaaaaaaaaaaaa a"] {
-            XCTAssertThrowsError(try AppEnv.validateReleaseConfiguration(url: url, anonKey: malformed, forceFake: false))
+        for invalid in ["", "sb_secret_fixture", "sb_publishable_" + String(repeating: "x", count: 32),
+                        try token(good, signature: String(repeating: "A", count: 43))] {
+            XCTAssertThrowsError(try AppEnv.validateReleaseConfiguration(url: url, anonKey: invalid, forceFake: false))
         }
-        let serverPayload = try JSONSerialization.data(withJSONObject: ["role": "service_role"]).base64EncodedString()
-        XCTAssertThrowsError(try AppEnv.validateReleaseConfiguration(url: url, anonKey: "header.\(serverPayload).signature", forceFake: false))
-        let invalidClaims: [[String: Any]] = [
-            ["role": "anon", "ref": "gylrgwqyuiwkyykardwc", "exp": Date().timeIntervalSince1970 + 3600],
-            ["role": "anon", "ref": "bicyjghgdnzlnjqxzoud", "exp": 1],
-            ["role": "anon", "ref": "bicyjghgdnzlnjqxzoud"],
-        ]
-        for claims in invalidClaims {
-            let payload = try JSONSerialization.data(withJSONObject: claims).base64EncodedString()
-            XCTAssertThrowsError(try AppEnv.validateReleaseConfiguration(url: url, anonKey: "header.\(payload).signature", forceFake: false))
+        for (field, value) in [("role", "service_role"), ("iss", "https://wrong.invalid/auth/v1"),
+                               ("project_ref", "wrong"), ("aud", "wrong")] {
+            var claims = good; claims[field] = value
+            XCTAssertThrowsError(try AppEnv.validateReleaseConfiguration(url: url, anonKey: token(claims), forceFake: false))
         }
-        let validClaims: [String: Any] = ["role": "anon", "ref": "bicyjghgdnzlnjqxzoud", "exp": Date().timeIntervalSince1970 + 3600]
-        let validPayload = try JSONSerialization.data(withJSONObject: validClaims).base64EncodedString()
-        XCTAssertNoThrow(try AppEnv.validateReleaseConfiguration(url: url, anonKey: "header.\(validPayload).signature", forceFake: false))
+        for expiry in [1, "4102444800", true, NSNull()] as [Any] {
+            var claims = good; claims["exp"] = expiry
+            XCTAssertThrowsError(try AppEnv.validateReleaseConfiguration(url: url, anonKey: token(claims), forceFake: false))
+        }
+        var missing = good; missing.removeValue(forKey: "exp")
+        XCTAssertThrowsError(try AppEnv.validateReleaseConfiguration(url: url, anonKey: token(missing), forceFake: false))
     }
 
     func testCustomerPresentationHidesTechnicalIdentityAndRawFitment() throws {

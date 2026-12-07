@@ -6,8 +6,23 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class RpcClientFactoryTest {
-    private val url = "https://bicyjghgdnzlnjqxzoud.supabase.co"
-    private val key = "sb_publishable_" + "a".repeat(32)
+    private val url = "https://api.nissangtrauto.co.zw"
+    private val issuer = url + "/auth/v1"
+    private val projectRef = "53d39b5d-bf19-4cf1-9a5b-0904192d90d1"
+    private fun token(
+        ref: String = projectRef,
+        expiry: String = "4102444800",
+        iss: String = issuer,
+        audience: String = "authenticated",
+        role: String = "anon",
+        signature: String = "B".repeat(43),
+    ): String {
+        val enc = java.util.Base64.getUrlEncoder().withoutPadding()
+        val header = enc.encodeToString("""{"alg":"HS256","typ":"JWT"}""".toByteArray())
+        val claims = """{"role":"$role","project_ref":"$ref","iss":"$iss","aud":"$audience","exp":$expiry}"""
+        return "$header.${enc.encodeToString(claims.toByteArray())}.$signature"
+    }
+    private val key = token()
 
     @Test fun productionRejectsMissingConfiguration() {
         assertThrows(IllegalArgumentException::class.java) { RpcClientFactory.create("", "") }
@@ -28,22 +43,26 @@ class RpcClientFactoryTest {
     }
 
     @Test fun legacyAnonKeysMustMatchProjectAndRemainUnexpired() {
-        fun token(ref: String, expiry: Long): String {
-            val claims = "{\"role\":\"anon\",\"ref\":\"$ref\",\"exp\":$expiry}"
-            val payload = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(claims.toByteArray())
-            return "header.$payload.signature"
+        assertTrue(RpcClientFactory.isLive(url, token()))
+        for (invalid in listOf(token(ref = "retired-project"), token(expiry = "1"),
+            token(iss = "https://other.example.com/auth/v1"), token(audience = "other"),
+            token(role = "service_role"), token(signature = "A".repeat(43)),
+            "sb_publishable_" + "a".repeat(32))) {
+            assertThrows(IllegalArgumentException::class.java) { RpcClientFactory.isLive(url, invalid) }
         }
-        assertTrue(RpcClientFactory.isLive(url, token("bicyjghgdnzlnjqxzoud", 4102444800)))
-        assertThrows(IllegalArgumentException::class.java) { RpcClientFactory.isLive(url, token("retired-project", 4102444800)) }
-        assertThrows(IllegalArgumentException::class.java) { RpcClientFactory.isLive(url, token("bicyjghgdnzlnjqxzoud", 1)) }
+    }
+
+    @Test fun exactOriginCannotBeOverridden() {
+        for (invalid in listOf(url + ":443", url + "/bad", url + "?q=1",
+            url + "#bad", "https://bicyjghgdnzlnjqxzoud.supabase.co",
+            "https://gylrgwqyuiwkyykardwc.supabase.co")) {
+            assertThrows(IllegalArgumentException::class.java) { RpcClientFactory.isLive(invalid, key) }
+        }
     }
 
     @Test fun legacyExpiryMustBeNumericFiniteAndPresent() {
-        for (expiry in listOf(null, "null", "true", "\"4102444800\"", "1e999", "\"1e999\"")) {
-            val extra = expiry?.let { ",\"exp\":$it" }.orEmpty()
-            val claims = "{\"role\":\"anon\",\"ref\":\"bicyjghgdnzlnjqxzoud\"$extra}"
-            val payload = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(claims.toByteArray())
-            assertThrows(IllegalArgumentException::class.java) { RpcClientFactory.isLive(url, "header.$payload.signature") }
+        for (expiry in listOf("null", "true", "\"4102444800\"", "1e999", "\"1e999\"")) {
+            assertThrows(IllegalArgumentException::class.java) { RpcClientFactory.isLive(url, token(expiry = expiry)) }
         }
     }
 

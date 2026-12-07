@@ -3,8 +3,8 @@
 # sdk.dir=C\:\\Users\\YOU\\AppData\\Local\\Android\\Sdk
 
 # Same names as root .env.example / web NEXT_PUBLIC_SUPABASE_* (without NEXT_PUBLIC_ prefix)
-SUPABASE_URL=https://bicyjghgdnzlnjqxzoud.supabase.co
-SUPABASE_ANON_KEY=sb_publishable_lUPea8xMrOL95roFgAB0IQ_03JHYyVD
+SUPABASE_URL=https://api.nissangtrauto.co.zw
+SUPABASE_ANON_KEY=
 
 # Optional: force FakeRpcClient even when URL+key are set
 # rpc.forceFake=true
@@ -14,3 +14,6 @@ SUPABASE_ANON_KEY=sb_publishable_lUPea8xMrOL95roFgAB0IQ_03JHYyVD
 # GTR_ANDROID_STORE_PASSWORD=
 # GTR_ANDROID_KEY_ALIAS=
 # GTR_ANDROID_KEY_PASSWORD=
+
+# Independently reviewed public anon-key SHA-256 (required for release).
+GTR_PUBLIC_ANON_KEY_SHA256=
