@@ -19,6 +19,10 @@ jobs:
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
         with:
           deno-version: v2.9.6
+      - name: Verify captured Edge inventory and local JWT modes
+        run: |
+          python3 scripts/check_edge_inventory.py --self-test
+          python3 scripts/check_edge_inventory.py
       - name: Check current callback contracts
         run: |
           deno check --config supabase/functions/deno.json --frozen \

@@ -1,27 +1,24 @@
 {
   "actor": "ChatGPT",
-  "branch_at_record": "fix/core-edge-callbacks-20261207",
-  "change_id": "66e0280afd26556884e0",
+  "branch_at_record": "fix/core-edge-inventory-20261207",
+  "change_id": "87caa14f2cbcf415fd7f",
   "changed_files": [
     ".github/workflows/payment-security.yml",
-    "scripts/tests/self_hosted_callback_helpers.mjs",
-    "scripts/tests/self_hosted_callback_origin.mjs",
-    "supabase/functions/_shared/auth_hook_signature_test.ts",
-    "supabase/functions/_shared/meili_search.ts",
-    "supabase/functions/_shared/payment_edge.ts",
-    "supabase/functions/auth-send-email-hook/index.ts",
-    "supabase/functions/auth-send-sms-hook/index.ts",
-    "supabase/functions/card-terminal-result/index.ts",
-    "supabase/functions/whatsapp-webhook/index.ts"
+    "docs/migration/edge-cutover-acceptance.md",
+    "docs/migration/hosted-edge-runtime-inventory-20261125.json",
+    "scripts/check_edge_bundles.py",
+    "scripts/check_edge_inventory.py",
+    "supabase/config.toml"
   ],
-  "diff_sha256": "66e0280afd26556884e0ca96afd06a333ee5832b4236ce4b3e16822820449a9b",
+  "diff_sha256": "87caa14f2cbcf415fd7f1ae0b93ba54fb0c5b70634b21822c9bbb4d227a8c820",
   "domains": [
     "backend",
     "ci",
+    "documentation",
     "repository"
   ],
-  "intent": "Reconcile frozen Auth hook dependencies, trusted public callback origin, card terminal staff session, WhatsApp response and Meili RPC typing; preserve offline verification in CI",
-  "recorded_at_utc": "2026-12-07T13:18:21.948394+00:00",
+  "intent": "Retain historical Edge inventory and explicit local JWT modes; add deterministic offline inventory and compile-only evidence tooling",
+  "recorded_at_utc": "2026-12-07T13:21:41.777570+00:00",
   "schema_version": 1,
-  "source_parent": "a7338d2fb556721809eddee72df0b9812f56f991"
+  "source_parent": "cecf81ef9a6142c9f0760e67a266687b1d989c4b"
 }
