@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { Webhook } from "https://esm.sh/standardwebhooks@1.0.0?target=deno";
+import { Webhook } from "npm:standardwebhooks@1.0.0";
 import { getEmailSendConfig, sendEmail } from "../_shared/email_send.ts";
+import { publicProjectOrigin } from "../_shared/public_project_origin.ts";
 
 type EmailData = {
   token?: string;
@@ -52,8 +53,7 @@ function verifyHook(raw: string, req: Request): EmailHookPayload {
 
 function confirmationUrl(data: EmailData, tokenHash: string | undefined): string | null {
   if (!tokenHash) return null;
-  const base = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/$/, "");
-  if (!base) return null;
+  const base = publicProjectOrigin({ allowLocalDevelopment: true });
   const action = data.email_action_type ?? "email";
   const params = new URLSearchParams({ token: tokenHash, type: action });
   if (data.redirect_to) params.set("redirect_to", data.redirect_to);

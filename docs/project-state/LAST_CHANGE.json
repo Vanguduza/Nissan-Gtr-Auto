@@ -1,24 +1,27 @@
 {
   "actor": "ChatGPT",
-  "branch_at_record": "fix/core-catalog-session-20261207",
-  "change_id": "0307248293db2d9a780d",
+  "branch_at_record": "fix/core-edge-callbacks-20261207",
+  "change_id": "66e0280afd26556884e0",
   "changed_files": [
     ".github/workflows/payment-security.yml",
-    "supabase/functions/_shared/current_staff_session.ts",
-    "supabase/functions/_shared/current_staff_session_test.ts",
-    "supabase/functions/catalog-hierarchy-import/index.ts",
-    "supabase/functions/catalog-live-r2/index.ts",
-    "supabase/functions/catalog-offline-release/index.ts",
-    "supabase/functions/deno.json",
-    "supabase/functions/deno.lock"
+    "scripts/tests/self_hosted_callback_helpers.mjs",
+    "scripts/tests/self_hosted_callback_origin.mjs",
+    "supabase/functions/_shared/auth_hook_signature_test.ts",
+    "supabase/functions/_shared/meili_search.ts",
+    "supabase/functions/_shared/payment_edge.ts",
+    "supabase/functions/auth-send-email-hook/index.ts",
+    "supabase/functions/auth-send-sms-hook/index.ts",
+    "supabase/functions/card-terminal-result/index.ts",
+    "supabase/functions/whatsapp-webhook/index.ts"
   ],
-  "diff_sha256": "0307248293db2d9a780d6d3fd8a59f8f1820640c0e831d88d3385b39142b4585",
+  "diff_sha256": "66e0280afd26556884e0ca96afd06a333ee5832b4236ce4b3e16822820449a9b",
   "domains": [
     "backend",
-    "ci"
+    "ci",
+    "repository"
   ],
-  "intent": "Enforce current staff session authorization for catalogue reads, grants and imports; preserve frozen dependency resolution and exercise the verified shared helper in CI",
-  "recorded_at_utc": "2026-12-07T12:56:17.673413+00:00",
+  "intent": "Reconcile frozen Auth hook dependencies, trusted public callback origin, card terminal staff session, WhatsApp response and Meili RPC typing; preserve offline verification in CI",
+  "recorded_at_utc": "2026-12-07T13:18:21.948394+00:00",
   "schema_version": 1,
-  "source_parent": "ff16c1c72c4c96779ce3116d59d6aa0646294575"
+  "source_parent": "a7338d2fb556721809eddee72df0b9812f56f991"
 }

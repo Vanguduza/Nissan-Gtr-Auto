@@ -219,7 +219,7 @@ export async function enrichMeiliResultsWithFtsFitments(
     rpc: (
       fn: string,
       args: Record<string, unknown>,
-    ) => Promise<{ data: unknown; error: { message: string } | null }>;
+    ) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
   },
   mode: "vin" | "pnc",
   query: string,
@@ -258,7 +258,7 @@ export async function searchCatalogFtsFallback(
     rpc: (
       fn: string,
       args: Record<string, unknown>,
-    ) => Promise<{ data: unknown; error: { message: string } | null }>;
+    ) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
   },
   mode: SearchMode,
   query: string,
