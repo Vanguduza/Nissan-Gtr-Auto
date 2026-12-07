@@ -1,26 +1,33 @@
 {
   "actor": "ChatGPT",
-  "branch_at_record": "fix/core-receipt-public-origin-20261207",
-  "change_id": "b3039370175b6bb86eb7",
+  "branch_at_record": "fix/core-ios-self-hosted-target-20261207",
+  "change_id": "6776e08f157cf782e632",
   "changed_files": [
-    ".github/workflows/payment-security.yml",
-    "supabase/functions/_shared/local_env.ts",
-    "supabase/functions/_shared/local_env_test.ts",
-    "supabase/functions/_shared/public_project_origin.ts",
-    "supabase/functions/_shared/public_receipt_storage_url.ts",
-    "supabase/functions/_shared/public_receipt_storage_url_test.ts",
-    "supabase/functions/_shared/receipt_pdf.ts",
-    "supabase/functions/process-customer-receipts/index.ts",
-    "supabase/functions/receipt-download/index.ts",
-    "supabase/functions/render-payment-resolution-letter/index.ts"
+    ".github/workflows/ios.yml",
+    "apps/ios/.env.example",
+    "apps/ios/Config/Shared.xcconfig",
+    "apps/ios/Secrets.xcconfig.example",
+    "apps/ios/Sources/GTRCustomerCore/AppEnv.swift",
+    "apps/ios/Tests/GTRCustomerCoreTests/AuthLifecycleTests.swift",
+    "apps/ios/scripts/validate-release-config.py",
+    "scripts/ios_artifact_manifest.py",
+    "scripts/ios_signature_preflight.py",
+    "scripts/self_hosted_android_artifact_preflight.py",
+    "scripts/self_hosted_client_contract.py",
+    "scripts/self_hosted_endpoint_preflight.py",
+    "scripts/self_hosted_ios_artifact_preflight.py",
+    "scripts/test_self_hosted_client_contract.py",
+    "scripts/tests/test_ios_artifact_manifest.py",
+    "scripts/tests/test_ios_signature_preflight.py"
   ],
-  "diff_sha256": "b3039370175b6bb86eb7bd67b40b17a21f7b61653838d60aef15477d10d96295",
+  "diff_sha256": "6776e08f157cf782e6329a36e32dc91ec346679d62327f1cae929138a752f827",
   "domains": [
-    "backend",
-    "ci"
+    "ci",
+    "ios",
+    "repository"
   ],
-  "intent": "Reconcile self-hosted receipt public URLs and scoped runtime environment handling; preserve existing auth and release checks",
-  "recorded_at_utc": "2026-12-07T10:08:07.369490+00:00",
+  "intent": "Stage iOS self-hosted target and mobile artifact identity checks; no production activation or signing",
+  "recorded_at_utc": "2026-12-07T10:28:33.549057+00:00",
   "schema_version": 1,
-  "source_parent": "7c98a9fc15a7e72230b54aa572e666fbdc0253dd"
+  "source_parent": "984d4cc143e8a278d8647afef1c0070fe0279834"
 }
