@@ -41,6 +41,15 @@ import kotlinx.serialization.json.doubleOrNull
  * Uses anon key + Auth session (never hardcode JWTs). List reads via PostgREST + RLS.
  * Session persistence: auth-kt default Android session manager (Settings / SharedPreferences).
  */
+class StaffPasswordChangeRequiredException : IllegalStateException(
+    "Change the temporary password on the main sign-in screen before continuing.",
+)
+
+@Serializable
+private data class StaffPasswordProfile(
+    @SerialName("must_change_password") val mustChangePassword: Boolean,
+)
+
 private const val CATALOG_LIVE_FN = "catalog-live-r2"
 
 class SupabaseRpcClient(
@@ -77,6 +86,25 @@ class SupabaseRpcClient(
         importAccessToken(session.accessToken, session.refreshToken, session.expiresIn)
     }
 
+    suspend fun requiresStaffPasswordChange(): Boolean {
+        val uid = currentUserId() ?: auth.retrieveUserForCurrentSession(updateSession = false).id
+        return client.from("profiles")
+            .select(Columns.list("must_change_password")) { filter { eq("id", uid) } }
+            .decodeList<StaffPasswordProfile>()
+            .single().mustChangePassword
+    }
+
+    suspend fun changeTemporaryStaffPassword(newPassword: String) {
+        require(newPassword.length >= 12) { "New password must be at least 12 characters" }
+        auth.updateUser(updateCurrentUser = false) { password = newPassword }
+        try {
+            client.postgrest.rpc("clear_must_change_password")
+        } finally {
+            // The original session predates rotation and cannot be reused for staff access.
+            signOut()
+        }
+    }
+
     /** Clears the persisted GoTrue session. */
     suspend fun signOut() {
         auth.signOut()
@@ -107,7 +135,7 @@ class SupabaseRpcClient(
                 refreshToken = refreshToken,
                 expiresIn = expiresIn,
                 tokenType = "bearer",
-                user = null,
+                user = auth.retrieveUser(accessToken),
             ),
         )
     }
@@ -1229,12 +1257,15 @@ class SupabaseRpcClient(
         val email = resolveStaffLoginEmail(identifier)
         try {
             signInWithEmail(email, password)
+            if (requiresStaffPasswordChange()) throw StaffPasswordChangeRequiredException()
             val roles = listMyStaffRoles()
             if (roles.isEmpty()) error("no active staff role")
             recordStaffLoginAttempt(identifier, true)
             staffPortalAttendantSession = attendant
         } catch (t: Throwable) {
-            runCatching { recordStaffLoginAttempt(identifier, false) }
+            if (t !is StaffPasswordChangeRequiredException) {
+                runCatching { recordStaffLoginAttempt(identifier, false) }
+            }
             auth.importSession(attendant)
             throw t
         }

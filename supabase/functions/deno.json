@@ -1,4 +1,7 @@
 {
   "nodeModulesDir": "auto",
-  "lock": "deno.lock"
+  "lock": "deno.lock",
+  "imports": {
+    "npm:@supabase/supabase-js@2": "npm:@supabase/supabase-js@2.118.0"
+  }
 }

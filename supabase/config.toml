@@ -175,3 +175,21 @@ verify_jwt = false
 # Cron worker: due hr_payslip_schedules → fund gross payroll + PDF (x-worker-secret)
 [functions.process-payroll-schedules]
 verify_jwt = true
+
+# Explicitly retain the captured hosted JWT requirements for these five lanes.
+# Local config only; this is not a provider ingress or production authorization.
+
+[functions.card-terminal-result]
+verify_jwt = true
+
+[functions.catalog-hierarchy-import]
+verify_jwt = true
+
+[functions.catalog-live-r2]
+verify_jwt = true
+
+[functions.catalog-offline-release]
+verify_jwt = true
+
+[functions.render-payment-resolution-letter]
+verify_jwt = true

@@ -19,6 +19,10 @@ jobs:
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
         with:
           deno-version: v2.9.6
+      - name: Verify captured Edge inventory and local JWT modes
+        run: |
+          python3 scripts/check_edge_inventory.py --self-test
+          python3 scripts/check_edge_inventory.py
       - name: Check current callback contracts
         run: |
           deno check --config supabase/functions/deno.json --frozen \
@@ -36,6 +40,35 @@ jobs:
           deno test --config supabase/functions/deno.json --frozen --allow-env \
             supabase/functions/_shared/public_receipt_storage_url_test.ts \
             supabase/functions/_shared/local_env_test.ts
+      - name: Check payroll schedule heartbeat
+        run: |
+          deno check --config supabase/functions/deno.json --frozen supabase/functions/process-payroll-schedules/index.ts
+          deno test --config supabase/functions/deno.json --frozen supabase/functions/process-payroll-schedules/heartbeat_test.ts
+      - name: Verify catalogue staff-session authorization
+        run: |
+          deno check --config supabase/functions/deno.json --frozen \
+            supabase/functions/catalog-live-r2/index.ts \
+            supabase/functions/catalog-offline-release/index.ts \
+            supabase/functions/catalog-hierarchy-import/index.ts
+          deno test --config supabase/functions/deno.json --frozen \
+            supabase/functions/_shared/current_staff_session_test.ts
+      - name: Verify Auth hooks and self-hosted callback contracts
+        run: |
+          deno check --config supabase/functions/deno.json --frozen \
+            supabase/functions/auth-send-email-hook/index.ts \
+            supabase/functions/auth-send-sms-hook/index.ts \
+            supabase/functions/card-terminal-result/index.ts \
+            supabase/functions/whatsapp-webhook/index.ts \
+            supabase/functions/catalog-search-meili/index.ts
+          deno test --config supabase/functions/deno.json --frozen \
+            supabase/functions/_shared/auth_hook_signature_test.ts
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Verify offline callback origin and signature helpers
+        run: |
+          node --experimental-strip-types scripts/tests/self_hosted_callback_origin.mjs
+          node --experimental-strip-types scripts/tests/self_hosted_callback_helpers.mjs
       - name: Exercise status, auth and local-mode refusal
         run: |
           deno test --config supabase/functions/deno.json --frozen --allow-env \

@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { GetObjectCommand, S3Client } from "npm:@aws-sdk/client-s3@3";
 import { getSignedUrl } from "npm:@aws-sdk/s3-request-presigner@3";
+import { hasCurrentStaffSession } from "../_shared/current_staff_session.ts";
 
 // Source of the deployed `catalog-live-r2` (v6 contract). The hierarchy is vehicle-routed: families
 // and variants come from `catalog_r2_vehicle_master` (variant_id = vehicle-master id = R2 scope),
@@ -102,7 +103,8 @@ Deno.serve(async (req) => {
   if (!auth?.startsWith("Bearer ")) return reply(req, 401, { error: "sign in required" });
   const supabaseUrl = Deno.env.get("SUPABASE_URL")?.trim();
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim();
-  if (!supabaseUrl || !serviceKey) return reply(req, 503, { error: "catalog service misconfigured" });
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY")?.trim();
+  if (!supabaseUrl || !serviceKey || !anonKey) return reply(req, 503, { error: "catalog service misconfigured" });
   const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const token = auth.replace(/^Bearer\s+/i, "").trim();
   const serviceCaller = token === serviceKey;
@@ -126,11 +128,11 @@ Deno.serve(async (req) => {
   const isStaff = async () => {
     if (serviceCaller) return true;
     if (!userId) return false;
-    const [{ data: profile }, { data: roles }] = await Promise.all([
-      admin.from("profiles").select("is_staff").eq("id", userId).maybeSingle(),
-      admin.from("staff_roles").select("role").eq("user_id", userId).limit(1),
-    ]);
-    return profile?.is_staff === true || (roles?.length ?? 0) > 0;
+    const userClient = createClient(supabaseUrl, anonKey, {
+      global: { headers: { Authorization: auth } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    return await hasCurrentStaffSession(userClient);
   };
   const vehicles = async (): Promise<Vehicle[]> => {
     if (vehicleCache && vehicleCache.release === release.id && Date.now() - vehicleCache.at < VEHICLE_CACHE_MS) return vehicleCache.rows;
@@ -183,7 +185,7 @@ Deno.serve(async (req) => {
     const missingCore = REQUIRED_CORE_KINDS.filter((kind) => Number(counts[kind] ?? 0) <= 0);
     const missingFull = REQUIRED_FULL_KINDS.filter((kind) => Number(counts[kind] ?? 0) <= 0);
     const vehicleCount = (await vehicles()).length;
-    return reply(req, 200, { release: release.version, object_counts: counts, vehicle_master_count: vehicleCount, r2_serving_objects: Object.values(counts).reduce((sum, value) => sum + Number(value ?? 0), 0), missing_core_kinds: missingCore, missing_required_kinds: missingFull, r2_configured: Boolean(r2), catalog_data_ready: Boolean(r2) && vehicleCount > 0 && Number(counts.vehicle_search ?? 0) >= vehicleCount && missingCore.length === 0, live_browsing_ready: Boolean(r2) && vehicleCount > 0 && Number(counts.vehicle_search ?? 0) >= vehicleCount && missingFull.length === 0, diagram_images_ready: Number(counts.diagram_image ?? 0) > 0, full_catalog_download_required: false });
+    return reply(req, 200, { release: release.version, object_counts: counts, vehicle_master_count: vehicleCount, r2_serving_objects: Object.values(counts).reduce<number>((sum, value) => sum + Number(value ?? 0), 0), missing_core_kinds: missingCore, missing_required_kinds: missingFull, r2_configured: Boolean(r2), catalog_data_ready: Boolean(r2) && vehicleCount > 0 && Number(counts.vehicle_search ?? 0) >= vehicleCount && missingCore.length === 0, live_browsing_ready: Boolean(r2) && vehicleCount > 0 && Number(counts.vehicle_search ?? 0) >= vehicleCount && missingFull.length === 0, diagram_images_ready: Number(counts.diagram_image ?? 0) > 0, full_catalog_download_required: false });
   }
   if (!r2) return reply(req, 503, { error: "R2 is not configured" });
   r2.bucket = release.bucket_name || r2.bucket;

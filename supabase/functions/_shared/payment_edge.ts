@@ -9,6 +9,7 @@
  */
 
 import { allowUnverifiedLocal } from "./local_env.ts";
+import { publicProjectOrigin } from "./public_project_origin.ts";
 
 const ALLOWED_ORIGINS = new Set([
   "https://nissangtrauto.co.zw",
@@ -493,9 +494,12 @@ export function contipayWebhookContract(): { signatureHeader: string } | null {
   return { signatureHeader };
 }
 
+/** Generate externally reachable provider callbacks from trusted project configuration. */
 export function defaultWebhookUrl(functionName: string): string {
-  const base = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/$/, "");
-  return `${base}/functions/v1/${functionName}`;
+  if (!/^[a-z][a-z0-9-]{1,47}$/.test(functionName)) {
+    throw new Error("Invalid payment webhook function name");
+  }
+  return `${publicProjectOrigin()}/functions/v1/${functionName}`;
 }
 
 export function normalizeEcocashMsisdn(raw: string): string | null {

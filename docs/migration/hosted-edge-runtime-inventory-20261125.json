@@ -1,0 +1,943 @@
+{
+  "schema": "gtr.edge-runtime-inventory.v1",
+  "source_manifest_sha256": "f1d4c2517c9ca4afbfb0a6e977ef252c391fdf4b732842121544c36af782ba8b",
+  "source_commit": "8131858c7c7479d178cbe9e246f83cb49ed80f5e",
+  "verified_source_file_instances": 101,
+  "function_count": 31,
+  "jwt_required_count": 22,
+  "environment_names": [
+    "AUTH_OTP_ALLOW_UNVERIFIED_LOCAL",
+    "AUTH_OTP_FROM_EMAIL",
+    "AUTH_OTP_PROOF_SECRET",
+    "BREVO_API_BASE",
+    "BREVO_API_KEY",
+    "BREVO_FROM_EMAIL",
+    "BREVO_FROM_NAME",
+    "CATALOG_IMPORT_ALLOW_EMAILS",
+    "CATALOG_SEARCH_BACKEND",
+    "CLOUDFLARE_ACCOUNT_ID",
+    "CLOUDFLARE_R2_ACCESS_KEY_ID",
+    "CLOUDFLARE_R2_BUCKET",
+    "CLOUDFLARE_R2_ENDPOINT",
+    "CLOUDFLARE_R2_SECRET_ACCESS_KEY",
+    "CONTIPAY_ALLOW_UNVERIFIED_LOCAL",
+    "CONTIPAY_API_BASE_URL",
+    "CONTIPAY_API_KEY",
+    "CONTIPAY_API_SECRET",
+    "CONTIPAY_MERCHANT_ID",
+    "CONTIPAY_MODE",
+    "CONTIPAY_WEBHOOK_HMAC_SECRET",
+    "CRM_FROM_EMAIL",
+    "ECOCASH_ALLOW_UNVERIFIED_LOCAL",
+    "ECOCASH_API_BASE_URL",
+    "ECOCASH_API_KEY",
+    "ECOCASH_AUTH_HEADER",
+    "ECOCASH_C2B_PATH_LIVE",
+    "ECOCASH_C2B_PATH_SANDBOX",
+    "ECOCASH_ENVIRONMENT",
+    "ECOCASH_WEBHOOK_SECRET",
+    "EMAIL_API_BASE",
+    "EMAIL_API_KEY",
+    "EMAIL_FROM",
+    "ENV",
+    "ENVIRONMENT",
+    "GEMINI_API_KEY",
+    "GEMINI_MODEL",
+    "MEILI_HOST",
+    "MEILI_MASTER_KEY",
+    "MEILI_SEARCH_KEY",
+    "NEXT_PUBLIC_SITE_URL",
+    "PAYNOW_ALLOW_UNVERIFIED_LOCAL",
+    "PAYNOW_INTEGRATION_ID",
+    "PAYNOW_INTEGRATION_KEY",
+    "RECEIPT_FROM_EMAIL",
+    "REPORT_FROM_EMAIL",
+    "RESEND_API_KEY",
+    "SEND_EMAIL_HOOK_SECRET",
+    "SEND_SMS_HOOK_SECRET",
+    "SITE_URL",
+    "SMS_GATEWAY_API_KEY",
+    "SMS_GATEWAY_BASE_URL",
+    "SMS_GATEWAY_SENDER",
+    "SUPABASE_ANON_KEY",
+    "SUPABASE_SERVICE_ROLE_KEY",
+    "SUPABASE_URL",
+    "WHATSAPP_ACCESS_TOKEN",
+    "WHATSAPP_ALLOW_UNVERIFIED_LOCAL",
+    "WHATSAPP_API_VERSION",
+    "WHATSAPP_APP_SECRET",
+    "WHATSAPP_BOT_RATE_LIMIT_MAX",
+    "WHATSAPP_BOT_RATE_LIMIT_WINDOW_SEC",
+    "WHATSAPP_HANDOFF_NUMBER",
+    "WHATSAPP_PHONE_NUMBER_ID",
+    "WHATSAPP_VERIFY_TOKEN",
+    "WORKER_ALLOW_UNVERIFIED_LOCAL",
+    "WORKER_SHARED_SECRET"
+  ],
+  "literal_hosted_reference_count": 0,
+  "scope": "Source-derived configuration inventory, not all names are mandatory. Dynamic reads and per-function dependency reachability require review; no secret values, live configuration or provider acceptance inspected.",
+  "functions": [
+    {
+      "slug": "analytics-insights",
+      "jwt_mode": true,
+      "source_file_count": 3,
+      "environment_names": [
+        "CONTIPAY_API_BASE_URL",
+        "CONTIPAY_MODE",
+        "ECOCASH_API_BASE_URL",
+        "ECOCASH_AUTH_HEADER",
+        "ECOCASH_C2B_PATH_LIVE",
+        "ECOCASH_C2B_PATH_SANDBOX",
+        "GEMINI_API_KEY",
+        "GEMINI_MODEL",
+        "SUPABASE_ANON_KEY",
+        "SUPABASE_URL"
+      ],
+      "dynamic_reads": [
+        "payment_edge.ts:envFlag"
+      ],
+      "hosted_literals": [],
+      "external_hosts": [
+        "api-v2.contipay.co.zw",
+        "api2-test.contipay.co.zw",
+        "developers.ecocash.co.zw",
+        "generativelanguage.googleapis.com",
+        "nissangtrauto.co.zw",
+        "www.nissangtrauto.co.zw",
+        "www.paynow.co.zw"
+      ]
+    },
+    {
+      "slug": "auth-otp",
+      "jwt_mode": false,
+      "source_file_count": 2,
+      "environment_names": [
+        "SUPABASE_ANON_KEY",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "SUPABASE_URL"
+      ],
+      "dynamic_reads": [
+        "auth_edge.ts:name"
+      ],
+      "hosted_literals": [],
+      "external_hosts": [
+        "nissangtrauto.co.zw",
+        "www.nissangtrauto.co.zw"
+      ]
+    },
+    {
+      "slug": "auth-send-email-hook",
+      "jwt_mode": false,
+      "source_file_count": 2,
+      "environment_names": [
+        "AUTH_OTP_FROM_EMAIL",
+        "EMAIL_API_BASE",
+        "EMAIL_API_KEY",
+        "EMAIL_FROM",
+        "RECEIPT_FROM_EMAIL",
+        "REPORT_FROM_EMAIL",
+        "RESEND_API_KEY",
+        "SEND_EMAIL_HOOK_SECRET",
+        "SUPABASE_URL"
+      ],
+      "dynamic_reads": [],
+      "hosted_literals": [],
+      "external_hosts": [
+        "api.resend.com",
+        "esm.sh"
+      ]
+    },
+    {
+      "slug": "auth-send-sms-hook",
+      "jwt_mode": false,
+      "source_file_count": 2,
+      "environment_names": [
+        "SEND_SMS_HOOK_SECRET",
+        "SMS_GATEWAY_API_KEY",
+        "SMS_GATEWAY_BASE_URL",
+        "SMS_GATEWAY_SENDER"
+      ],
+      "dynamic_reads": [],
+      "hosted_literals": [],
+      "external_hosts": [
+        "esm.sh",
+        "sms.nissangtrauto.co.zw"
+      ]
+    },
+    {
+      "slug": "card-terminal-result",
+      "jwt_mode": true,
+      "source_file_count": 2,
+      "environment_names": [
+        "CONTIPAY_API_BASE_URL",
+        "CONTIPAY_MODE",
+        "ECOCASH_API_BASE_URL",
+        "ECOCASH_AUTH_HEADER",
+        "ECOCASH_C2B_PATH_LIVE",
+        "ECOCASH_C2B_PATH_SANDBOX",
+        "SUPABASE_ANON_KEY",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "SUPABASE_URL"
+      ],
+      "dynamic_reads": [
+        "payment_edge.ts:envFlag"
+      ],
+      "hosted_literals": [],
+      "external_hosts": [
+        "api-v2.contipay.co.zw",
+        "api2-test.contipay.co.zw",
+        "developers.ecocash.co.zw",
+        "developers.paynow.co.zw",
+        "github.com",
+        "nissangtrauto.co.zw",
+        "www.nissangtrauto.co.zw",
+        "www.paynow.co.zw"
+      ]
+    },
+    {
+      "slug": "catalog-hierarchy-import",
+      "jwt_mode": true,
+      "source_file_count": 2,
+      "environment_names": [
+        "CATALOG_IMPORT_ALLOW_EMAILS",
+        "CONTIPAY_API_BASE_URL",
+        "CONTIPAY_MODE",
+        "ECOCASH_API_BASE_URL",
+        "ECOCASH_AUTH_HEADER",
+        "ECOCASH_C2B_PATH_LIVE",
+        "ECOCASH_C2B_PATH_SANDBOX",
+        "SUPABASE_ANON_KEY",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "SUPABASE_URL"
+      ],
+      "dynamic_reads": [
+        "payment_edge.ts:envFlag"
+      ],
+      "hosted_literals": [],
+      "external_hosts": [
+        "api-v2.contipay.co.zw",
+        "api2-test.contipay.co.zw",
+        "developers.ecocash.co.zw",
+        "nissangtrauto.co.zw",
+        "www.nissangtrauto.co.zw",
+        "www.paynow.co.zw"
+      ]
+    },
+    {
+      "slug": "catalog-live-r2",
+      "jwt_mode": true,
+      "source_file_count": 1,
+      "environment_names": [
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_R2_ACCESS_KEY_ID",
+        "CLOUDFLARE_R2_BUCKET",
+        "CLOUDFLARE_R2_ENDPOINT",
+        "CLOUDFLARE_R2_SECRET_ACCESS_KEY",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "SUPABASE_URL"
+      ],
+      "dynamic_reads": [],
+      "hosted_literals": [],
+      "external_hosts": [
+        "nissangtrauto.co.zw",
+        "www.nissangtrauto.co.zw"
+      ]
+    },
+    {
+      "slug": "catalog-offline-release",
+      "jwt_mode": true,
+      "source_file_count": 1,
+      "environment_names": [
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_R2_ACCESS_KEY_ID",
+        "CLOUDFLARE_R2_BUCKET",
+        "CLOUDFLARE_R2_ENDPOINT",
+        "CLOUDFLARE_R2_SECRET_ACCESS_KEY",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "SUPABASE_URL"
+      ],
+      "dynamic_reads": [],
+      "hosted_literals": [],
+      "external_hosts": []
+    },
+    {
+      "slug": "catalog-search-meili",
+      "jwt_mode": true,
+      "source_file_count": 3,
+      "environment_names": [
+        "CATALOG_SEARCH_BACKEND",
+        "CONTIPAY_API_BASE_URL",
+        "CONTIPAY_MODE",
+        "ECOCASH_API_BASE_URL",
+        "ECOCASH_AUTH_HEADER",
+        "ECOCASH_C2B_PATH_LIVE",
+        "ECOCASH_C2B_PATH_SANDBOX",
+        "MEILI_HOST",
+        "MEILI_MASTER_KEY",
+        "MEILI_SEARCH_KEY",
+        "SUPABASE_ANON_KEY",
+        "SUPABASE_URL"
+      ],
+      "dynamic_reads": [
+        "payment_edge.ts:envFlag"
+      ],
+      "hosted_literals": [],
+      "external_hosts": [
+        "api-v2.contipay.co.zw",
+        "api2-test.contipay.co.zw",
+        "developers.ecocash.co.zw",
+        "nissangtrauto.co.zw",
+        "www.nissangtrauto.co.zw",
+        "www.paynow.co.zw"
+      ]
+    },
+    {
+      "slug": "chat-notify-on-message",
+      "jwt_mode": true,
+      "source_file_count": 3,
+      "environment_names": [
+        "CONTIPAY_API_BASE_URL",
+        "CONTIPAY_MODE",
+        "ECOCASH_API_BASE_URL",
+        "ECOCASH_AUTH_HEADER",
+        "ECOCASH_C2B_PATH_LIVE",
+        "ECOCASH_C2B_PATH_SANDBOX",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "SUPABASE_URL",
+        "WORKER_ALLOW_UNVERIFIED_LOCAL",
+        "WORKER_SHARED_SECRET"
+      ],
+      "dynamic_reads": [
+        "payment_edge.ts:envFlag"
+      ],
+      "hosted_literals": [],
+      "external_hosts": [
+        "api-v2.contipay.co.zw",
+        "api2-test.contipay.co.zw",
+        "developers.ecocash.co.zw",
+        "nissangtrauto.co.zw",
+        "www.nissangtrauto.co.zw",
+        "www.paynow.co.zw"
+      ]
+    },
+    {
+      "slug": "contipay-initiate",
+      "jwt_mode": true,
+      "source_file_count": 2,
+      "environment_names": [
+        "CONTIPAY_ALLOW_UNVERIFIED_LOCAL",
+        "CONTIPAY_API_BASE_URL",
+        "CONTIPAY_API_KEY",
+        "CONTIPAY_API_SECRET",
+        "CONTIPAY_MERCHANT_ID",
+        "CONTIPAY_MODE",
+        "CONTIPAY_WEBHOOK_HMAC_SECRET",
+        "ECOCASH_API_BASE_URL",
+        "ECOCASH_AUTH_HEADER",
+        "ECOCASH_C2B_PATH_LIVE",
+        "ECOCASH_C2B_PATH_SANDBOX",
+        "SUPABASE_ANON_KEY",
+        "SUPABASE_URL"
+      ],
+      "dynamic_reads": [
+        "payment_edge.ts:envFlag"
+      ],
+      "hosted_literals": [],
+      "external_hosts": [
+        "api-v2.contipay.co.zw",
+        "api2-test.contipay.co.zw",
+        "developers.ecocash.co.zw",
+        "developers.paynow.co.zw",
+        "github.com",
+        "nissangtrauto.co.zw",
+        "www.nissangtrauto.co.zw",
+        "www.paynow.co.zw"
+      ]
+    },
+    {
+      "slug": "contipay-webhook",
+      "jwt_mode": false,
+      "source_file_count": 2,
+      "environment_names": [
+        "CONTIPAY_ALLOW_UNVERIFIED_LOCAL",
+        "CONTIPAY_WEBHOOK_HMAC_SECRET",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "SUPABASE_URL"
+      ],
+      "dynamic_reads": [
+        "payment_edge.ts:f"
+      ],
+      "hosted_literals": [],
+      "external_hosts": []
+    },
+    {
+      "slug": "delivery-dispatch-cycle",
+      "jwt_mode": true,
+      "source_file_count": 3,
+      "environment_names": [
+        "CONTIPAY_API_BASE_URL",
+        "CONTIPAY_MODE",
+        "ECOCASH_API_BASE_URL",
+        "ECOCASH_AUTH_HEADER",
+        "ECOCASH_C2B_PATH_LIVE",
+        "ECOCASH_C2B_PATH_SANDBOX",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "SUPABASE_URL",
+        "WORKER_ALLOW_UNVERIFIED_LOCAL",
+        "WORKER_SHARED_SECRET"
+      ],
+      "dynamic_reads": [
+        "payment_edge.ts:envFlag"
+      ],
+      "hosted_literals": [],
+      "external_hosts": [
+        "api-v2.contipay.co.zw",
+        "api2-test.contipay.co.zw",
+        "developers.ecocash.co.zw",
+        "nissangtrauto.co.zw",
+        "www.nissangtrauto.co.zw",
+        "www.paynow.co.zw"
+      ]
+    },
+    {
+      "slug": "demand-forecast",
+      "jwt_mode": true,
+      "source_file_count": 3,
+      "environment_names": [
+        "CONTIPAY_API_BASE_URL",
+        "CONTIPAY_MODE",
+        "ECOCASH_API_BASE_URL",
+        "ECOCASH_AUTH_HEADER",
+        "ECOCASH_C2B_PATH_LIVE",
+        "ECOCASH_C2B_PATH_SANDBOX",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "SUPABASE_URL",
+        "WORKER_ALLOW_UNVERIFIED_LOCAL",
+        "WORKER_SHARED_SECRET"
+      ],
+      "dynamic_reads": [
+        "payment_edge.ts:envFlag"
+      ],
+      "hosted_literals": [],
+      "external_hosts": [
+        "api-v2.contipay.co.zw",
+        "api2-test.contipay.co.zw",
+        "developers.ecocash.co.zw",
+        "nissangtrauto.co.zw",
+        "www.nissangtrauto.co.zw",
+        "www.paynow.co.zw"
+      ]
+    },
+    {
+      "slug": "ecocash-initiate",
+      "jwt_mode": true,
+      "source_file_count": 2,
+      "environment_names": [
+        "CONTIPAY_API_BASE_URL",
+        "CONTIPAY_MODE",
+        "ECOCASH_ALLOW_UNVERIFIED_LOCAL",
+        "ECOCASH_API_BASE_URL",
+        "ECOCASH_API_KEY",
+        "ECOCASH_AUTH_HEADER",
+        "ECOCASH_C2B_PATH_LIVE",
+        "ECOCASH_C2B_PATH_SANDBOX",
+        "ECOCASH_ENVIRONMENT",
+        "SUPABASE_ANON_KEY",
+        "SUPABASE_URL"
+      ],
+      "dynamic_reads": [
+        "payment_edge.ts:envFlag"
+      ],
+      "hosted_literals": [],
+      "external_hosts": [
+        "api-v2.contipay.co.zw",
+        "api2-test.contipay.co.zw",
+        "developers.ecocash.co.zw",
+        "developers.paynow.co.zw",
+        "github.com",
+        "nissangtrauto.co.zw",
+        "www.nissangtrauto.co.zw",
+        "www.paynow.co.zw"
+      ]
+    },
+    {
+      "slug": "ecocash-webhook",
+      "jwt_mode": false,
+      "source_file_count": 2,
+      "environment_names": [
+        "ECOCASH_ALLOW_UNVERIFIED_LOCAL",
+        "ECOCASH_WEBHOOK_SECRET",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "SUPABASE_URL"
+      ],
+      "dynamic_reads": [
+        "payment_edge.ts:f"
+      ],
+      "hosted_literals": [],
+      "external_hosts": [
+        "nissangtrauto.co.zw",
+        "www.nissangtrauto.co.zw"
+      ]
+    },
+    {
+      "slug": "hr-onboarding-create-auth",
+      "jwt_mode": true,
+      "source_file_count": 7,
+      "environment_names": [
+        "AUTH_OTP_ALLOW_UNVERIFIED_LOCAL",
+        "AUTH_OTP_FROM_EMAIL",
+        "AUTH_OTP_PROOF_SECRET",
+        "EMAIL_API_BASE",
+        "EMAIL_API_KEY",
+        "EMAIL_FROM",
+        "ENV",
+        "ENVIRONMENT",
+        "RECEIPT_FROM_EMAIL",
+        "REPORT_FROM_EMAIL",
+        "RESEND_API_KEY",
+        "SMS_GATEWAY_API_KEY",
+        "SMS_GATEWAY_BASE_URL",
+        "SMS_GATEWAY_SENDER",
+        "SUPABASE_ANON_KEY",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "SUPABASE_URL",
+        "WHATSAPP_ACCESS_TOKEN",
+        "WHATSAPP_API_VERSION",
+        "WHATSAPP_PHONE_NUMBER_ID",
+        "WORKER_ALLOW_UNVERIFIED_LOCAL",
+        "WORKER_SHARED_SECRET"
+      ],
+      "dynamic_reads": [],
+      "hosted_literals": [],
+      "external_hosts": [
+        "api.resend.com",
+        "developers.facebook.com",
+        "graph.facebook.com",
+        "sms.nissangtrauto.co.zw"
+      ]
+    },
+    {
+      "slug": "paynow-initiate",
+      "jwt_mode": true,
+      "source_file_count": 2,
+      "environment_names": [
+        "CONTIPAY_API_BASE_URL",
+        "CONTIPAY_MODE",
+        "ECOCASH_API_BASE_URL",
+        "ECOCASH_AUTH_HEADER",
+        "ECOCASH_C2B_PATH_LIVE",
+        "ECOCASH_C2B_PATH_SANDBOX",
+        "PAYNOW_ALLOW_UNVERIFIED_LOCAL",
+        "PAYNOW_INTEGRATION_ID",
+        "PAYNOW_INTEGRATION_KEY",
+        "SUPABASE_ANON_KEY",
+        "SUPABASE_URL"
+      ],
+      "dynamic_reads": [
+        "payment_edge.ts:envFlag"
+      ],
+      "hosted_literals": [],
+      "external_hosts": [
+        "api-v2.contipay.co.zw",
+        "api2-test.contipay.co.zw",
+        "developers.ecocash.co.zw",
+        "developers.paynow.co.zw",
+        "github.com",
+        "nissangtrauto.co.zw",
+        "www.nissangtrauto.co.zw",
+        "www.paynow.co.zw"
+      ]
+    },
+    {
+      "slug": "paynow-webhook",
+      "jwt_mode": false,
+      "source_file_count": 2,
+      "environment_names": [
+        "PAYNOW_ALLOW_UNVERIFIED_LOCAL",
+        "PAYNOW_INTEGRATION_KEY",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "SUPABASE_URL"
+      ],
+      "dynamic_reads": [
+        "payment_edge.ts:f"
+      ],
+      "hosted_literals": [],
+      "external_hosts": []
+    },
+    {
+      "slug": "process-ai-reports",
+      "jwt_mode": true,
+      "source_file_count": 7,
+      "environment_names": [
+        "AUTH_OTP_FROM_EMAIL",
+        "CONTIPAY_API_BASE_URL",
+        "CONTIPAY_MODE",
+        "ECOCASH_API_BASE_URL",
+        "ECOCASH_AUTH_HEADER",
+        "ECOCASH_C2B_PATH_LIVE",
+        "ECOCASH_C2B_PATH_SANDBOX",
+        "EMAIL_API_BASE",
+        "EMAIL_API_KEY",
+        "EMAIL_FROM",
+        "GEMINI_API_KEY",
+        "GEMINI_MODEL",
+        "RECEIPT_FROM_EMAIL",
+        "REPORT_FROM_EMAIL",
+        "RESEND_API_KEY",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "SUPABASE_URL",
+        "WHATSAPP_ACCESS_TOKEN",
+        "WHATSAPP_API_VERSION",
+        "WHATSAPP_PHONE_NUMBER_ID",
+        "WORKER_ALLOW_UNVERIFIED_LOCAL",
+        "WORKER_SHARED_SECRET"
+      ],
+      "dynamic_reads": [
+        "payment_edge.ts:envFlag"
+      ],
+      "hosted_literals": [],
+      "external_hosts": [
+        "api-v2.contipay.co.zw",
+        "api.resend.com",
+        "api2-test.contipay.co.zw",
+        "developers.ecocash.co.zw",
+        "developers.facebook.com",
+        "generativelanguage.googleapis.com",
+        "graph.facebook.com",
+        "nissangtrauto.co.zw",
+        "www.nissangtrauto.co.zw",
+        "www.paynow.co.zw"
+      ]
+    },
+    {
+      "slug": "process-crm-promos",
+      "jwt_mode": true,
+      "source_file_count": 9,
+      "environment_names": [
+        "AUTH_OTP_FROM_EMAIL",
+        "BREVO_API_BASE",
+        "BREVO_API_KEY",
+        "BREVO_FROM_EMAIL",
+        "BREVO_FROM_NAME",
+        "CONTIPAY_API_BASE_URL",
+        "CONTIPAY_MODE",
+        "CRM_FROM_EMAIL",
+        "ECOCASH_API_BASE_URL",
+        "ECOCASH_AUTH_HEADER",
+        "ECOCASH_C2B_PATH_LIVE",
+        "ECOCASH_C2B_PATH_SANDBOX",
+        "EMAIL_API_BASE",
+        "EMAIL_API_KEY",
+        "EMAIL_FROM",
+        "GEMINI_API_KEY",
+        "GEMINI_MODEL",
+        "RECEIPT_FROM_EMAIL",
+        "REPORT_FROM_EMAIL",
+        "RESEND_API_KEY",
+        "SMS_GATEWAY_API_KEY",
+        "SMS_GATEWAY_BASE_URL",
+        "SMS_GATEWAY_SENDER",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "SUPABASE_URL",
+        "WHATSAPP_ACCESS_TOKEN",
+        "WHATSAPP_API_VERSION",
+        "WHATSAPP_PHONE_NUMBER_ID",
+        "WORKER_ALLOW_UNVERIFIED_LOCAL",
+        "WORKER_SHARED_SECRET"
+      ],
+      "dynamic_reads": [
+        "payment_edge.ts:envFlag"
+      ],
+      "hosted_literals": [],
+      "external_hosts": [
+        "api-v2.contipay.co.zw",
+        "api.brevo.com",
+        "api.resend.com",
+        "api2-test.contipay.co.zw",
+        "developers.ecocash.co.zw",
+        "developers.facebook.com",
+        "generativelanguage.googleapis.com",
+        "graph.facebook.com",
+        "nissangtrauto.co.zw",
+        "sms.nissangtrauto.co.zw",
+        "www.nissangtrauto.co.zw",
+        "www.paynow.co.zw"
+      ]
+    },
+    {
+      "slug": "process-customer-receipts",
+      "jwt_mode": true,
+      "source_file_count": 8,
+      "environment_names": [
+        "AUTH_OTP_FROM_EMAIL",
+        "EMAIL_API_BASE",
+        "EMAIL_API_KEY",
+        "EMAIL_FROM",
+        "RECEIPT_FROM_EMAIL",
+        "REPORT_FROM_EMAIL",
+        "RESEND_API_KEY",
+        "SMS_GATEWAY_API_KEY",
+        "SMS_GATEWAY_BASE_URL",
+        "SMS_GATEWAY_SENDER",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "SUPABASE_URL",
+        "WHATSAPP_ACCESS_TOKEN",
+        "WHATSAPP_API_VERSION",
+        "WHATSAPP_PHONE_NUMBER_ID",
+        "WORKER_ALLOW_UNVERIFIED_LOCAL",
+        "WORKER_SHARED_SECRET"
+      ],
+      "dynamic_reads": [],
+      "hosted_literals": [],
+      "external_hosts": [
+        "api.resend.com",
+        "graph.facebook.com",
+        "sms.nissangtrauto.co.zw"
+      ]
+    },
+    {
+      "slug": "process-payroll-schedules",
+      "jwt_mode": true,
+      "source_file_count": 5,
+      "environment_names": [
+        "CONTIPAY_API_BASE_URL",
+        "CONTIPAY_MODE",
+        "ECOCASH_API_BASE_URL",
+        "ECOCASH_AUTH_HEADER",
+        "ECOCASH_C2B_PATH_LIVE",
+        "ECOCASH_C2B_PATH_SANDBOX",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "SUPABASE_URL",
+        "WORKER_ALLOW_UNVERIFIED_LOCAL",
+        "WORKER_SHARED_SECRET"
+      ],
+      "dynamic_reads": [
+        "payment_edge.ts:envFlag"
+      ],
+      "hosted_literals": [],
+      "external_hosts": [
+        "api-v2.contipay.co.zw",
+        "api2-test.contipay.co.zw",
+        "developers.ecocash.co.zw",
+        "nissangtrauto.co.zw",
+        "www.nissangtrauto.co.zw",
+        "www.paynow.co.zw"
+      ]
+    },
+    {
+      "slug": "process-sms-outbox",
+      "jwt_mode": true,
+      "source_file_count": 6,
+      "environment_names": [
+        "CONTIPAY_API_BASE_URL",
+        "CONTIPAY_MODE",
+        "ECOCASH_API_BASE_URL",
+        "ECOCASH_AUTH_HEADER",
+        "ECOCASH_C2B_PATH_LIVE",
+        "ECOCASH_C2B_PATH_SANDBOX",
+        "SMS_GATEWAY_API_KEY",
+        "SMS_GATEWAY_BASE_URL",
+        "SMS_GATEWAY_SENDER",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "SUPABASE_URL",
+        "WHATSAPP_ACCESS_TOKEN",
+        "WHATSAPP_API_VERSION",
+        "WHATSAPP_PHONE_NUMBER_ID",
+        "WORKER_ALLOW_UNVERIFIED_LOCAL",
+        "WORKER_SHARED_SECRET"
+      ],
+      "dynamic_reads": [
+        "payment_edge.ts:envFlag"
+      ],
+      "hosted_literals": [],
+      "external_hosts": [
+        "api-v2.contipay.co.zw",
+        "api2-test.contipay.co.zw",
+        "developers.ecocash.co.zw",
+        "developers.facebook.com",
+        "graph.facebook.com",
+        "nissangtrauto.co.zw",
+        "sms.nissangtrauto.co.zw",
+        "www.nissangtrauto.co.zw",
+        "www.paynow.co.zw"
+      ]
+    },
+    {
+      "slug": "receipt-download",
+      "jwt_mode": true,
+      "source_file_count": 2,
+      "environment_names": [
+        "CONTIPAY_API_BASE_URL",
+        "CONTIPAY_MODE",
+        "ECOCASH_API_BASE_URL",
+        "ECOCASH_AUTH_HEADER",
+        "ECOCASH_C2B_PATH_LIVE",
+        "ECOCASH_C2B_PATH_SANDBOX",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "SUPABASE_URL"
+      ],
+      "dynamic_reads": [
+        "payment_edge.ts:envFlag"
+      ],
+      "hosted_literals": [],
+      "external_hosts": [
+        "api-v2.contipay.co.zw",
+        "api2-test.contipay.co.zw",
+        "developers.ecocash.co.zw",
+        "nissangtrauto.co.zw",
+        "www.nissangtrauto.co.zw",
+        "www.paynow.co.zw"
+      ]
+    },
+    {
+      "slug": "render-branded-doc",
+      "jwt_mode": true,
+      "source_file_count": 3,
+      "environment_names": [
+        "CONTIPAY_API_BASE_URL",
+        "CONTIPAY_MODE",
+        "ECOCASH_API_BASE_URL",
+        "ECOCASH_AUTH_HEADER",
+        "ECOCASH_C2B_PATH_LIVE",
+        "ECOCASH_C2B_PATH_SANDBOX",
+        "SUPABASE_ANON_KEY",
+        "SUPABASE_URL"
+      ],
+      "dynamic_reads": [
+        "payment_edge.ts:envFlag"
+      ],
+      "hosted_literals": [],
+      "external_hosts": [
+        "api-v2.contipay.co.zw",
+        "api2-test.contipay.co.zw",
+        "developers.ecocash.co.zw",
+        "nissangtrauto.co.zw",
+        "www.nissangtrauto.co.zw",
+        "www.paynow.co.zw"
+      ]
+    },
+    {
+      "slug": "render-payment-resolution-letter",
+      "jwt_mode": true,
+      "source_file_count": 3,
+      "environment_names": [
+        "CONTIPAY_API_BASE_URL",
+        "CONTIPAY_MODE",
+        "ECOCASH_API_BASE_URL",
+        "ECOCASH_AUTH_HEADER",
+        "ECOCASH_C2B_PATH_LIVE",
+        "ECOCASH_C2B_PATH_SANDBOX",
+        "SUPABASE_ANON_KEY",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "SUPABASE_URL"
+      ],
+      "dynamic_reads": [
+        "payment_edge.ts:envFlag"
+      ],
+      "hosted_literals": [],
+      "external_hosts": [
+        "api-v2.contipay.co.zw",
+        "api2-test.contipay.co.zw",
+        "developers.ecocash.co.zw",
+        "developers.paynow.co.zw",
+        "github.com",
+        "nissangtrauto.co.zw",
+        "www.nissangtrauto.co.zw",
+        "www.paynow.co.zw"
+      ]
+    },
+    {
+      "slug": "request-password-reset",
+      "jwt_mode": false,
+      "source_file_count": 2,
+      "environment_names": [
+        "SUPABASE_ANON_KEY",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "SUPABASE_URL"
+      ],
+      "dynamic_reads": [
+        "auth_edge.ts:name"
+      ],
+      "hosted_literals": [],
+      "external_hosts": [
+        "nissangtrauto.co.zw",
+        "www.nissangtrauto.co.zw"
+      ]
+    },
+    {
+      "slug": "stores-insights",
+      "jwt_mode": true,
+      "source_file_count": 3,
+      "environment_names": [
+        "CONTIPAY_API_BASE_URL",
+        "CONTIPAY_MODE",
+        "ECOCASH_API_BASE_URL",
+        "ECOCASH_AUTH_HEADER",
+        "ECOCASH_C2B_PATH_LIVE",
+        "ECOCASH_C2B_PATH_SANDBOX",
+        "GEMINI_API_KEY",
+        "GEMINI_MODEL",
+        "SUPABASE_ANON_KEY",
+        "SUPABASE_URL"
+      ],
+      "dynamic_reads": [
+        "payment_edge.ts:envFlag"
+      ],
+      "hosted_literals": [],
+      "external_hosts": [
+        "api-v2.contipay.co.zw",
+        "api2-test.contipay.co.zw",
+        "developers.ecocash.co.zw",
+        "generativelanguage.googleapis.com",
+        "nissangtrauto.co.zw",
+        "www.nissangtrauto.co.zw",
+        "www.paynow.co.zw"
+      ]
+    },
+    {
+      "slug": "verify-password-reset",
+      "jwt_mode": false,
+      "source_file_count": 2,
+      "environment_names": [
+        "SUPABASE_ANON_KEY",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "SUPABASE_URL"
+      ],
+      "dynamic_reads": [
+        "auth_edge.ts:name"
+      ],
+      "hosted_literals": [],
+      "external_hosts": [
+        "nissangtrauto.co.zw",
+        "www.nissangtrauto.co.zw"
+      ]
+    },
+    {
+      "slug": "whatsapp-webhook",
+      "jwt_mode": false,
+      "source_file_count": 5,
+      "environment_names": [
+        "NEXT_PUBLIC_SITE_URL",
+        "SITE_URL",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "SUPABASE_URL",
+        "WHATSAPP_ACCESS_TOKEN",
+        "WHATSAPP_ALLOW_UNVERIFIED_LOCAL",
+        "WHATSAPP_API_VERSION",
+        "WHATSAPP_APP_SECRET",
+        "WHATSAPP_BOT_RATE_LIMIT_MAX",
+        "WHATSAPP_BOT_RATE_LIMIT_WINDOW_SEC",
+        "WHATSAPP_HANDOFF_NUMBER",
+        "WHATSAPP_PHONE_NUMBER_ID",
+        "WHATSAPP_VERIFY_TOKEN"
+      ],
+      "dynamic_reads": [],
+      "hosted_literals": [],
+      "external_hosts": [
+        "developers.facebook.com",
+        "graph.facebook.com",
+        "nissangtrauto.co.zw"
+      ]
+    }
+  ]
+}
