@@ -27,6 +27,15 @@ jobs:
             supabase/functions/paynow-webhook/index.ts \
             supabase/functions/contipay-initiate/index.ts \
             supabase/functions/render-branded-doc/index.ts
+      - name: Check receipt delivery and signed storage URLs
+        run: |
+          deno check --config supabase/functions/deno.json --frozen \
+            supabase/functions/receipt-download/index.ts \
+            supabase/functions/process-customer-receipts/index.ts \
+            supabase/functions/render-payment-resolution-letter/index.ts
+          deno test --config supabase/functions/deno.json --frozen --allow-env \
+            supabase/functions/_shared/public_receipt_storage_url_test.ts \
+            supabase/functions/_shared/local_env_test.ts
       - name: Exercise status, auth and local-mode refusal
         run: |
           deno test --config supabase/functions/deno.json --frozen --allow-env \

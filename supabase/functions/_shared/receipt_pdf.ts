@@ -145,7 +145,7 @@ export async function buildReceiptPdf(
   draw("Thank you for your business.", { size: 9 });
 
   const bytes = await doc.save();
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  const digest = await crypto.subtle.digest("SHA-256", new Uint8Array(bytes));
   const sha256Hex = Array.from(new Uint8Array(digest))
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
