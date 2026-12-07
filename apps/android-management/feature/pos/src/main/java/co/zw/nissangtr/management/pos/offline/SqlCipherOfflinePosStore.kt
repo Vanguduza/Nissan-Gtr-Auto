@@ -73,7 +73,7 @@ class SqlCipherOfflinePosStore private constructor(
                 INSERT OR REPLACE INTO snapshot_meta (warehouse_id, pulled_at_ms)
                 VALUES (?, ?)
                 """.trimIndent(),
-                arrayOf(warehouseId, pulledAtEpochMs),
+                arrayOf<Any?>(warehouseId, pulledAtEpochMs),
             )
             database.setTransactionSuccessful()
         } finally {
@@ -174,14 +174,14 @@ class SqlCipherOfflinePosStore private constructor(
             bundle.makers.forEach { m ->
                 database.execSQL(
                     "INSERT INTO epc_makers(slug,name,sort_order,model_count) VALUES(?,?,?,?)",
-                    arrayOf(m.slug, m.name, m.sortOrder, m.modelCount),
+                    arrayOf<Any?>(m.slug, m.name, m.sortOrder, m.modelCount),
                 )
             }
             bundle.models.forEach { row ->
                 val m = row.model
                 database.execSQL(
                     "INSERT INTO epc_models(maker_slug,slug,display_name,body_type,sort_key,year_start,year_end) VALUES(?,?,?,?,?,?,?)",
-                    arrayOf(row.makerSlug, m.slug, m.displayName, m.bodyType, m.sortKey, m.yearStart, m.yearEnd),
+                    arrayOf<Any?>(row.makerSlug, m.slug, m.displayName, m.bodyType, m.sortKey, m.yearStart, m.yearEnd),
                 )
             }
             bundle.variants.forEach { row ->
@@ -195,7 +195,7 @@ class SqlCipherOfflinePosStore private constructor(
                 val sec = row.section
                 database.execSQL(
                     "INSERT INTO epc_sections(maker_slug,model_slug,variant_slug,slug,name,thumbnail_url,sort_order) VALUES(?,?,?,?,?,?,?)",
-                    arrayOf(row.makerSlug, row.modelSlug, row.variantSlug, sec.slug, sec.name, sec.thumbnailUrl, sec.sortOrder),
+                    arrayOf<Any?>(row.makerSlug, row.modelSlug, row.variantSlug, sec.slug, sec.name, sec.thumbnailUrl, sec.sortOrder),
                 )
             }
             bundle.diagrams.forEach { row ->
@@ -221,7 +221,7 @@ class SqlCipherOfflinePosStore private constructor(
                 d.hotspots.forEach { h ->
                     database.execSQL(
                         "INSERT INTO epc_hotspots(maker_slug,model_slug,variant_slug,section_slug,diagram_slug,oem_part_number,pnc_code,bbox_x,bbox_y,bbox_width,bbox_height) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                        arrayOf(row.makerSlug, row.modelSlug, row.variantSlug, row.sectionSlug, d.diagramSlug ?: row.sectionSlug, h.oem, h.pncCode, h.bboxX, h.bboxY, h.bboxWidth, h.bboxHeight),
+                        arrayOf<Any?>(row.makerSlug, row.modelSlug, row.variantSlug, row.sectionSlug, d.diagramSlug ?: row.sectionSlug, h.oem, h.pncCode, h.bboxX, h.bboxY, h.bboxWidth, h.bboxHeight),
                     )
                 }
             }
@@ -444,7 +444,7 @@ class SqlCipherOfflinePosStore private constructor(
                 UPDATE catalog_items SET saleable_qty = ?
                 WHERE warehouse_id = ? AND stock_item_id = ?
                 """.trimIndent(),
-                arrayOf(next.coerceAtLeast(0.0), warehouseId, stockItemId),
+                arrayOf<Any?>(next.coerceAtLeast(0.0), warehouseId, stockItemId),
             )
             database.setTransactionSuccessful()
             return true
@@ -462,7 +462,7 @@ class SqlCipherOfflinePosStore private constructor(
               sold_at_ms, status, last_error, server_invoice_id
             ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """.trimIndent(),
-            arrayOf(
+            arrayOf<Any?>(
                 sale.clientSaleId,
                 sale.warehouseId,
                 sale.currency,
