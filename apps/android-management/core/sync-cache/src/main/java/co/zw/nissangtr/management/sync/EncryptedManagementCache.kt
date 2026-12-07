@@ -33,7 +33,7 @@ internal class EncryptedManagementCache private constructor(
     suspend fun readCount(table: String): Long = lock.withLock {
         check(!closed)
         require(table in ManagementSyncSchema.schema.tables.map { it.name })
-        db.get("SELECT count(*) AS n FROM " + table) { it.getLong(0) ?: 0L }
+        db.get("SELECT count(*) AS n FROM " + table) { checkNotNull(it.getLong(0)) }
     }
 
     suspend fun destroy() = withContext(NonCancellable + Dispatchers.IO) {
@@ -72,7 +72,7 @@ internal class EncryptedManagementCache private constructor(
                 scope = scope,
             )
             try {
-                db.get("SELECT count(*) FROM stock_levels") { it.getLong(0) }
+                db.get("SELECT count(*) FROM stock_levels") { checkNotNull(it.getLong(0)) }
                 EncryptedManagementCache(dir, scope, db)
             } catch (e: Throwable) {
                 withContext(NonCancellable) {

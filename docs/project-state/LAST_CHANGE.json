@@ -1,25 +1,17 @@
 {
   "actor": "ChatGPT",
   "branch_at_record": "fix/core-powersync-encrypted-cache-20261207",
-  "change_id": "c9fbba3420ffb7c65728",
+  "change_id": "2dcf155a0d89c82e9723",
   "changed_files": [
-    ".github/workflows/android-native-16k.yml",
-    "apps/android-management/core/sync-cache/build.gradle.kts",
-    "apps/android-management/core/sync-cache/src/androidTest/java/co/zw/nissangtr/management/sync/EncryptedManagementCacheTest.kt",
-    "apps/android-management/core/sync-cache/src/main/java/co/zw/nissangtr/management/sync/EncryptedManagementCache.kt",
-    "apps/android-management/core/sync-cache/src/main/java/co/zw/nissangtr/management/sync/ManagementSyncSchema.kt",
-    "apps/android-management/settings.gradle.kts",
-    "powersync/README.md"
+    "apps/android-management/core/sync-cache/src/main/java/co/zw/nissangtr/management/sync/EncryptedManagementCache.kt"
   ],
-  "diff_sha256": "c9fbba3420ffb7c65728f3b82e14202a9530e6b2223415546d0ca501f73ba918",
+  "diff_sha256": "2dcf155a0d89c82e9723a026cd11ad45c14b38e7587b39e30b3e46b89178cacc",
   "domains": [
-    "ci",
-    "documentation",
     "management-android",
     "repository"
   ],
-  "intent": "Implement isolated vendor-encrypted management read cache and actual 16KB native encryption/lifecycle tests; preserve POS outbox and no live connection",
-  "recorded_at_utc": "2026-12-07T18:23:31.375322+00:00",
+  "intent": "Enforce nonnull count result against actual PowerSync nullable SqlCursor API",
+  "recorded_at_utc": "2026-12-07T18:25:31.174946+00:00",
   "schema_version": 1,
-  "source_parent": "7e14014622c55498b656ee787da86e0aa87e7607"
+  "source_parent": "e0c2b63db9302e44bb8fa67313615801b82e9efb"
 }
