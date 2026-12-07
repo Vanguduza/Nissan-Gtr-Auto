@@ -40,6 +40,14 @@ jobs:
         run: |
           deno check --config supabase/functions/deno.json --frozen supabase/functions/process-payroll-schedules/index.ts
           deno test --config supabase/functions/deno.json --frozen supabase/functions/process-payroll-schedules/heartbeat_test.ts
+      - name: Verify catalogue staff-session authorization
+        run: |
+          deno check --config supabase/functions/deno.json --frozen \
+            supabase/functions/catalog-live-r2/index.ts \
+            supabase/functions/catalog-offline-release/index.ts \
+            supabase/functions/catalog-hierarchy-import/index.ts
+          deno test --config supabase/functions/deno.json --frozen \
+            supabase/functions/_shared/current_staff_session_test.ts
       - name: Exercise status, auth and local-mode refusal
         run: |
           deno test --config supabase/functions/deno.json --frozen --allow-env \
