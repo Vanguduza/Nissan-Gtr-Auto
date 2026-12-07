@@ -36,6 +36,10 @@ jobs:
           deno test --config supabase/functions/deno.json --frozen --allow-env \
             supabase/functions/_shared/public_receipt_storage_url_test.ts \
             supabase/functions/_shared/local_env_test.ts
+      - name: Check payroll schedule heartbeat
+        run: |
+          deno check --config supabase/functions/deno.json --frozen supabase/functions/process-payroll-schedules/index.ts
+          deno test --config supabase/functions/deno.json --frozen supabase/functions/process-payroll-schedules/heartbeat_test.ts
       - name: Exercise status, auth and local-mode refusal
         run: |
           deno test --config supabase/functions/deno.json --frozen --allow-env \

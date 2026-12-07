@@ -10,6 +10,7 @@ import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { assertWorkerSecret } from "../_shared/worker_auth.ts";
 import { jsonErr, jsonOk } from "../_shared/channel_env.ts";
 import { buildPayslipPdf } from "../_shared/branded_docs_pdf.ts";
+import { touchPayrollHeartbeat } from "./heartbeat.ts";
 
 function serviceClient(): SupabaseClient {
   return createClient(
@@ -134,9 +135,12 @@ Deno.serve(async (req) => {
       }
     }
 
-    await supabase.rpc("touch_ai_worker_schedule", {
+    // Supabase RPC returns a PromiseLike query builder, not a native Promise.
+    // A heartbeat failure must not turn an already committed payroll run into
+    // an apparent failure or encourage replay of funding.
+    await touchPayrollHeartbeat(() => supabase.rpc("touch_ai_worker_schedule", {
       p_worker_key: "process_payroll_schedules",
-    }).catch(() => null);
+    }));
 
     return jsonOk({
       ok: true,
