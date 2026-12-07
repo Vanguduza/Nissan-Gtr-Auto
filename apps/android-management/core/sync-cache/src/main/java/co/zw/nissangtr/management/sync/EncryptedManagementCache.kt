@@ -54,14 +54,15 @@ internal class EncryptedManagementCache private constructor(
         db.get("SELECT count(*) AS n FROM " + table) { checkNotNull(it.getLong(0)) }
     }
 
-    suspend fun readRows(table: String, limit: Int, offset: Int): List<Map<String, String?>> = lock.withLock {
+    suspend fun readRows(table: String, limit: Int, offset: Int, sortBy: String = "id"): List<Map<String, String?>> = lock.withLock {
         check(!closed)
         require(limit in 1..500 && offset >= 0)
         val definition = ManagementSyncSchema.schema.tables.singleOrNull { it.name == table }
             ?: error("Unknown management sync table")
         val columns = listOf("id") + definition.columns.map { it.name }
+        require(sortBy in columns)
         db.getAll(
-            "SELECT " + columns.joinToString(",") + " FROM " + table + " ORDER BY id LIMIT ? OFFSET ?",
+            "SELECT " + columns.joinToString(",") + " FROM " + table + " ORDER BY " + sortBy + ", id LIMIT ? OFFSET ?",
             parameters = listOf(limit, offset),
         ) { row -> columns.mapIndexed { index, column -> column to row.getString(index) }.toMap() }
     }

@@ -46,6 +46,7 @@ fun IdleSessionHost(
     supabase: SupabaseRpcClient?,
     signedInEmail: String?,
     onIdleLock: () -> Unit,
+    onSessionUnlocked: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     if (!enabled) {
@@ -100,6 +101,7 @@ fun IdleSessionHost(
                 onUnlocked = {
                     locked = false
                     bump()
+                    onSessionUnlocked()
                 },
             )
         }
