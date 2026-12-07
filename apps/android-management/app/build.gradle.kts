@@ -30,6 +30,11 @@ android {
         versionCode = 1
         versionName = "0.1.0-scaffold"
         // Placeholders — set via local.properties / CI; never commit real keys.
+        // Blank by default. Only set the explicit enrolled HTTPS sync origin.
+        val syncOrigin = localProp("GTR_SYNC_PUBLIC_URL").trim()
+        require(syncOrigin.isEmpty() || (syncOrigin.matches(Regex("https://[a-z0-9-]+[.]nissangtrauto[.]co[.]zw")) &&
+            syncOrigin != "https://api.nissangtrauto.co.zw")) { "Invalid management sync origin" }
+        buildConfigField("String", "GTR_SYNC_PUBLIC_URL", "\"$syncOrigin\"")
         buildConfigField("String", "SUPABASE_URL", "\"${localProp("SUPABASE_URL")}\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${localProp("SUPABASE_ANON_KEY")}\"")
         buildConfigField(
@@ -103,6 +108,7 @@ tasks.configureEach {
 dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation(project(":core:rpc"))
+    implementation(project(":core:sync-cache"))
     implementation(project(":android-ui"))
     implementation(project(":feature:auth"))
     implementation(project(":feature:kiosk"))
@@ -135,6 +141,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    testImplementation("junit:junit:4.13.2")
 }
 
 // Shared, fail-closed signing/configuration gate for every production variant.

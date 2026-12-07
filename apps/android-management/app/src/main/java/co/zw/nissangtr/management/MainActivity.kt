@@ -189,6 +189,7 @@ class MainActivity : ComponentActivity() {
                         showFakeLogin = tabletKiosk,
                         forceFreshSignIn = tabletKiosk,
                     ) { email, onSignOut ->
+                        var syncUnlocked by remember { mutableStateOf(true) }
                         IdleSessionHost(
                             prefs = kioskPrefs,
                             enabled = tabletKiosk,
@@ -196,9 +197,17 @@ class MainActivity : ComponentActivity() {
                             supabase = supabase,
                             signedInEmail = email,
                             onIdleLock = {
+                                syncUnlocked = false
                                 // Clear in-memory nav; overlay handles reauth — stay in Lock Task.
                             },
+                            onSessionUnlocked = { syncUnlocked = true },
                         ) {
+                            ManagementSyncBinding(
+                                rpc = supabase,
+                                origin = BuildConfig.GTR_SYNC_PUBLIC_URL,
+                                enabled = live && syncUnlocked &&
+                                    BuildConfig.SUPABASE_URL.trimEnd('/') == "https://api.nissangtrauto.co.zw",
+                            )
                             ManagementApp(
                                 rpc = rpc,
                                 qr = qrBridge,

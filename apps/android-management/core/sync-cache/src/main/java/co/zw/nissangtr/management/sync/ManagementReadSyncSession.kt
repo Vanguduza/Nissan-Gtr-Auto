@@ -64,14 +64,14 @@ internal class ManagementReadSyncSession(
         }
     }
 
-    suspend fun readRows(table: String, limit: Int = 100, offset: Int = 0): List<Map<String, String?>> =
+    suspend fun readRows(table: String, limit: Int = 100, offset: Int = 0, sortBy: String = "id"): List<Map<String, String?>> =
         access.withLock {
             val session = checkNotNull(active) { "Management sync not ready" }
             fun requireLease() = check(session.connector.isLeaseCurrent()) { "Management sync lease expired" }
             check(currentSession()?.identity == session.identity) { "Management session changed" }
             requireLease()
             require("management_" + table in ManagementSyncSchema.streamsFor(session.identity.role))
-            val rows = session.cache.readRows(table, limit, offset)
+            val rows = session.cache.readRows(table, limit, offset, sortBy)
             check(currentSession()?.identity == session.identity) { "Management session changed" }
             requireLease()
             rows

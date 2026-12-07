@@ -668,14 +668,24 @@ class SupabaseRpcClient(
             ?.customerId
     }
 
-    override suspend fun listWarehouses(): List<WarehouseRef> =
-        client.from("warehouses")
+    @Volatile
+    private var warehouseReadCache: (suspend () -> List<WarehouseRef>?)? = null
+
+    /** Session-owned read cache only. All writes and other RPC authorization remain unchanged. */
+    fun setWarehouseReadCache(provider: (suspend () -> List<WarehouseRef>?)?) {
+        warehouseReadCache = provider
+    }
+
+    override suspend fun listWarehouses(): List<WarehouseRef> {
+        warehouseReadCache?.invoke()?.let { return it }
+        return client.from("warehouses")
             .select(Columns.list("id", "code", "name")) {
                 order("code", Order.ASCENDING)
                 limit(50)
             }
             .decodeList<WarehouseRow>()
             .map { WarehouseRef(id = it.id, code = it.code, name = it.name) }
+    }
 
     override suspend fun createPosScanSession(cartId: String): PosScanSessionCreated {
         require(cartId.isNotBlank())
