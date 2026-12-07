@@ -18,7 +18,7 @@ python3 scripts/compile_management_sync_candidate.py --out /tmp/gtr-management-s
 python3 scripts/tests/test_management_sync_candidate.py
 ```
 
-The candidate uses signed dedicated scope and role claims, not client-selected authority. These claims are not yet issued by the current application. A dedicated, independently verified sync credential issuer must validate the current server-side staff session, password-rotation fence, selected role and expiry. Configure the sync service to accept only that issuer and audience. Never use client-supplied role parameters or publish Auth, vault, journal or payment data. A credential lifetime alone is not proof of timely revocation: verify role changes, expiry, account switch, disconnect and clearing of persisted local data.
+The candidate uses signed dedicated scope and role claims, not client-selected authority. The dedicated credential issuer is implemented in `powersync/credential-issuer/`, with a new user-scoped SQL entitlement RPC. It is not deployed. The RPC validates the active Auth session, assigned staff role, password-rotation fence and expiration before returning an authorization assertion; the issuer signs only that assertion. The signer must use a separate key, never the Supabase JWT secret. A client cannot supply its own subject or expiration. Configure the sync service to accept only that issuer and audience. Never use client-supplied role parameters or publish Auth, vault, journal or payment data. A credential lifetime alone is not proof of timely revocation: verify role changes, expiry, account switch, disconnect and clearing of persisted local data.
 
 The corrected contract projects actual stock-level row IDs and the actual invoice-line foreign key. Price-list item and customer override currencies must be resolved from their referenced price list or customer, not from nonexistent columns. This is a client schema change requiring SDK integration. Preserve all money values and currency semantics; never infer currency from device locale.
 
@@ -28,3 +28,12 @@ References:
 - https://docs.powersync.com/sync/streams/overview
 - https://releases.powersync.com/announcements/our-plan-for-phasing-out-sync-rules
 - Historical H7 plan: `docs/plans/2026-08-14-h7-powersync-live-sdk.md`.
+
+
+## Credential issuer candidate (not activated)
+
+The Node 22 loopback server exposes POST /sync/credentials with JSON `{"role":"sales"}` and a current Supabase user bearer token. It sends that token and the project anon key to the exact enrolled project RPC endpoint over HTTPS; no service role is used. Issued sync credentials expire no later than five minutes, the original access token expiry, or the session expiration. No credential or authorization failure is cached. No request tokens or upstream error details are logged.
+
+Required private deployment inputs: `GTR_SYNC_ISSUER_ENABLED=1`, `SUPABASE_ANON_KEY`, `GTR_SYNC_KEY_B64URL` (dedicated 32-byte signing key), `GTR_SYNC_KEY_ID`, `GTR_SYNC_PUBLIC_URL`. Bind only on loopback behind an approved HTTPS ingress route, and configure the independently enrolled PowerSync service to trust only the dedicated key and audience `gtr-management-sync-v1`. Do not generate or activate a live key until the actual target is accepted. The default server port is 18084. Rate limiting, active-stream expiry, role revocation, local encrypted cache lifecycle, and real device integration still require end-to-end verification.
+
+Tests: `node --test powersync/credential-issuer/issuer.test.mjs` and the existing database baseline smoke runner. The native ARM64 service fixture from checkpoint 5369 passed 18 subscriber tests and the replication-delta test against the same 20-table rules. It used synthetic credentials, not this new issuer or the production application.

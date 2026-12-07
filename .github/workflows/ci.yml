@@ -48,6 +48,8 @@ jobs:
           npm ci --prefix powersync/parser-validation --ignore-scripts --no-audit --no-fund
           python3 scripts/compile_management_sync_candidate.py --out "${{ runner.temp }}/gtr-sync-candidate.json"
           node --js-explicit-resource-management powersync/parser-validation/check.mjs "${{ runner.temp }}/gtr-sync-candidate.json"
+      - name: Verify bounded management sync credential issuer
+        run: node --test powersync/credential-issuer/issuer.test.mjs
       - name: Verify source and environment controls
         run: pnpm test:provenance
 
