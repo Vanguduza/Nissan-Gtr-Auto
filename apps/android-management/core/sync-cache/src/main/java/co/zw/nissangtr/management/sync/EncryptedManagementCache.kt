@@ -5,6 +5,8 @@ import android.util.Base64
 import com.powersync.PowerSyncDatabase
 import com.powersync.encryption.AndroidEncryptedDatabaseFactory
 import com.powersync.encryption.Key
+import com.powersync.sync.SyncOptions
+import com.powersync.sync.SyncClientConfiguration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,11 +32,41 @@ internal class EncryptedManagementCache private constructor(
     private val lock = Mutex()
     private var closed = false
 
+    /** Called only by a session owner after the replacement sync origin is enrolled. */
+    suspend fun startReadSync(identity: SyncIdentity, connector: BoundReadSyncConnector) = lock.withLock {
+        check(!closed)
+        val streams = ManagementSyncSchema.streamsFor(identity.role)
+        require(streams.isNotEmpty())
+        checkNotNull(connector.getCredentialsCached()) { "Management sync not authorized" }
+        for (stream in streams) db.syncStream(stream).subscribe()
+        db.connect(
+            connector = connector,
+            options = SyncOptions(
+                includeDefaultStreams = false,
+                clientConfiguration = SyncClientConfiguration.ExtendedConfig { followRedirects = false },
+            ),
+        )
+    }
+
     suspend fun readCount(table: String): Long = lock.withLock {
         check(!closed)
         require(table in ManagementSyncSchema.schema.tables.map { it.name })
         db.get("SELECT count(*) AS n FROM " + table) { checkNotNull(it.getLong(0)) }
     }
+
+    suspend fun readRows(table: String, limit: Int, offset: Int): List<Map<String, String?>> = lock.withLock {
+        check(!closed)
+        require(limit in 1..500 && offset >= 0)
+        val definition = ManagementSyncSchema.schema.tables.singleOrNull { it.name == table }
+            ?: error("Unknown management sync table")
+        val columns = listOf("id") + definition.columns.map { it.name }
+        db.getAll(
+            "SELECT " + columns.joinToString(",") + " FROM " + table + " ORDER BY id LIMIT ? OFFSET ?",
+            parameters = listOf(limit, offset),
+        ) { row -> columns.mapIndexed { index, column -> column to row.getString(index) }.toMap() }
+    }
+
+    suspend fun awaitFirstSync() = db.waitForFirstSync()
 
     suspend fun destroy() = withContext(NonCancellable + Dispatchers.IO) {
         lock.withLock {

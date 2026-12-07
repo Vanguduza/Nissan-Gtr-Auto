@@ -1,17 +1,23 @@
 {
   "actor": "ChatGPT",
-  "branch_at_record": "fix/core-powersync-encrypted-cache-20261207",
-  "change_id": "2dcf155a0d89c82e9723",
+  "branch_at_record": "fix/core-powersync-session-connector-20261207",
+  "change_id": "0c957a54f6af4ec7f141",
   "changed_files": [
-    "apps/android-management/core/sync-cache/src/main/java/co/zw/nissangtr/management/sync/EncryptedManagementCache.kt"
+    "apps/android-management/core/sync-cache/src/androidTest/java/co/zw/nissangtr/management/sync/BoundReadSyncConnectorTest.kt",
+    "apps/android-management/core/sync-cache/src/main/java/co/zw/nissangtr/management/sync/BoundReadSyncConnector.kt",
+    "apps/android-management/core/sync-cache/src/main/java/co/zw/nissangtr/management/sync/EncryptedManagementCache.kt",
+    "apps/android-management/core/sync-cache/src/main/java/co/zw/nissangtr/management/sync/ManagementReadSyncSession.kt",
+    "apps/android-management/core/sync-cache/src/main/java/co/zw/nissangtr/management/sync/ManagementSyncSchema.kt",
+    "powersync/README.md"
   ],
-  "diff_sha256": "2dcf155a0d89c82e9723a026cd11ad45c14b38e7587b39e30b3e46b89178cacc",
+  "diff_sha256": "0c957a54f6af4ec7f14155a1649cd0ac6a25e243e395b22c02f6e565b5a28e00",
   "domains": [
+    "documentation",
     "management-android",
     "repository"
   ],
-  "intent": "Enforce nonnull count result against actual PowerSync nullable SqlCursor API",
-  "recorded_at_utc": "2026-12-07T18:25:31.174946+00:00",
+  "intent": "Implement session-bound management sync credentials, role subscriptions, lease-checked reads and cancellation cleanup; no app activation",
+  "recorded_at_utc": "2026-12-07T18:32:09.772555+00:00",
   "schema_version": 1,
-  "source_parent": "e0c2b63db9302e44bb8fa67313615801b82e9efb"
+  "source_parent": "f4ff341f67fd493cc095a51f227dc211b7ce59fc"
 }
