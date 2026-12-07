@@ -36,11 +36,6 @@ android {
 
     }
 
-    kotlinOptions {
-
-        jvmTarget = "17"
-
-    }
 
 }
 
@@ -66,4 +61,7 @@ dependencies {
 
 }
 
-
+// Typed Kotlin compiler options: compatible with Kotlin 2.2 and 2.3.
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+}

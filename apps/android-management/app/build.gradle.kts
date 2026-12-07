@@ -75,9 +75,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -143,3 +140,8 @@ dependencies {
 // Shared, fail-closed signing/configuration gate for every production variant.
 extra["androidReleaseApp"] = "management-android"
 apply(from = rootProject.file("../../scripts/android-release.gradle"))
+
+// Typed Kotlin compiler options: compatible with Kotlin 2.2 and 2.3.
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+}
