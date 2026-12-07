@@ -34,6 +34,7 @@ CRITICAL_SMOKES = (
     "pos_hidden_bestsellers_smoke.sql",
     "vehicle_artwork_storage_smoke.sql",
     "catalogue_device_revocation_smoke.sql",
+    "first_login_password_rotation_smoke.sql",
     "customer_garage_identity_smoke.sql",
     "payment_settlement_reconciliation_smoke.sql",
     "web_pos_sale_flow_smoke.sql",
