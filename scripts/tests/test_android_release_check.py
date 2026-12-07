@@ -1,6 +1,8 @@
 """Release safety behavior, including leaked service tokens and unsigned artifacts."""
 
 import base64
+import hashlib
+import sys
 import importlib.util
 import json
 from pathlib import Path
@@ -8,6 +10,9 @@ import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).parents[1]))
+from self_hosted_client_contract import ORIGIN, ISSUER, PROJECT_REF, compile_fixture
 
 SPEC = importlib.util.spec_from_file_location("android_release_check", Path(__file__).parents[1] / "android_release_check.py")
 CHECK = importlib.util.module_from_spec(SPEC)
@@ -21,8 +26,8 @@ class AndroidReleaseCheckTest(unittest.TestCase):
         self.keystore = Path(self.directory.name) / "fixture-keystore"
         self.keystore.touch()  # Validation fixture only; never used for a build/signature.
         self.config = {
-            "SUPABASE_URL": "https://bicyjghgdnzlnjqxzoud.supabase.co",
-            "SUPABASE_ANON_KEY": "sb_publishable_" + "a" * 32,
+            "SUPABASE_URL": ORIGIN,
+            "SUPABASE_ANON_KEY": compile_fixture().rsplit(".", 1)[0] + "." + "B" * 43,
             "GTR_ANDROID_TARGET_SDK": "36",
             "GOOGLE_WEB_CLIENT_ID": "123-fixture.apps.googleusercontent.com",
             "ROUTING_BASE_URL": "https://routing.nissangtrauto.co.zw/route/v1/driving",
@@ -32,8 +37,18 @@ class AndroidReleaseCheckTest(unittest.TestCase):
             "GTR_ANDROID_KEY_PASSWORD": "test-only-value",
         }
 
+        self.config["GTR_PUBLIC_ANON_KEY_SHA256"] = hashlib.sha256(self.config["SUPABASE_ANON_KEY"].encode()).hexdigest()
+
     def errors(self, app="customer-android", **overrides):
         return CHECK.configuration_errors(app, self.config | overrides)
+
+    def token(self, **claims):
+        defaults = {"role":"anon","iss":ISSUER,"project_ref":PROJECT_REF,"aud":"authenticated","exp":4102444800}
+        enc = lambda x: base64.urlsafe_b64encode(json.dumps(x).encode()).decode().rstrip("=")
+        return enc({"alg":"HS256","typ":"JWT"}) + "." + enc(defaults | claims) + "." + "B"*43
+
+    def key_errors(self, key, **overrides):
+        return self.errors(SUPABASE_ANON_KEY=key, GTR_PUBLIC_ANON_KEY_SHA256=hashlib.sha256(key.encode()).hexdigest(), **overrides)
 
     def test_valid_public_release_configuration(self):
         self.assertEqual([], self.errors())
@@ -53,24 +68,28 @@ class AndroidReleaseCheckTest(unittest.TestCase):
             self.assertNotIn(value, " ".join(errors))
 
     def test_expired_anon_key_is_rejected(self):
-        payload = base64.urlsafe_b64encode(json.dumps({"role": "anon", "exp": 1}).encode()).decode().rstrip("=")
-        self.assertTrue(self.errors(SUPABASE_ANON_KEY="header." + payload + ".signature"))
+        self.assertTrue(self.key_errors(self.token(exp=1)))
 
     def test_legacy_anon_token_must_belong_to_canonical_project(self):
-        for ref, expected in [("bicyjghgdnzlnjqxzoud", False), ("retired-project", True)]:
-            claims = {"role": "anon", "ref": ref, "exp": 4102444800}
-            payload = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
-            self.assertEqual(expected, bool(self.errors(SUPABASE_ANON_KEY="header." + payload + ".signature")))
+        self.assertFalse(self.key_errors(self.token()))
+        for claims in ({"project_ref":"retired-project"}, {"iss":"https://other.example.com/auth/v1"},
+                       {"aud":"other"}, {"role":"service_role"}):
+            self.assertTrue(self.key_errors(self.token(**claims)))
 
     def test_legacy_token_expiry_must_be_numeric_finite_and_present(self):
-        invalid = [None, True, "4102444800", "1e999", float("inf"), float("nan")]
-        for expiry in invalid:
-            claims = {"role": "anon", "ref": "bicyjghgdnzlnjqxzoud", "exp": expiry}
-            payload = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
-            self.assertTrue(self.errors(SUPABASE_ANON_KEY="header." + payload + ".signature"))
-        claims = {"role": "anon", "ref": "bicyjghgdnzlnjqxzoud"}
-        payload = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
-        self.assertTrue(self.errors(SUPABASE_ANON_KEY="header." + payload + ".signature"))
+        for expiry in (None, True, "4102444800", "1e999", float("inf"), float("nan")):
+            self.assertTrue(self.key_errors(self.token(exp=expiry)))
+
+    def test_fingerprint_and_exact_origin_are_required(self):
+        self.assertTrue(self.errors(GTR_PUBLIC_ANON_KEY_SHA256=""))
+        self.assertTrue(self.errors(GTR_PUBLIC_ANON_KEY_SHA256="0"*64))
+        for url in (ORIGIN+"/bad", ORIGIN+":443", ORIGIN+"?x=1",
+                    "https://bicyjghgdnzlnjqxzoud.supabase.co", "https://gylrgwqyuiwkyykardwc.supabase.co"):
+            self.assertTrue(self.errors(SUPABASE_URL=url))
+
+    def test_known_fixture_and_opaque_key_refused_even_with_matching_fingerprint(self):
+        self.assertTrue(self.key_errors(compile_fixture()))
+        self.assertTrue(self.key_errors("sb_publishable_"+"x"*32))
 
     def test_api_34_cannot_be_packaged_as_current_store_release(self):
         self.assertTrue(self.errors(GTR_ANDROID_TARGET_SDK="34"))
