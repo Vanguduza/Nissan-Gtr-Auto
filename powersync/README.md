@@ -1,28 +1,29 @@
-# PowerSync sync contract + management client (Phase 14 / H7)
+# PowerSync management read synchronization
 
-Checked-in **sync rules** and **schema manifest** for management offline surfaces. Android management SDK is wired (H7): Fake when `POWERSYNC_URL` unset; live openDatabase when set.
+**Current status:** offline candidate only. The current Android branch does not contain the historical H7 SDK implementation. No PowerSync service, production authorization, publication, or live device synchronization has been verified.
 
-**Status:** SDK wired — **infra ready — awaiting `POWERSYNC_URL` (+ public key) for cloud E2E**. Not “stubs only.”
+The original sync rules and schema are retained as historical reference. Do not deploy them unchanged: logical replication does not apply application RLS per subscriber, the legacy rules contain broad read queries and the schema has drifted. PowerSync has announced that legacy Sync Rules no longer receive security fixes; use the supported Sync Streams mechanism for new enrollment.
 
-| File | Purpose |
-|------|---------|
-| `sync-rules.yaml` | Bucket definitions + table allowlists (POS, dispatch/DN, cycle-count recon) |
-| `schema.json` | Client schema stub mirroring synced columns (types only; not generated from DB) |
-| `.env.example` | Env **names** for PowerSync cloud URL/keys — never commit real values |
+## Corrected candidate
 
-## Design constraints
+- `management-read-contract.candidate.json`: explicit, schema-verified projections for all 20 intended management tables, with per-table role sets and parent/owner filters.
+- `scripts/compile_management_sync_candidate.py`: deterministic offline compiler to a Sync Streams edition 3 candidate; does not install or activate anything.
+- `scripts/tests/test_management_sync_candidate.py`: isolated SQL behavior, source column, role, ownership and parent-filter regressions.
 
-- Sync **respects RLS**: buckets are staff-scoped; clients do not pull open ledger mutations.
-- Offline clients queue **RPC intents** (checkout, submit DN, submit reconciliation) — never direct journal entry INSERT/UPDATE/DELETE.
-- Money fields always carry explicit `currency` (`USD` \| `ZIG`) and `exchange_rate_applied` where converted.
-- Hardware (QR scan / print / GPS) stays Bridge-First under `bridges/` — not in sync rules.
+Generate a candidate in a new local file:
 
-## Wiring
+```sh
+python3 scripts/compile_management_sync_candidate.py --out /tmp/gtr-management-sync.candidate.json
+python3 scripts/tests/test_management_sync_candidate.py
+```
 
-Management Android (`apps/android-management`) points the PowerSync SDK at these rules when `POWERSYNC_URL` is set (`LivePowerSyncClient`). Treat this directory as the sync-eligible table contract. Cloud E2E still needs a PowerSync project + secrets (not in repo).
+The candidate uses signed dedicated scope and role claims, not client-selected authority. These claims are not yet issued by the current application. A dedicated, independently verified sync credential issuer must validate the current server-side staff session, password-rotation fence, selected role and expiry. Configure the sync service to accept only that issuer and audience. Never use client-supplied role parameters or publish Auth, vault, journal or payment data. A credential lifetime alone is not proof of timely revocation: verify role changes, expiry, account switch, disconnect and clearing of persisted local data.
 
-**H7 progress:** Android management PowerSync SDK wired (`com.powersync:core:1.8.1`) — Fake when `POWERSYNC_URL` unset; `LivePowerSyncClient.openDatabase` + `GtrPowerSyncSchema` / `GtrPowerSyncConnector` (RPC-intent upload policy, no journal) when set. Offline POS sale queue remains `OfflinePosSyncEngine`. Secrets: `powersync/.env.example` / app `local.properties` only — never commit. Plan: `docs/plans/2026-08-14-h7-powersync-live-sdk.md`.
+The corrected contract projects actual stock-level row IDs and the actual invoice-line foreign key. Price-list item and customer override currencies must be resolved from their referenced price list or customer, not from nonexistent columns. This is a client schema change requiring SDK integration. Preserve all money values and currency semantics; never infer currency from device locale.
 
-## Secrets
+Before live use, validate against the actual pinned PowerSync parser and engine (not only SQL fixtures), a reviewed least-privilege replication publication, current source schema, negative subscriber isolation cases, and Android client data lifecycle. The existing offline POS RPC-intent queue remains the write authority; no replicated table CRUD or direct ledger upload.
 
-Set `POWERSYNC_URL`, `POWERSYNC_PUBLIC_KEY` (or project-specific names from your PowerSync dashboard) in Edge/CI/mobile secret stores only. See `docs/HARDENING.md`.
+References:
+- https://docs.powersync.com/sync/streams/overview
+- https://releases.powersync.com/announcements/our-plan-for-phasing-out-sync-rules
+- Historical H7 plan: `docs/plans/2026-08-14-h7-powersync-live-sdk.md`.

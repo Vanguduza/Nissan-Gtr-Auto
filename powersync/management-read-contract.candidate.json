@@ -1,0 +1,368 @@
+{
+  "version": 1,
+  "status": "candidate_not_enrolled",
+  "scope": "management-read-v1",
+  "authorization": {
+    "issuer": "dedicated server-issued sync credential after current staff-session validation",
+    "role_claim": "gtr_sync_role",
+    "scope_claim": "gtr_sync_scope",
+    "maximum_token_seconds": 300,
+    "role_revocation": "server-side entitlement revalidation plus bounded credential lifetime and explicit device data clearing",
+    "normal_supabase_jwt_accepted": false
+  },
+  "tables": {
+    "pos_carts": {
+      "roles": [
+        "admin",
+        "sales",
+        "warehouse"
+      ],
+      "columns": [
+        "id",
+        "document_number",
+        "customer_id",
+        "warehouse_id",
+        "currency",
+        "exchange_rate_applied",
+        "status",
+        "created_by",
+        "created_at",
+        "updated_at"
+      ],
+      "filter": "t.created_by = auth.user_id() AND t.status = 'open'"
+    },
+    "pos_cart_lines": {
+      "roles": [
+        "admin",
+        "sales",
+        "warehouse"
+      ],
+      "columns": [
+        "id",
+        "cart_id",
+        "stock_item_id",
+        "parent_line_id",
+        "is_core_charge",
+        "uom_id",
+        "qty",
+        "qty_base",
+        "unit_price",
+        "line_total",
+        "qty_fulfilled",
+        "created_at"
+      ],
+      "join": "JOIN pos_carts p ON t.cart_id = p.id",
+      "filter": "p.created_by = auth.user_id() AND p.status = 'open'"
+    },
+    "customers": {
+      "roles": [
+        "admin",
+        "sales",
+        "finance"
+      ],
+      "columns": [
+        "id",
+        "display_name",
+        "phone_e164",
+        "email",
+        "price_list_id",
+        "credit_limit",
+        "credit_hold",
+        "currency"
+      ]
+    },
+    "price_lists": {
+      "roles": [
+        "admin",
+        "sales",
+        "warehouse",
+        "finance",
+        "dispatcher"
+      ],
+      "columns": [
+        "id",
+        "name",
+        "currency",
+        "is_active"
+      ],
+      "filter": "t.is_active = true"
+    },
+    "price_list_items": {
+      "roles": [
+        "admin",
+        "sales",
+        "warehouse",
+        "finance",
+        "dispatcher"
+      ],
+      "columns": [
+        "id",
+        "price_list_id",
+        "stock_item_id",
+        "unit_price"
+      ]
+    },
+    "customer_price_overrides": {
+      "roles": [
+        "admin",
+        "sales",
+        "finance"
+      ],
+      "columns": [
+        "id",
+        "customer_id",
+        "stock_item_id",
+        "unit_price"
+      ]
+    },
+    "stock_items": {
+      "roles": [
+        "admin",
+        "sales",
+        "warehouse",
+        "finance",
+        "dispatcher"
+      ],
+      "columns": [
+        "id",
+        "oem_part_number",
+        "description",
+        "base_uom_id",
+        "requires_serial"
+      ]
+    },
+    "uoms": {
+      "roles": [
+        "admin",
+        "sales",
+        "warehouse",
+        "finance",
+        "dispatcher"
+      ],
+      "columns": [
+        "id",
+        "code",
+        "name"
+      ]
+    },
+    "warehouses": {
+      "roles": [
+        "admin",
+        "sales",
+        "warehouse",
+        "finance",
+        "dispatcher"
+      ],
+      "columns": [
+        "id",
+        "code",
+        "name"
+      ]
+    },
+    "stock_levels": {
+      "roles": [
+        "admin",
+        "sales",
+        "warehouse",
+        "finance",
+        "dispatcher"
+      ],
+      "columns": [
+        "id",
+        "warehouse_id",
+        "stock_item_id",
+        "quantity"
+      ]
+    },
+    "sales_invoices": {
+      "roles": [
+        "admin",
+        "sales",
+        "finance",
+        "warehouse"
+      ],
+      "columns": [
+        "id",
+        "doc_type",
+        "status",
+        "document_number",
+        "customer_id",
+        "warehouse_id",
+        "currency",
+        "exchange_rate_applied",
+        "fulfillment_mode",
+        "subtotal",
+        "created_at"
+      ],
+      "filter": "t.fulfillment_mode = 'dispatch' AND t.status = 'posted'"
+    },
+    "sales_invoice_lines": {
+      "roles": [
+        "admin",
+        "sales",
+        "finance",
+        "warehouse"
+      ],
+      "columns": [
+        "id",
+        "invoice_id",
+        "stock_item_id",
+        "uom_id",
+        "qty",
+        "qty_base",
+        "unit_price",
+        "line_total"
+      ],
+      "join": "JOIN sales_invoices p ON t.invoice_id = p.id",
+      "filter": "p.fulfillment_mode = 'dispatch' AND p.status = 'posted'"
+    },
+    "pick_lists": {
+      "roles": [
+        "admin",
+        "warehouse",
+        "dispatcher",
+        "sales"
+      ],
+      "columns": [
+        "id",
+        "sales_invoice_id",
+        "status",
+        "warehouse_id",
+        "created_at"
+      ],
+      "filter": "t.status IN ('draft','done')"
+    },
+    "pick_list_lines": {
+      "roles": [
+        "admin",
+        "warehouse",
+        "dispatcher",
+        "sales"
+      ],
+      "columns": [
+        "id",
+        "pick_list_id",
+        "sales_invoice_line_id",
+        "stock_item_id",
+        "uom_id",
+        "qty_requested",
+        "qty_picked"
+      ],
+      "join": "JOIN pick_lists p ON t.pick_list_id = p.id",
+      "filter": "p.status IN ('draft','done')"
+    },
+    "delivery_notes": {
+      "roles": [
+        "admin",
+        "warehouse",
+        "dispatcher",
+        "sales"
+      ],
+      "columns": [
+        "id",
+        "sales_invoice_id",
+        "document_number",
+        "status",
+        "created_at",
+        "submitted_at"
+      ],
+      "filter": "t.status IN ('draft','submitted')"
+    },
+    "delivery_note_lines": {
+      "roles": [
+        "admin",
+        "warehouse",
+        "dispatcher",
+        "sales"
+      ],
+      "columns": [
+        "id",
+        "delivery_note_id",
+        "sales_invoice_line_id",
+        "stock_item_id",
+        "uom_id",
+        "qty",
+        "qty_base"
+      ],
+      "join": "JOIN delivery_notes p ON t.delivery_note_id = p.id",
+      "filter": "p.status IN ('draft','submitted')"
+    },
+    "delivery_jobs": {
+      "roles": [
+        "admin",
+        "warehouse",
+        "dispatcher"
+      ],
+      "columns": [
+        "id",
+        "delivery_note_id",
+        "status",
+        "dispatched_at",
+        "completed_at"
+      ],
+      "filter": "t.status IN ('pending','dispatched','completed','failed')"
+    },
+    "delivery_locations": {
+      "roles": [
+        "admin",
+        "warehouse",
+        "dispatcher"
+      ],
+      "columns": [
+        "id",
+        "delivery_job_id",
+        "lat",
+        "lng",
+        "recorded_at"
+      ],
+      "join": "JOIN delivery_jobs p ON t.delivery_job_id = p.id",
+      "filter": "p.status IN ('pending','dispatched','completed','failed')"
+    },
+    "stock_reconciliations": {
+      "roles": [
+        "admin",
+        "warehouse",
+        "finance"
+      ],
+      "columns": [
+        "id",
+        "warehouse_id",
+        "scope",
+        "status",
+        "currency",
+        "exchange_rate_applied",
+        "notes",
+        "created_at"
+      ],
+      "filter": "t.status IN ('draft','pending_approval')"
+    },
+    "stock_reconciliation_lines": {
+      "roles": [
+        "admin",
+        "warehouse",
+        "finance"
+      ],
+      "columns": [
+        "id",
+        "stock_reconciliation_id",
+        "stock_item_id",
+        "system_qty",
+        "counted_qty",
+        "variance_qty"
+      ],
+      "join": "JOIN stock_reconciliations p ON t.stock_reconciliation_id = p.id",
+      "filter": "p.status IN ('draft','pending_approval')"
+    }
+  },
+  "never_replicate": [
+    "auth.users",
+    "auth.sessions",
+    "auth.refresh_tokens",
+    "vault.secrets",
+    "journal_entries",
+    "journal_entry_lines",
+    "payment_entries",
+    "payment_allocations"
+  ],
+  "writes": "RPC intents only"
+}

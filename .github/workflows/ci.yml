@@ -41,6 +41,8 @@ jobs:
         run: pnpm typecheck
       - name: Package tests
         run: pnpm test
+      - name: Verify management sync projections and role isolation
+        run: python3 scripts/tests/test_management_sync_candidate.py
       - name: Verify source and environment controls
         run: pnpm test:provenance
 
