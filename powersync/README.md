@@ -69,3 +69,18 @@ The app has not yet been wired to this owner. The eventual integration must obse
 The app now includes the encrypted sync module, gated by explicit GTR_SYNC_PUBLIC_URL and the exact replacement Supabase origin. Blank configuration leaves the integration disabled. The binding observes actual Auth subject/session ID, starts only after an assigned role is read from the backend, and cancels the cache owner on Auth transition, activity stop or kiosk lock. For multi-role users the binding chooses the narrowest eligible management subscription set in deterministic order (dispatcher, finance, sales, warehouse, admin); the server verifies the selected role and current session. No token is persisted by the sync integration.
 
 The existing warehouse-list read is the first application consumer: up to 50 rows sorted by code, using the current lease and completed first sync; null/unavailable falls back to the ordinary authenticated PostgREST read. Other screens retain their existing RPC reads. The cache's table projection supports the 20 qualified streams, not an automatic replacement for every application query. All writes remain RPC-authorized. No actual endpoint, live device or production release acceptance is implied by this source binding. Production enablement requires the enrolled sync origin, credential service and device end-to-end tests.
+
+
+## Consolidated release integration evidence — 2026-12-07
+
+The signed Android workflow now passes the repository's explicit `GTR_SYNC_PUBLIC_URL` configuration to management Gradle builds and their preflight. A configured origin is validated against the same dedicated HTTPS hostname contract as the app. Blank configuration retains RPC-only operation; it does not establish PowerSync production acceptance. Other applications retain their existing configuration requirements.
+
+PRs #46 and #47 passed seven workflows each before merge. GitHub's compare API independently returned zero changed files between each reviewed head and its resulting merge commit, including PR45:
+
+| Reviewed head | Merge commit | Changed files |
+| --- | --- | --- |
+| f4ff341f67fd493cc095a51f227dc211b7ce59fc | 5131723a884532f2ffb6e0b3fb168b56256a8e09 | 0 |
+| 509c5cc8ab40bc55c10a080adba9ac578f5c3a60 | 7110ccfe9776e08ff01c4d6734ee7f7c02f2ccec | 0 |
+| bb0df599426b91beb3704805169ac492a2f09ea8 | e9eb451ab7bafeeeccb87b984f0f04698f330bb8 | 0 |
+
+The integrated e9eb451a CI correctly rejected the stacked PR's ledger parent because the previous integration merge was not in the reviewed head's ancestry (guard 47895781208 and autolog 47895780993). Preserve those historical results. This subsequent source change records its actual first parent, the exact release-wiring diff and its independent configuration tests. The existing repository truth guard, signing checks and authorization requirements are unchanged. For subsequent stacked PRs, reconcile the actual integration-branch parent before merging, and independently verify the merged head rather than relying on feature-branch CI alone.

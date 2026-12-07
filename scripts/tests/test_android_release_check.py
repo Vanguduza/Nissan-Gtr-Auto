@@ -55,6 +55,21 @@ class AndroidReleaseCheckTest(unittest.TestCase):
         self.assertEqual([], self.errors(app="management-android"))
         self.assertEqual([], self.errors(app="delivery-android"))
 
+    def test_management_sync_origin_matches_gradle_contract(self):
+        self.assertFalse(self.errors(app="management-android", GTR_SYNC_PUBLIC_URL=""))
+        self.assertFalse(self.errors(app="management-android", GTR_SYNC_PUBLIC_URL="https://sync.nissangtrauto.co.zw"))
+        for origin in ("http://sync.nissangtrauto.co.zw", "https://api.nissangtrauto.co.zw",
+                       "https://sync.nissangtrauto.co.zw/", "https://sync.nissangtrauto.co.zw:443",
+                       "https://sync.nissangtrauto.co.zw.invalid", "https://other.invalid",
+                       "https://sync.nissangtrauto.co.zw?x=1"):
+            errors = self.errors(app="management-android", GTR_SYNC_PUBLIC_URL=origin)
+            self.assertTrue(any("GTR_SYNC_PUBLIC_URL" in error for error in errors))
+            self.assertNotIn(origin, " ".join(errors))
+
+    def test_sync_origin_does_not_change_other_apps(self):
+        for app in ("customer-android", "delivery-android"):
+            self.assertFalse(self.errors(app=app, GTR_SYNC_PUBLIC_URL="https://sync.nissangtrauto.co.zw"))
+
     def test_missing_or_wrong_project_never_silently_uses_fake(self):
         self.assertTrue(self.errors(SUPABASE_URL=""))
         self.assertTrue(self.errors(SUPABASE_URL="https://other.supabase.co"))
