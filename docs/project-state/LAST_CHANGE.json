@@ -1,25 +1,26 @@
 {
   "actor": "ChatGPT",
-  "branch_at_record": "fix/core-powersync-contract-20261207",
-  "change_id": "fccd27a17852d505db8c",
+  "branch_at_record": "fix/core-powersync-issuer-20261207",
+  "change_id": "b7a6fe529836cef8fd62",
   "changed_files": [
     ".github/workflows/ci.yml",
     "powersync/README.md",
-    "powersync/management-read-contract.candidate.json",
-    "powersync/parser-validation/check.mjs",
-    "powersync/parser-validation/package-lock.json",
-    "powersync/parser-validation/package.json",
-    "scripts/compile_management_sync_candidate.py"
+    "powersync/credential-issuer/issuer.mjs",
+    "powersync/credential-issuer/issuer.test.mjs",
+    "powersync/credential-issuer/server.mjs",
+    "scripts/verify-database-baseline.py",
+    "supabase/migrations/20261207171000_management_sync_session_entitlement.sql",
+    "supabase/tests/management_sync_session_entitlement_smoke.sql"
   ],
-  "diff_sha256": "fccd27a17852d505db8cfc3ba044381618b26cfce8550d1286d5b153581084f0",
+  "diff_sha256": "b7a6fe529836cef8fd628dbb4f419da84f70f9206c1e322dcd16b4f06821c976",
   "domains": [
+    "backend",
     "ci",
     "documentation",
-    "management-android",
     "repository"
   ],
-  "intent": "Correct unsupported PowerSync expressions and output aliases, pin actual parser and add exact 20-table acceptance in CI",
-  "recorded_at_utc": "2026-12-07T15:04:55.368235+00:00",
+  "intent": "Implement bounded dedicated PowerSync credential issuer and active session role entitlement RPC with isolated tests; no activation",
+  "recorded_at_utc": "2026-12-07T17:14:30.802692+00:00",
   "schema_version": 1,
-  "source_parent": "86dbc55d83293f89627971aee88accb6da349367"
+  "source_parent": "c01664410c6ed08e318e4add214457a1b1c6162d"
 }
