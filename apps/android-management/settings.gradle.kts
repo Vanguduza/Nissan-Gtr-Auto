@@ -17,6 +17,7 @@ dependencyResolutionManagement {
 rootProject.name = "gtr-android-management"
 include(":app")
 include(":core:rpc")
+include(":core:sync-cache")
 include(":feature:auth")
 include(":feature:kiosk")
 include(":feature:pos")

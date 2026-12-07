@@ -1,19 +1,17 @@
 {
   "actor": "ChatGPT",
-  "branch_at_record": "fix/core-powersync-android-sdk-20261207",
-  "change_id": "6f57f7f3a4dc78d33be1",
+  "branch_at_record": "fix/core-powersync-encrypted-cache-20261207",
+  "change_id": "2dcf155a0d89c82e9723",
   "changed_files": [
-    ".github/workflows/ci.yml",
-    "apps/android-management/feature/pos/src/main/java/co/zw/nissangtr/management/pos/offline/SqlCipherOfflinePosStore.kt"
+    "apps/android-management/core/sync-cache/src/main/java/co/zw/nissangtr/management/sync/EncryptedManagementCache.kt"
   ],
-  "diff_sha256": "6f57f7f3a4dc78d33be16217b98c2e6c83d5c3e72f92ec3339463cd3a9fbd033",
+  "diff_sha256": "2dcf155a0d89c82e9723a026cd11ad45c14b38e7587b39e30b3e46b89178cacc",
   "domains": [
-    "ci",
     "management-android",
     "repository"
   ],
-  "intent": "Correct Kotlin 2.3 mixed SQL bind array inference and prevent disposable Supabase CI startup collision after registry failure",
-  "recorded_at_utc": "2026-12-07T18:06:25.301014+00:00",
+  "intent": "Enforce nonnull count result against actual PowerSync nullable SqlCursor API",
+  "recorded_at_utc": "2026-12-07T18:25:31.174946+00:00",
   "schema_version": 1,
-  "source_parent": "810c44c503fb6479ef750d28ab8825e730a79566"
+  "source_parent": "e0c2b63db9302e44bb8fa67313615801b82e9efb"
 }
