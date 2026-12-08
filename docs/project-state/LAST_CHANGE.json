@@ -1,19 +1,19 @@
 {
   "actor": "chatgpt",
-  "branch_at_record": "fix/gtr-temporal-ledger-repair-20261209",
-  "change_id": "a4459359940b81a2fe06",
+  "branch_at_record": "fix/gtr-temporal-full-ledger-repair-20261209",
+  "change_id": "25b18e6d8f372ad518f7",
   "changed_files": [
     "packages/delivery-dispatch-worker/.env.example",
     "packages/delivery-dispatch-worker/src/temporal-transport.test.ts",
     "packages/delivery-dispatch-worker/src/temporal-transport.ts",
     "packages/delivery-dispatch-worker/src/worker.ts"
   ],
-  "diff_sha256": "a4459359940b81a2fe06b3e04e0c272b5af4b4efde4ae701c58462cadc94d2d0",
+  "diff_sha256": "25b18e6d8f372ad518f70d699afc477bb81547518a24aab817b5b277894087e2",
   "domains": [
     "repository"
   ],
-  "intent": "Reapply native-tested Temporal TLS transport source from ecb37b31859e3060d3c34ea1d9c65004415e9830 with canonical automatic provenance",
-  "recorded_at_utc": "2026-12-08T22:42:28.710077+00:00",
+  "intent": "Revert transport integration recorded in shallow checkout; regenerate against full history after CI diff digest failure",
+  "recorded_at_utc": "2026-12-08T22:46:11.091950+00:00",
   "schema_version": 1,
-  "source_parent": "e6ba37dbababd0bb700b15377afca80ef10d5e47"
+  "source_parent": "87ee13e8e9c21308b1f8258b7fa2bb5c7e347725"
 }
