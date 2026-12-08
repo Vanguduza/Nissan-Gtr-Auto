@@ -1,0 +1,11 @@
+[Unit]
+Description=Nissan GTR schedule for process-crm-promos-daily
+
+[Timer]
+OnCalendar=*-*-* 07:00:00 Africa/Harare
+Persistent=true
+AccuracySec=1min
+Unit=nissan-gtr-worker@process-crm-promos-daily.service
+
+[Install]
+WantedBy=timers.target

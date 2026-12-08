@@ -50,6 +50,8 @@ jobs:
           node --js-explicit-resource-management powersync/parser-validation/check.mjs "${{ runner.temp }}/gtr-sync-candidate.json"
       - name: Verify bounded management sync credential issuer
         run: node --test powersync/credential-issuer/issuer.test.mjs
+      - name: Verify native Edge worker schedule contracts
+        run: python3 scripts/tests/test_native_worker_scheduler.py -v
       - name: Verify source and environment controls
         run: pnpm test:provenance
 
