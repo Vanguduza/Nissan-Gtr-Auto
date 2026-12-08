@@ -100,6 +100,7 @@ export async function sendSms(
   const endpoint = local ? url.href : `${url.href.replace(/\/$/,"")}/messages`;
   const res = await fetch(endpoint, {
     redirect: "error",
+    signal: AbortSignal.timeout(15000),
     method: "POST",
     headers: {
       Authorization: authorization,

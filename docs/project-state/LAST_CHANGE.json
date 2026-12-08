@@ -1,19 +1,29 @@
 {
   "actor": "ChatGPT",
-  "branch_at_record": "fix/gtr-routing-arm64-20261208",
-  "change_id": "dafd74680b0e5b78b77e",
+  "branch_at_record": "fix/gtr-sms-outbox-integrity-20261208",
+  "change_id": "ae5288f223717954f5c3",
   "changed_files": [
-    ".github/workflows/osrm-graph.yml",
-    "infra/satellites/osrm/README.md",
-    "infra/satellites/osrm/build-verified-graph.sh"
+    ".github/workflows/payment-security.yml",
+    "infra/nissan-workers/README.md",
+    "infra/nissan-workers/runner.py",
+    "scripts/tests/test_native_worker_scheduler.py",
+    "scripts/verify-database-baseline.py",
+    "supabase/functions/README.md",
+    "supabase/functions/_shared/sms_gateway.ts",
+    "supabase/functions/_shared/whatsapp_cloud.ts",
+    "supabase/functions/process-sms-outbox/drain.ts",
+    "supabase/functions/process-sms-outbox/index.ts",
+    "supabase/migrations/20261208131537_gtr_sms_outbox_receipt_integrity.sql",
+    "supabase/tests/sms_outbox_receipt_integrity_smoke.sql"
   ],
-  "diff_sha256": "dafd74680b0e5b78b77e5ad463d26eeaee2e4ee941e4aae6aecbbecf5c523b4d",
+  "diff_sha256": "ae5288f223717954f5c3c76c301fa67b55ae1c2eaf689f06718bcc598ab0b3d7",
   "domains": [
+    "backend",
     "ci",
     "repository"
   ],
-  "intent": "Build and qualify Zimbabwe OSRM graph on native ARM64 CI using official architecture-pinned image; retain separate amd64 artifact and no production host preprocessing.",
-  "recorded_at_utc": "2026-12-08T12:26:33.058970+00:00",
+  "intent": "Prevent automatic replay of uncertain SMS/official WhatsApp effects; bind submission to exact attempt and receipt, hold ambiguous attempts, allow cooldown for definitive rejection and update scheduler disposition contract. Isolated SQL and scheduler tests; production unchanged.",
+  "recorded_at_utc": "2026-12-08T13:23:45.478215+00:00",
   "schema_version": 1,
-  "source_parent": "f973cbbea2760ef259a8be841474013bd55adfc8"
+  "source_parent": "521979ddf82bdf00e88a9c0ed8ff4cb268b111cb"
 }

@@ -105,7 +105,16 @@ def outcome(job, response):
         require(response.get("stub") is False,"Missing real-channel receipt")
         claimed,sent,failed=(count(response.get(k)) for k in ("claimed","sent","failed"))
         require(claimed==sent+failed,"Outbox count mismatch")
-        return {"claimed":claimed,"sent":sent,"failed":failed},failed==0
+        summary={"claimed":claimed,"sent":sent,"failed":failed}
+        # New worker contract: every row has a committed disposition. A
+        # quarantined row is not an unknown batch outcome or a delivered SMS.
+        if "rejected" in response or "uncertain" in response:
+            rejected,uncertain=(count(response.get(k)) for k in ("rejected","uncertain"))
+            require(failed==rejected+uncertain,"Outbox disposition count mismatch")
+            summary.update(rejected=rejected,uncertain=uncertain)
+            return summary,True
+        # Older receipts cannot distinguish partial from uncertain effects.
+        return summary,failed==0
     if job=="process-customer-receipts":
         require(response.get("stub") is False and isinstance(response.get("channels"),dict),"Channel drain not confirmed")
         channels=response["channels"]

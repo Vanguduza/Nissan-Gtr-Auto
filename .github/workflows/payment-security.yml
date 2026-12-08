@@ -67,6 +67,8 @@ jobs:
           deno test --config supabase/functions/deno.json --frozen --allow-env \
             supabase/functions/_shared/payment_provider_simulation_test.ts \
             supabase/functions/_shared/sms_gateway_contract_test.ts
+      - name: Check durable SMS outbox Edge handler
+        run: deno check --config supabase/functions/deno.json --frozen supabase/functions/process-sms-outbox/index.ts
       - name: Verify durable dispatch Edge typecheck
         run: deno check --config supabase/functions/deno.json --frozen supabase/functions/delivery-dispatch-cycle/index.ts
       - name: Compile checksum-bound Edge release candidate
