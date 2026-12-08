@@ -20,6 +20,13 @@ interface RpcClient {
 
     suspend fun getDeliveryJob(jobId: String): DeliveryJobSummary?
 
+    /** Explicit live offers; debug clients do not manufacture courier decisions. */
+    suspend fun listMyDeliveryOffers(): List<DeliveryOffer> = emptyList()
+
+    suspend fun respondDeliveryOffer(offerId: String, decision: DeliveryOfferDecision): DeliveryOfferResponse =
+        throw UnsupportedOperationException("Courier offers require the live backend")
+
+
     suspend fun setDriverPresence(
         status: DriverPresenceStatus,
         capacity: Int? = null,

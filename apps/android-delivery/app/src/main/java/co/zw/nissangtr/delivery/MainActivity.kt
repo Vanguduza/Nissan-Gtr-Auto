@@ -237,6 +237,7 @@ private fun DeliveryApp(
 
     val tabs = remember { DriverTab.entries.map { SlopesTab(it.name, it.label, it.icon) } }
     Column(Modifier.fillMaxSize()) {
+        DeliveryOfferStrip(rpc = rpc, onAccepted = jobsVm::refresh)
         AnimatedContent(
             targetState = tab,
             transitionSpec = { fadeIn() togetherWith fadeOut() },
