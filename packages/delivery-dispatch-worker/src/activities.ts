@@ -12,6 +12,7 @@ import {
 } from "../../delivery/src/assign-bridge.ts";
 import type { DispatchActivities } from "../../delivery/src/temporal.ts";
 import { createClient } from "@supabase/supabase-js";
+import { dispatchBackendTarget } from "./backend-target.ts";
 
 export type WorkerActivityOpts = SqlDispatchActivityOpts & {
   /** When true, first offer auto-accepts (parity with Edge cron). Default false. */
@@ -33,13 +34,7 @@ export function createDispatchActivities(
 export function createSupabaseRpcClientFromEnv(
   env: NodeJS.ProcessEnv = process.env,
 ): AssignRpcClient {
-  const url = env.SUPABASE_URL?.trim();
-  const key = env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  if (!url || !key) {
-    throw new Error(
-      "SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY required for dispatch worker activities (anon not accepted)",
-    );
-  }
+  const { url, key } = dispatchBackendTarget(env);
   const sb = createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
