@@ -52,9 +52,21 @@ Optional worker for in-app live chat. Resolves a `message_id` with `service_role
 
 | Secrets | Behaviour |
 |---------|-----------|
-| `SMS_GATEWAY_API_KEY` **present** | `claim_sms_outbox_batch` → HTTP send → `complete_sms_outbox`. Response always `stub: false`. Failed sends mark `failed` (never fake success). |
+| `SMS_GATEWAY_API_KEY` **present** | `claim_sms_outbox_batch_v2` → HTTP send → `finish_sms_outbox_attempt`. Receipt and exact attempt must commit before counting a submission. Unknown effects require reconciliation; explicit rejection has a retry cooldown. |
 | **Absent** + `WORKER_ALLOW_UNVERIFIED_LOCAL=1` (secret unset) | Local stub via `drain_sms_outbox_batch` (`stub: true`) |
 | **Absent** otherwise | **503** with clear error |
+
+The v2 worker claims one row at a time, checks the exact attempt, and
+requires a nonempty provider ID for a confirmed submission. An interrupted
+or ambiguous send is quarantined; it is not automatically reclaimed after
+15 minutes. Explicit rejection can retry after five minutes. WhatsApp
+fallback to SMS occurs only when the official channel is absent or returns
+a definite rejection, never after an uncertain response. Reconciliation
+uses `resolve_sms_outbox_attempt` with the exact attempt and a nonsecret
+evidence identifier. The legacy real-send claim RPC is intentionally
+disabled after migration; deploy the matching worker and migration together,
+with any old worker stopped. Local test stubs remain isolated.
+`sent` means provider submission, not confirmed carrier delivery.
 
 ### SMS gateway shape (assumed)
 

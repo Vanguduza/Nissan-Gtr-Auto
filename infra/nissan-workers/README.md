@@ -31,10 +31,16 @@ timers. Cron metadata is not evidence that the timer runs.
 
 The private last-receipt file per worker records the schedule slot, the
 in-flight marker before HTTP, the sanitized aggregate response and outcome.
-A 200 response alone is not success. Stub, malformed, partial, rejected or
-unknown outcomes cause a failed unit; subsequent attempts fail closed rather
-than repeating possibly committed payroll or external messages. The API's
-returned aggregate counts are not independently verified provider receipts.
+A 200 response alone is not success. Stub, malformed or unknown batch
+outcomes cause a failed unit; subsequent attempts fail closed rather than
+repeating possibly committed payroll or external messages. SMS worker v2
+receipts separately count provider submissions, explicit rejections and
+durably quarantined uncertain rows. Once every claimed row's disposition is
+committed, subsequent schedule slots can process other rows. The scheduler
+records the counts (including failures); submission does not mean carrier
+delivery. Monitor rejected and uncertain counts and reconcile quarantined
+attempts. Older ambiguous partial receipts and other workers retain the
+previous fail-closed behavior.
 When the worker outcome is ambiguous, inspect actual database run/outbox/
 provider evidence. Use the runner's --reconciled-slot and --evidence options
 under the dedicated account to record the exact reconciled receipt, not to

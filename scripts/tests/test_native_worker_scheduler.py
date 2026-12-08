@@ -90,6 +90,20 @@ class WorkerTests(unittest.TestCase):
                 M.run_once(SMS,root,NOW,lambda _:{"stub":False,"claimed":2,"sent":1,"failed":1})
             self.assertEqual(json.loads((root/(SMS+".json")).read_text())["status"],"partial")
 
+    def test_committed_outbox_dispositions_allow_next_slot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            receipt={"stub":False,"claimed":3,"sent":1,"failed":2,"rejected":1,"uncertain":1}
+            result=M.run_once(SMS,root,NOW,lambda _:receipt)
+            self.assertEqual(result["status"],"response_received")
+            self.assertEqual(result["summary"]["uncertain"],1)
+            self.assertEqual(result["summary"]["sent"],1)
+            result=M.run_once(SMS,root,NOW+dt.timedelta(minutes=5),lambda _:GOOD)
+            self.assertEqual(result["status"],"response_received")
+        for invalid in ({"stub":False,"claimed":1,"sent":0,"failed":1,"rejected":0,"uncertain":0},
+                        {"stub":False,"claimed":1,"sent":0,"failed":1,"rejected":1}):
+            with self.assertRaises(M.WorkerError):M.outcome(SMS,invalid)
+
     def test_stub_and_malformed_receipts_not_success(self):
         for receipt in ({"stub":True}, {"stub":False,"claimed":3,"sent":2,"failed":0}, {"error":"failure"}, {"stub":False,"claimed":True,"sent":1,"failed":0}):
             with self.assertRaises(M.WorkerError): M.outcome(SMS,receipt)
