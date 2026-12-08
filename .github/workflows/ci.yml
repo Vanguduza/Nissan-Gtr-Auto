@@ -55,6 +55,28 @@ jobs:
       - name: Verify source and environment controls
         run: pnpm test:provenance
 
+  catalog-index:
+    name: Catalogue index qualification
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      meili:
+        image: getmeili/meilisearch:v1.11
+        env:
+          MEILI_ENV: production
+          MEILI_MASTER_KEY: gtr-ci-meili-fixture-only-123456789
+          MEILI_NO_ANALYTICS: "true"
+        ports:
+          - 127.0.0.1:17700:7700
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Catalogue index regression tests
+        working-directory: data-pipeline
+        run: python3 -m unittest discover -s tests -p test_meili_sync.py -v
+      - name: Real disposable Meilisearch index publication
+        working-directory: data-pipeline
+        run: PYTHONPATH=. python3 tests/meili_native_fixture.py
+
   exclusions:
     name: Hard exclusions grep
     runs-on: ubuntu-latest

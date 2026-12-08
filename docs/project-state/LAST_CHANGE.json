@@ -1,36 +1,22 @@
 {
   "actor": "ChatGPT",
-  "branch_at_record": "fix/gtr-provider-simulation-20261208",
-  "change_id": "f5257cf2e3e503a8834d",
+  "branch_at_record": "fix/gtr-meili-sync-20261208",
+  "change_id": "122d5ca5b7f9b8e2024a",
   "changed_files": [
-    ".github/workflows/payment-security.yml",
-    "docs/migration/provider-simulation-release.md",
-    "supabase/functions/_shared/payment_edge.ts",
-    "supabase/functions/_shared/payment_provider_simulation_test.ts",
-    "supabase/functions/_shared/sms_gateway.ts",
-    "supabase/functions/_shared/sms_gateway_contract_test.ts",
-    "supabase/functions/contipay-initiate/handler.ts",
-    "supabase/functions/contipay-initiate/index.ts",
-    "supabase/functions/contipay-webhook/handler.ts",
-    "supabase/functions/contipay-webhook/index.ts",
-    "supabase/functions/ecocash-initiate/handler.ts",
-    "supabase/functions/ecocash-initiate/index.ts",
-    "supabase/functions/ecocash-webhook/handler.ts",
-    "supabase/functions/ecocash-webhook/index.ts",
-    "supabase/functions/paynow-initiate/handler.ts",
-    "supabase/functions/paynow-initiate/index.ts",
-    "supabase/functions/paynow-webhook/handler.ts",
-    "supabase/functions/paynow-webhook/index.ts",
-    "supabase/tests/payment_settlement_reconciliation_smoke.sql"
+    ".github/workflows/ci.yml",
+    "data-pipeline/data_pipeline/meili_sync.py",
+    "data-pipeline/tests/meili_native_fixture.py",
+    "data-pipeline/tests/test_meili_sync.py",
+    "infra/satellites/README.md"
   ],
-  "diff_sha256": "f5257cf2e3e503a8834d5b5583054b24c1aeea4412131ede9d99d0feefd0ffa2",
+  "diff_sha256": "122d5ca5b7f9b8e2024a14a1b37b9df355fb32e2f4cc29011fd63f2e2574b75b",
   "domains": [
-    "backend",
+    "catalog-data",
     "ci",
-    "documentation"
+    "repository"
   ],
-  "intent": "Exercise real payment handlers with simulated credentials and strict callback state transitions, add SMSGate REST compatibility; no production provider effects.",
-  "recorded_at_utc": "2026-12-08T07:42:06.968568+00:00",
+  "intent": "Verify asynchronous catalogue index tasks and publish complete rebuilt index atomically, retaining old index until metadata commit. Synthetic and disposable native API tests; no production activation.",
+  "recorded_at_utc": "2026-12-08T09:36:13.585565+00:00",
   "schema_version": 1,
-  "source_parent": "fcd25ffd1392d7940c219f6d22f392989588200d"
+  "source_parent": "fcaf4db347b80f164fbb5e66cb156e7325c92e03"
 }
