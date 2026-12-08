@@ -1,21 +1,20 @@
 {
   "actor": "ChatGPT",
   "branch_at_record": "fix/gtr-route-validation-20261208",
-  "change_id": "e5189b5c460a64548a95",
+  "change_id": "7208b10407744e458171",
   "changed_files": [
-    "bridges/android/maps-nav/build.gradle.kts",
-    "bridges/android/maps-nav/src/main/java/co/zw/nissangtr/bridges/maps/DirectionsRouteFetcher.kt",
-    "bridges/android/maps-nav/src/test/java/co/zw/nissangtr/bridges/maps/DirectionsRouteFetcherParseTest.kt",
+    ".github/workflows/android-apps.yml",
+    ".github/workflows/osrm-graph.yml",
     "infra/satellites/osrm/README.md",
-    "packages/delivery/src/delivery.test.ts",
-    "packages/delivery/src/osrm.ts"
+    "infra/satellites/osrm/build-verified-graph.sh"
   ],
-  "diff_sha256": "e5189b5c460a64548a953c671f70cdd38b84fe86642651219b8785ec12e43115",
+  "diff_sha256": "7208b10407744e458171ef81135fd97a384dea4785cdcb0609b7449cf27c12d3",
   "domains": [
+    "ci",
     "repository"
   ],
-  "intent": "Reject incomplete and invalid OSRM route receipts in TypeScript and Android, use structured JSON parser and bounded network requests, preserve existing production routing guards.",
-  "recorded_at_utc": "2026-12-08T12:00:39.962059+00:00",
+  "intent": "Execute explicit Android maps parser tests and build bounded, checksum-bound Zimbabwe OSRM road graph on disposable CI, with route and provenance evidence; no production deployment.",
+  "recorded_at_utc": "2026-12-08T12:11:07.449322+00:00",
   "schema_version": 1,
-  "source_parent": "8a9cf3f11554a1c76a3cd09e4a3d6c1065b424bc"
+  "source_parent": "1dc003fed1862345516ac2894b6b9bf2164d06da"
 }

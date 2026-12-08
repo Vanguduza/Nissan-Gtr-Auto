@@ -61,7 +61,7 @@ jobs:
             tasks: ':core:rpc:testDebugUnitTest :core:rpc:testReleaseUnitTest :feature:pos-domain:test :feature:pos-data:testDebugUnitTest :feature:pos:testDebugUnitTest :feature:pos-ui:testDebugUnitTest :feature:hr:testDebugUnitTest :feature:fleet:testDebugUnitTest :feature:kiosk:testDebugUnitTest :app:testPhoneDebugUnitTest :app:testTabletDebugUnitTest :app:assemblePhoneDebug :app:assembleTabletDebug'
           - app: delivery-android
             directory: apps/android-delivery
-            tasks: ':core:rpc:testDebugUnitTest :core:rpc:testReleaseUnitTest :feature:jobs:verifyPaparazziDebug :feature:tracking:testDebugUnitTest :feature:pod:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug'
+            tasks: ':core:rpc:testDebugUnitTest :core:rpc:testReleaseUnitTest :maps-nav:testDebugUnitTest :feature:jobs:verifyPaparazziDebug :feature:tracking:testDebugUnitTest :feature:pod:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug'
     env:
       RPC_FORCE_FAKE: 'true'
     steps:
