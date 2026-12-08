@@ -61,8 +61,8 @@ VALUES ('00000000-0000-0000-0000-000000000000','{DRIVER}','authenticated','authe
 INSERT INTO public.profiles(id,full_name,is_staff) VALUES ('{DRIVER}','Native fixture driver',false)
  ON CONFLICT (id) DO UPDATE SET full_name=EXCLUDED.full_name;
 INSERT INTO public.staff_roles(user_id,role) VALUES ('{DRIVER}','driver') ON CONFLICT DO NOTHING;
-INSERT INTO public.driver_presence(user_id,status,capacity,last_seen_at) VALUES ('{DRIVER}','available',1,now())
- ON CONFLICT (user_id) DO UPDATE SET capacity=1,status='available';
+INSERT INTO public.driver_presence(user_id,status,capacity,last_seen_at) VALUES ('{DRIVER}','offline',1,now())
+ ON CONFLICT (user_id) DO UPDATE SET capacity=1,status='offline';
 DO $fixture$
 DECLARE dn uuid; a uuid; b uuid;
 BEGIN
@@ -74,6 +74,7 @@ BEGIN
  a:=public.create_delivery_job(dn,NULL,NULL,'native-dispatch-capacity-a');
  b:=public.create_delivery_job(dn,NULL,NULL,'native-dispatch-capacity-b');
 END $fixture$;
+UPDATE public.driver_presence SET status='available',last_seen_at=clock_timestamp() WHERE user_id='{DRIVER}';
 COMMIT;
 SELECT id FROM public.delivery_jobs WHERE notes IN ('native-dispatch-capacity-a','native-dispatch-capacity-b') ORDER BY notes;
 """
@@ -83,7 +84,7 @@ SELECT id FROM public.delivery_jobs WHERE notes IN ('native-dispatch-capacity-a'
     offers=["00000000-0000-4000-8000-000000000081","00000000-0000-4000-8000-000000000082"]
     for j,r,o in zip(jobs,runs,offers):
         result=json.loads(call("service_role",ADMIN,f"public.gtr_dispatch_begin('{j}','{r}')"))
-        require(result["state"]=="ready","Cannot claim fixture job")
+        require(result["state"]=="ready","Cannot claim fixture job: "+str(result["state"]))
         result=json.loads(call("service_role",ADMIN,f"public.gtr_dispatch_offer('{j}','{r}','{o}','{DRIVER}',300)"))
         require(result["state"]=="pending","Cannot create fixture offer")
     require(call("authenticated",DRIVER,"count(*) FROM public.gtr_list_my_delivery_offers()")=="2","Driver cannot see both offers")

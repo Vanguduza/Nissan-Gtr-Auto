@@ -1,18 +1,16 @@
 {
   "actor": "ChatGPT",
   "branch_at_record": "fix/gtr-native-dispatch-ci-20261208",
-  "change_id": "74c3bb3b8cd7c52eab7b",
+  "change_id": "3f57164f13e762412078",
   "changed_files": [
-    ".github/workflows/ci.yml",
     "scripts/test_native_dispatch_concurrency.py"
   ],
-  "diff_sha256": "74c3bb3b8cd7c52eab7ba3f6ea3a39eb43dd6b46b43f424be6d9095c750f6341",
+  "diff_sha256": "3f57164f13e7624120789575747db2b2f87bb5a7586999633f9076ff586c72e6",
   "domains": [
-    "ci",
     "repository"
   ],
-  "intent": "Add native PostgreSQL concurrent courier capacity, authenticated isolation and replay acceptance to disposable CI; no production effects.",
-  "recorded_at_utc": "2026-12-08T06:47:15.287092+00:00",
+  "intent": "Correct native CI fixture ordering to prevent the existing online autoassignment trigger from claiming the test jobs before explicit offers.",
+  "recorded_at_utc": "2026-12-08T06:51:40.473456+00:00",
   "schema_version": 1,
-  "source_parent": "70324b14482100e37f6c6ff7c1e0baec6baf26dc"
+  "source_parent": "337e976d17cb26172e7a14802f676a333ddadd54"
 }
