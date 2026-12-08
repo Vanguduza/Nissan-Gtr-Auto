@@ -1,16 +1,19 @@
 {
   "actor": "chatgpt",
-  "branch_at_record": "fix/gtr-dispatch-ci-command-boundary-20261208",
-  "change_id": "2e7a6ad6cde9a8008fca",
+  "branch_at_record": "fix/gtr-temporal-ledger-repair-20261209",
+  "change_id": "a136b14d54162073dec4",
   "changed_files": [
-    "scripts/test_native_dispatch_concurrency.py"
+    "packages/delivery-dispatch-worker/.env.example",
+    "packages/delivery-dispatch-worker/src/temporal-transport.test.ts",
+    "packages/delivery-dispatch-worker/src/temporal-transport.ts",
+    "packages/delivery-dispatch-worker/src/worker.ts"
   ],
-  "diff_sha256": "2e7a6ad6cde9a8008fca789b4d6d8ae20cf5199d5638734603d056d86051e996",
+  "diff_sha256": "a136b14d54162073dec455bdb21c021ef7ffd29edd325364e72ea796f56b6d2d",
   "domains": [
     "repository"
   ],
-  "intent": "Keep disposable native CI dispatch command fixed; retain exact environment and argv guards; ledger matches full CI diff format",
-  "recorded_at_utc": "2026-12-08T13:54:16.463474+00:00",
+  "intent": "Revert unrecorded Temporal transport squash ecb37b31859e3060d3c34ea1d9c65004415e9830 before correctly recorded reapplication",
+  "recorded_at_utc": "2026-12-08T22:41:14.979614+00:00",
   "schema_version": 1,
-  "source_parent": "ff6ba527bc12ee0358b119ba3057723185b82cc3"
+  "source_parent": "ecb37b31859e3060d3c34ea1d9c65004415e9830"
 }
