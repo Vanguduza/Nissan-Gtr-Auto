@@ -1,19 +1,19 @@
 {
   "actor": "chatgpt",
   "branch_at_record": "fix/gtr-temporal-full-ledger-repair-20261209",
-  "change_id": "25b18e6d8f372ad518f7",
+  "change_id": "89ab9acfc9793200b3d2",
   "changed_files": [
     "packages/delivery-dispatch-worker/.env.example",
     "packages/delivery-dispatch-worker/src/temporal-transport.test.ts",
     "packages/delivery-dispatch-worker/src/temporal-transport.ts",
     "packages/delivery-dispatch-worker/src/worker.ts"
   ],
-  "diff_sha256": "25b18e6d8f372ad518f70d699afc477bb81547518a24aab817b5b277894087e2",
+  "diff_sha256": "89ab9acfc9793200b3d20962a6f290c152601b2ba1f462cf9f35d6bdb9237ad9",
   "domains": [
     "repository"
   ],
-  "intent": "Revert transport integration recorded in shallow checkout; regenerate against full history after CI diff digest failure",
-  "recorded_at_utc": "2026-12-08T22:46:11.091950+00:00",
+  "intent": "Reapply native-tested Temporal TLS transport using full Git history to match CI ledger digest",
+  "recorded_at_utc": "2026-12-08T22:47:04.497523+00:00",
   "schema_version": 1,
-  "source_parent": "87ee13e8e9c21308b1f8258b7fa2bb5c7e347725"
+  "source_parent": "41ee5a6b945220be9c32beee5ddb266149ada97c"
 }
