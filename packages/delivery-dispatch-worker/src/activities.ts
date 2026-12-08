@@ -8,9 +8,9 @@
 import {
   createSqlDispatchActivities,
   type AssignRpcClient,
-  type DispatchActivities,
   type SqlDispatchActivityOpts,
 } from "../../delivery/src/assign-bridge.ts";
+import type { DispatchActivities } from "../../delivery/src/temporal.ts";
 import { createClient } from "@supabase/supabase-js";
 
 export type WorkerActivityOpts = SqlDispatchActivityOpts & {
