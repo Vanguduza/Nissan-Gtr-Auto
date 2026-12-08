@@ -207,3 +207,20 @@ See `PHASE2_CASBIN_GORSE.md` and `PHASE2_PROPHET_GORSE.md`.
 - Change `MEILI_MASTER_KEY` before any shared/dev-team use.
 - Do not expose Meili master key via `NEXT_PUBLIC_*`.
 - Do not put service-role Supabase keys into satellite containers.
+
+### Catalogue index publication
+
+Run the full Meilisearch sync from one scheduled writer after a complete
+catalogue import. Each rebuild uses a unique staging index, waits for all
+asynchronous tasks and verifies its document count before the atomic swap.
+The previous index stays intact until the replacement and sync-state update
+are confirmed. Empty or duplicate source document IDs fail before any change.
+Retired index cleanup is best-effort and reported explicitly.
+
+If publication is uncertain, inspect the reported staging index and task
+history before another attempt. Do not delete the active parts index. If the
+metadata write fails after a successful swap, retain the retired index and
+reconcile metadata. Source reads across tables are not a single database
+snapshot; schedule full sync against a stable completed import. PostgreSQL
+FTS remains the fallback when Meilisearch is unavailable. Production keys and
+actual catalogue population are separate from the disposable CI fixture.
