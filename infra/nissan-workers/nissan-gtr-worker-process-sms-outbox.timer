@@ -1,0 +1,11 @@
+[Unit]
+Description=Nissan GTR schedule for process-sms-outbox
+
+[Timer]
+OnCalendar=*-*-* *:00/5:00 Africa/Harare
+Persistent=true
+AccuracySec=1min
+Unit=nissan-gtr-worker@process-sms-outbox.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=Nissan GTR schedule for process-ai-reports-weekly
+
+[Timer]
+OnCalendar=Mon *-*-* 06:00:00 Africa/Harare
+Persistent=true
+AccuracySec=1min
+Unit=nissan-gtr-worker@process-ai-reports-weekly.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=Nissan GTR schedule for process-customer-receipts
+
+[Timer]
+OnCalendar=*-*-* *:02/5:00 Africa/Harare
+Persistent=true
+AccuracySec=1min
+Unit=nissan-gtr-worker@process-customer-receipts.service
+
+[Install]
+WantedBy=timers.target

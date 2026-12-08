@@ -1,0 +1,11 @@
+[Unit]
+Description=Nissan GTR schedule for process-payroll-schedules
+
+[Timer]
+OnCalendar=*-*-* *:10:00 Africa/Harare
+Persistent=true
+AccuracySec=1min
+Unit=nissan-gtr-worker@process-payroll-schedules.service
+
+[Install]
+WantedBy=timers.target

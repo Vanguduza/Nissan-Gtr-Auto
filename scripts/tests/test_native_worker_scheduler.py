@@ -1,0 +1,118 @@
+import base64
+import datetime as dt
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+ROOT=Path(__file__).resolve().parents[2]
+SPEC=importlib.util.spec_from_file_location("worker_runner",ROOT/"infra/nissan-workers/runner.py")
+M=importlib.util.module_from_spec(SPEC);SPEC.loader.exec_module(M)
+NOW=dt.datetime(2026,12,8,6,30,tzinfo=dt.timezone.utc)
+SMS="process-sms-outbox"
+GOOD={"stub":False,"claimed":2,"sent":2,"failed":0}
+
+def token(**changes):
+    claims={"iss":M.ORIGIN+"/auth/v1","project_ref":M.PROJECT,"aud":"authenticated","role":"anon","iat":int(NOW.timestamp())-10,"exp":int(NOW.timestamp())+1000}
+    claims.update(changes)
+    enc=lambda b:base64.urlsafe_b64encode(b).decode().rstrip("=")
+    return ".".join((enc(b'{"alg":"HS256","typ":"JWT"}'),enc(json.dumps(claims).encode()),enc(bytes(range(1,33)))))
+
+class WorkerTests(unittest.TestCase):
+    def test_identity_requires_exact_project_anon_expiry_and_pin(self):
+        key=token()
+        pin=hashlib.sha256(key.encode()).hexdigest()
+        self.assertEqual(M.validate_key(key,pin,int(NOW.timestamp())),key)
+        for update in ({"role":"service_role"},{"project_ref":"other"},{"iss":"https://other.invalid/auth/v1"},{"exp":int(NOW.timestamp())},{"iat":int(NOW.timestamp())+1}):
+            bad=token(**update)
+            with self.assertRaises(M.WorkerError):
+                M.validate_key(bad,hashlib.sha256(bad.encode()).hexdigest(),int(NOW.timestamp()))
+        with self.assertRaises(M.WorkerError):
+            M.validate_key(key,"0"*64,int(NOW.timestamp()))
+
+    def test_exact_schedule_slots(self):
+        local=lambda y,mo,d,h,mi:dt.datetime(y,mo,d,h,mi,tzinfo=M.ZONE)
+        self.assertEqual(M.slot_key("daily-06",local(2026,12,8,5,59)),"2026-12-07")
+        self.assertEqual(M.slot_key("daily-06",local(2026,12,8,6,0)),"2026-12-08")
+        self.assertEqual(M.slot_key("weekly",local(2026,12,7,5,59)),"2026-11-30")
+        self.assertEqual(M.slot_key("monthly",local(2026,12,1,5,59)),"2026-11")
+        self.assertEqual(M.slot_key("five-minutes-offset",local(2026,12,8,0,1)),"2026-12-07T23:57:00+02:00")
+        self.assertEqual(M.slot_key("hourly",local(2026,12,8,8,9)),"2026-12-08T07:10:00+02:00")
+
+    def test_seven_static_timers_match_reviewed_jobs(self):
+        base=ROOT/"infra/nissan-workers"
+        self.assertEqual(len(list(base.glob("*.timer"))),len(M.JOBS))
+        for job,(_,body,calendar,_) in M.JOBS.items():
+            text=(base/("nissan-gtr-worker-"+job+".timer")).read_text()
+            self.assertIn("OnCalendar="+calendar+"\n",text)
+            self.assertIn("Unit=nissan-gtr-worker@"+job+".service\n",text)
+            self.assertNotEqual(body.get("force"),True)
+            self.assertNotEqual(body.get("skip_pdf"),True)
+
+    def test_success_and_same_slot_no_duplicate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);called=[]
+            def transport(job):
+                called.append(job)
+                return GOOD
+            result=M.run_once(SMS,root,NOW,transport)
+            self.assertEqual(result["status"],"response_received")
+            result=M.run_once(SMS,root,NOW+dt.timedelta(seconds=15),transport)
+            self.assertEqual(result["status"],"already_recorded")
+            self.assertEqual(called,[SMS])
+            with self.assertRaises(M.WorkerError):
+                M.run_once(SMS,root,NOW-dt.timedelta(minutes=10),transport)
+            self.assertEqual(called,[SMS])
+
+    def test_transport_uncertainty_blocks_new_calls_until_reconciled(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);calls=[]
+            def broken(job):
+                calls.append(job);raise TimeoutError()
+            with self.assertRaises(M.WorkerError): M.run_once(SMS,root,NOW,broken)
+            state=json.loads((root/(SMS+".json")).read_text())
+            self.assertEqual(state["status"],"uncertain")
+            with self.assertRaises(M.WorkerError):
+                M.run_once(SMS,root,NOW+dt.timedelta(minutes=5),broken)
+            self.assertEqual(calls,[SMS])
+            with self.assertRaises(M.WorkerError):M.reconcile(SMS,root,"wrong-slot","fixture-receipt")
+            with self.assertRaises(M.WorkerError):M.reconcile(SMS,root,state["slot"],"")
+            M.reconcile(SMS,root,state["slot"],"fixture-receipt")
+            self.assertEqual(M.run_once(SMS,root,NOW,broken)["status"],"already_recorded")
+            self.assertEqual(M.run_once(SMS,root,NOW+dt.timedelta(minutes=5),lambda _:GOOD)["status"],"response_received")
+
+    def test_partial_provider_failure_is_not_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with self.assertRaises(M.WorkerError):
+                M.run_once(SMS,root,NOW,lambda _:{"stub":False,"claimed":2,"sent":1,"failed":1})
+            self.assertEqual(json.loads((root/(SMS+".json")).read_text())["status"],"partial")
+
+    def test_stub_and_malformed_receipts_not_success(self):
+        for receipt in ({"stub":True}, {"stub":False,"claimed":3,"sent":2,"failed":0}, {"error":"failure"}, {"stub":False,"claimed":True,"sent":1,"failed":0}):
+            with self.assertRaises(M.WorkerError): M.outcome(SMS,receipt)
+
+    def test_receipts_include_pdf_and_channel_outcomes(self):
+        job="process-customer-receipts"
+        summary,ok=M.outcome(job,{"stub":False,"pdfs":[{}],"channels":{"processed":1,"sent":1,"failed":0,"stubbed":0}})
+        self.assertTrue(ok);self.assertEqual(summary["pdfs"],1)
+        self.assertFalse(M.outcome(job,{"stub":False,"pdfs":[],"pdf_errors":[{}],"channels":{"processed":0,"sent":0,"failed":0,"stubbed":0}})[1])
+        with self.assertRaises(M.WorkerError):M.outcome(job,{"stub":False,"pdfs":[],"channels":None})
+
+    def test_payroll_nested_failure_not_accepted(self):
+        job="process-payroll-schedules"
+        self.assertTrue(M.outcome(job,{"ok":True,"due":{"results":[]},"pdf_uploads":[]})[1])
+        self.assertFalse(M.outcome(job,{"ok":True,"due":{"results":[{"ok":False}]},"pdf_uploads":[]})[1])
+        self.assertFalse(M.outcome(job,{"ok":True,"due":{"results":[{"ok":True}]},"pdf_uploads":[{"ok":False}]})[1])
+
+    def test_report_and_promo_require_business_outcome(self):
+        job="process-ai-reports-daily"
+        self.assertTrue(M.outcome(job,{"cadence":"daily","force":False,"processed":1,"results":[{"status":"succeeded"}]})[1])
+        self.assertFalse(M.outcome(job,{"cadence":"daily","force":False,"processed":1,"results":[{"status":"partial"}]})[1])
+        self.assertTrue(M.outcome("process-crm-promos-daily",{"status":"skipped","reason":"inactive"})[1])
+        self.assertFalse(M.outcome("process-crm-promos-daily",{"status":"partial","sent":1,"failed":1})[1])
+
+if __name__=="__main__":unittest.main()
+
