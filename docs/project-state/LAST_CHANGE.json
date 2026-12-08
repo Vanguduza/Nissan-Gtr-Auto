@@ -1,19 +1,20 @@
 {
   "actor": "ChatGPT",
-  "branch_at_record": "fix/core-dispatch-bundle-20261208",
-  "change_id": "0aa10ae983653571c877",
+  "branch_at_record": "fix/core-dispatch-target-20261208",
+  "change_id": "40809eaee657b81b6817",
   "changed_files": [
-    "packages/delivery-dispatch-worker/src/worker.ts",
-    "packages/delivery-dispatch-worker/src/workflow-types.ts",
-    "packages/delivery-dispatch-worker/src/workflows/dispatch-bundle.test.ts"
+    "packages/delivery-dispatch-worker/.env.example",
+    "packages/delivery-dispatch-worker/src/activities.ts",
+    "packages/delivery-dispatch-worker/src/backend-target.ts",
+    "packages/delivery-dispatch-worker/src/config/backend-target.test.ts",
+    "packages/delivery-dispatch-worker/src/worker.ts"
   ],
-  "diff_sha256": "0aa10ae983653571c8770337f6260e320425b87403ab76317986cc9cfd91ae33",
+  "diff_sha256": "40809eaee657b81b681744e9f955348db7859d9641914a3131bbe5f0f5f3c83c",
   "domains": [
-    "delivery",
     "repository"
   ],
-  "intent": "Resolve actual Temporal workflow entrypoint and add a vendor bundler regression; retain current dispatch backend behavior",
-  "recorded_at_utc": "2026-12-08T03:54:34.249582+00:00",
+  "intent": "Integrate explicit dispatch backend configuration validation, verify native issuer contract and add isolated regression coverage; no live credential or authorization change",
+  "recorded_at_utc": "2026-12-08T04:30:19.452301+00:00",
   "schema_version": 1,
-  "source_parent": "c89618e4f3410f828e22670be767cde6bffc7593"
+  "source_parent": "de5c6fde2a7046a01279edb770d5c7f9dfd51c02"
 }

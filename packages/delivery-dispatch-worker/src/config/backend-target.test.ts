@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {dispatchBackendTarget} from '../backend-target.ts';
+import {createSupabaseRpcClientFromEnv} from '../activities.ts';
+const now=2000000000;
+const origin='https://api.nissangtrauto.co.zw';
+const project='53d39b5d-bf19-4cf1-9a5b-0904192d90d1';
+const encode=(x: unknown)=>Buffer.from(JSON.stringify(x)).toString('base64url');
+const header={alg:'HS256',typ:'JWT'};
+const claims={role:'service_role',project_ref:project,iss:origin+'/auth/v1',aud:'authenticated',iat:now-10,exp:now+100};
+// Deliberately non-authentic fixture bytes; no signing secret or network request.
+const token=(h: Record<string, unknown>=header,c: Record<string, unknown>=claims,s=Buffer.alloc(32,42).toString('base64url'))=>[encode(h),encode(c),s].join('.');
+const env=(key=token(),extra: NodeJS.ProcessEnv={})=>({GTR_DISPATCH_TARGET:'self-hosted',SUPABASE_URL:origin,SUPABASE_SERVICE_ROLE_KEY:key,GTR_DISPATCH_SERVICE_ROLE_SHA256:createHash('sha256').update(key).digest('hex'),...extra});
+const reject=(name: string,e: NodeJS.ProcessEnv)=>test(name,()=>assert.throws(()=>dispatchBackendTarget(e,now),/Dispatch|dispatch|Local/));
+test('synthetic matching configuration',()=>assert.equal(dispatchBackendTarget(env(),now).url,origin));
+test('trailing slash canonicalization',()=>assert.equal(dispatchBackendTarget(env(token(),{SUPABASE_URL:origin+'/'}),now).url,origin));
+reject('wrong origin',env(token(),{SUPABASE_URL:'https://example.invalid'}));
+reject('wrong fingerprint',env(token(),{GTR_DISPATCH_SERVICE_ROLE_SHA256:'0'.repeat(64)}));
+reject('missing fingerprint',env(token(),{GTR_DISPATCH_SERVICE_ROLE_SHA256:undefined}));
+reject('missing target',env(token(),{GTR_DISPATCH_TARGET:undefined}));
+reject('missing credential',env(token(),{SUPABASE_SERVICE_ROLE_KEY:undefined}));
+reject('malformed token',env('invalid'));
+reject('algorithm mismatch',env(token({...header,alg:'none'})));
+reject('role mismatch',env(token(header,{...claims,role:'anon'})));
+reject('project mismatch',env(token(header,{...claims,project_ref:'fixture-other'})));
+reject('issuer mismatch',env(token(header,{...claims,iss:'https://example.invalid'})));
+reject('audience mismatch',env(token(header,{...claims,aud:'other'})));
+reject('expired',env(token(header,{...claims,exp:now})));
+reject('future issued-at',env(token(header,{...claims,iat:now+1})));
+reject('invalid signature shape',env(token(header,claims,'abc')));
+reject('zero signature shape',env(token(header,claims,'A'.repeat(43))));
+reject('production local target',env(token(),{GTR_DISPATCH_TARGET:'local',NODE_ENV:'production',SUPABASE_URL:'http://localhost:54321'}));
+reject('remote local target',env(token(),{GTR_DISPATCH_TARGET:'local',SUPABASE_URL:'http://example.invalid:54321'}));
+
+test('actual RPC factory rejects unconfigured target',()=>assert.throws(()=>createSupabaseRpcClientFromEnv({}),/Explicit dispatch target/));
+test('explicit loopback configuration accepted in development',()=>assert.equal(dispatchBackendTarget(env(token(),{GTR_DISPATCH_TARGET:'local',NODE_ENV:'development',SUPABASE_URL:'http://127.0.0.1:54321'}),now).url,'http://127.0.0.1:54321'));

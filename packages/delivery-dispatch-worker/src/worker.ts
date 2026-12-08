@@ -26,8 +26,8 @@ async function main(): Promise<void> {
   const namespace = process.env.TEMPORAL_NAMESPACE?.trim() || "default";
   const autoAccept = process.env.DISPATCH_AUTO_ACCEPT_OFFERS === "1";
 
-  const connection = await NativeConnection.connect({ address });
   const client = createSupabaseRpcClientFromEnv();
+  const connection = await NativeConnection.connect({ address });
   const activities = createDispatchActivities(client, {
     autoAcceptOffers: autoAccept,
   });
