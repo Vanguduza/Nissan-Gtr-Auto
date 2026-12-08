@@ -28,7 +28,9 @@ Composable ERP for Nissan spare-parts distribution. Polyglot monorepo with one S
 - **NO RFQ-win as supplier SoR** — preferred supplier roster authorizes replenishment POs; RFQ is optional spot-buy only (`docs/PROCUREMENT_WAREHOUSE_POS_SECURITY_PLAN.md`).
 - **AI never writes payable amounts / never auto-creates POs** — forecast suggestions only.
 
-## DIAL engineering adoption
+## Local engineering patterns and standalone operation
+
+Nissan is a standalone product. The historical donor engineering references in this section describe patterns adopted into this repository, not an external runtime or orchestration dependency. Maintain the existing application security checks, access controls and independently applicable hosting release requirements.
 
 Principal distributor (not Dial-a-Spare agency). Adopt integer-money habits, MapLibre+OSRM delivery SoR, Temporal dispatch FIFO (`@gtr/delivery`), Resend/Brevo split, DIAL security checklist in `docs/HARDENING.md` §7. POS UX is the benchmark tablet shell in `apps/android-management` (owner decision 2026-10-03; the CoolMall rebuild and standalone `apps/android-pos` are superseded) — native Android/tablet stays (no Expo).
 
