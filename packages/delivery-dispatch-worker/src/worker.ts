@@ -7,6 +7,7 @@
  */
 import { Client, Connection } from "@temporalio/client";
 import { runDispatchQueue } from "./dispatch-queue.ts";
+import { temporalTransport } from "./temporal-transport.ts";
 import { NativeConnection, Worker } from "@temporalio/worker";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -36,7 +37,8 @@ async function main(): Promise<void> {
   }
 
   const client = createSupabaseRpcClientFromEnv();
-  const connection = await NativeConnection.connect({ address });
+  const transport = temporalTransport();
+  const connection = await NativeConnection.connect({ address, ...transport });
   const activities = autoAccept
     ? createDispatchActivities(client, { autoAcceptOffers: true })
     : createDurableDispatchActivities(client);
@@ -66,7 +68,7 @@ async function main(): Promise<void> {
   );
 
   const controller = new AbortController();
-  const queueConnection = autoAccept ? null : await Connection.connect({address});
+  const queueConnection = autoAccept ? null : await Connection.connect({ address, ...transport });
   const queue = queueConnection
     ? runDispatchQueue(client,new Client({connection:queueConnection,namespace}),TASK_QUEUE,controller.signal)
     : Promise.resolve();
