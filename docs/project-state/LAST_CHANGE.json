@@ -1,20 +1,32 @@
 {
   "actor": "ChatGPT",
-  "branch_at_record": "fix/core-dispatch-target-20261208",
-  "change_id": "40809eaee657b81b6817",
+  "branch_at_record": "fix/gtr-durable-offers-20261208",
+  "change_id": "fd2cf2ffa6807e5d52e0",
   "changed_files": [
+    "apps/android-delivery/app/build.gradle.kts",
+    "apps/android-delivery/app/src/main/java/co/zw/nissangtr/delivery/DeliveryOfferStrip.kt",
+    "apps/android-delivery/app/src/main/java/co/zw/nissangtr/delivery/MainActivity.kt",
+    "apps/android-delivery/core/rpc/src/main/java/co/zw/nissangtr/delivery/rpc/DeliveryOffers.kt",
+    "apps/android-delivery/core/rpc/src/main/java/co/zw/nissangtr/delivery/rpc/RpcClient.kt",
+    "apps/android-delivery/core/rpc/src/main/java/co/zw/nissangtr/delivery/rpc/SupabaseRpcClient.kt",
     "packages/delivery-dispatch-worker/.env.example",
-    "packages/delivery-dispatch-worker/src/activities.ts",
-    "packages/delivery-dispatch-worker/src/backend-target.ts",
-    "packages/delivery-dispatch-worker/src/config/backend-target.test.ts",
-    "packages/delivery-dispatch-worker/src/worker.ts"
+    "packages/delivery-dispatch-worker/src/dispatch-queue.ts",
+    "packages/delivery-dispatch-worker/src/durable-activities.ts",
+    "packages/delivery-dispatch-worker/src/durable-contract.ts",
+    "packages/delivery-dispatch-worker/src/worker.ts",
+    "packages/delivery-dispatch-worker/src/workflow-types.ts",
+    "packages/delivery-dispatch-worker/src/workflows/durable-dispatch.ts",
+    "packages/delivery/src/types.ts",
+    "supabase/migrations/20261208051738_gtr_durable_courier_offers.sql"
   ],
-  "diff_sha256": "40809eaee657b81b681744e9f955348db7859d9641914a3131bbe5f0f5f3c83c",
+  "diff_sha256": "fd2cf2ffa6807e5d52e01b0ff507035c7cd93a7209cfa0943b72af5b59d934b2",
   "domains": [
+    "backend",
+    "delivery-android",
     "repository"
   ],
-  "intent": "Integrate explicit dispatch backend configuration validation, verify native issuer contract and add isolated regression coverage; no live credential or authorization change",
-  "recorded_at_utc": "2026-12-08T04:30:19.452301+00:00",
+  "intent": "Draft candidate for durable courier offers and dispatch queue, Android foreground offer interface, and isolated integration validation; no production activation.",
+  "recorded_at_utc": "2026-12-08T05:55:15.266233+00:00",
   "schema_version": 1,
-  "source_parent": "de5c6fde2a7046a01279edb770d5c7f9dfd51c02"
+  "source_parent": "96c59057ae38bacab22911fcc7ac8fcc1323ea51"
 }

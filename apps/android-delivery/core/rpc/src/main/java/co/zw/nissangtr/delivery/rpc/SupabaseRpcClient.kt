@@ -105,6 +105,19 @@ class SupabaseRpcClient(
             }
     }
 
+    override suspend fun listMyDeliveryOffers(): List<DeliveryOffer> {
+        if (currentUserId() == null) return emptyList()
+        return client.postgrest.rpc("gtr_list_my_delivery_offers", buildJsonObject {}).decodeList<DeliveryOffer>()
+    }
+
+    override suspend fun respondDeliveryOffer(offerId: String, decision: DeliveryOfferDecision): DeliveryOfferResponse {
+        require(currentUserId() != null && offerId.isNotBlank()) { "Signed-in courier and offer required" }
+        return client.postgrest.rpc(
+            "gtr_respond_delivery_offer",
+            buildJsonObject { put("p_offer_id", offerId); put("p_decision", decision.wire) },
+        ).decodeAs<DeliveryOfferResponse>()
+    }
+
     override suspend fun getDeliveryJob(jobId: String): DeliveryJobSummary? {
         require(jobId.isNotBlank())
         val row = client.from("delivery_jobs")

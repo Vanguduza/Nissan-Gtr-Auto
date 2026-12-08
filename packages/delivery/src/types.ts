@@ -23,6 +23,7 @@ export type DeliveryOfferState =
   | "rejected"
   | "timed_out"
   | "requeued"
+  | "closed"
   | "fifo_queued"
   | "in_run"
   | "pod_submitted"
