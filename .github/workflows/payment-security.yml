@@ -62,6 +62,21 @@ jobs:
             supabase/functions/catalog-search-meili/index.ts
           deno test --config supabase/functions/deno.json --frozen \
             supabase/functions/_shared/auth_hook_signature_test.ts
+      - name: Verify durable dispatch Edge typecheck
+        run: deno check --config supabase/functions/deno.json --frozen supabase/functions/delivery-dispatch-cycle/index.ts
+      - name: Compile checksum-bound Edge release candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/check_edge_bundles.py --output "${{ runner.temp }}/gtr-edge-bundles"
+          cd "${{ runner.temp }}/gtr-edge-bundles"
+          sha256sum -- *.js manifest.json > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: edge-compile-candidate
+          path: ${{ runner.temp }}/gtr-edge-bundles/
+          if-no-files-found: error
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22

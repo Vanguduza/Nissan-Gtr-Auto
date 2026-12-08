@@ -1,29 +1,25 @@
 {
   "actor": "ChatGPT",
-  "branch_at_record": "fix/gtr-native-worker-scheduler-20261208",
-  "change_id": "4c3dc2c54358c126bab3",
+  "branch_at_record": "fix/gtr-dispatch-edge-options-20261208",
+  "change_id": "73efb5bb12dea9a4f908",
   "changed_files": [
-    ".github/workflows/ci.yml",
-    "infra/nissan-workers/README.md",
-    "infra/nissan-workers/nissan-gtr-worker-process-ai-reports-daily.timer",
-    "infra/nissan-workers/nissan-gtr-worker-process-ai-reports-monthly.timer",
-    "infra/nissan-workers/nissan-gtr-worker-process-ai-reports-weekly.timer",
-    "infra/nissan-workers/nissan-gtr-worker-process-crm-promos-daily.timer",
-    "infra/nissan-workers/nissan-gtr-worker-process-customer-receipts.timer",
-    "infra/nissan-workers/nissan-gtr-worker-process-payroll-schedules.timer",
-    "infra/nissan-workers/nissan-gtr-worker-process-sms-outbox.timer",
-    "infra/nissan-workers/nissan-gtr-worker.sysusers.conf",
-    "infra/nissan-workers/nissan-gtr-worker@.service",
-    "infra/nissan-workers/runner.py",
-    "scripts/tests/test_native_worker_scheduler.py"
+    ".github/workflows/payment-security.yml",
+    "packages/delivery-dispatch-worker/README.md",
+    "packages/delivery-dispatch-worker/src/config/durable-route.test.ts",
+    "packages/delivery-dispatch-worker/src/dispatch-queue.ts",
+    "scripts/test_native_dispatch_concurrency.py",
+    "supabase/functions/delivery-dispatch-cycle/dispatch-route.ts",
+    "supabase/functions/delivery-dispatch-cycle/index.ts",
+    "supabase/migrations/20261208070210_gtr_dispatch_request_options.sql"
   ],
-  "diff_sha256": "4c3dc2c54358c126bab31d87efdad25191cfda60d3ae712794d386837616e93c",
+  "diff_sha256": "73efb5bb12dea9a4f908f2107f824e4d1c89cfe01c6fc92b5607bb97c338fcc2",
   "domains": [
+    "backend",
     "ci",
     "repository"
   ],
-  "intent": "Add native seven-timer Edge worker scheduler with exact target pinning, bounded receipt validation and replay-safe failure reconciliation, offline regression tests and CI. No production activation.",
-  "recorded_at_utc": "2026-12-08T06:58:53.283754+00:00",
+  "intent": "Route explicit courier offers into the durable request queue with persisted preference and deadline, native concurrency coverage, and reproducible Edge candidate bundles; no production activation.",
+  "recorded_at_utc": "2026-12-08T07:12:25.800607+00:00",
   "schema_version": 1,
-  "source_parent": "1d00312473ce6f5d5d7d6f2c5b3ddb49755adb3f"
+  "source_parent": "ad83a79cbfd311d7854caefe2585958c7e223eb7"
 }
