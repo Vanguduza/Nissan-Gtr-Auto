@@ -63,3 +63,15 @@ Traccar’s compose publishes host **5000–5150** for device protocols. **Do no
 ## Without map data
 
 Compose will start but `osrm-routed` exits if `/data/${OSRM_REGION}-latest.osrm` is missing. Run `prepare.sh` first. Until then, clients keep haversine / Google deprecated fallback when `OSRM_URL` is unset.
+
+### Route response acceptance
+
+Both TypeScript and Android accept only a complete first route with finite,
+nonnegative distance and duration, and valid GeoJSON coordinate pairs. Missing
+metrics, malformed geometry, and nested-leg or alternative-route values cannot
+be reported as a valid ETA. Provider errors and invalid responses produce a
+failure; clients may separately label a straight-line estimate where supported.
+HTTP redirects are disabled, and response size and request coordinates are
+bounded. The Android release configuration already rejects the public demo
+router and development HTTP endpoints. This validation does not establish a
+live routing graph or verify the actual Zimbabwe road network.

@@ -1,22 +1,21 @@
 {
   "actor": "ChatGPT",
-  "branch_at_record": "fix/gtr-meili-sync-20261208",
-  "change_id": "122d5ca5b7f9b8e2024a",
+  "branch_at_record": "fix/gtr-route-validation-20261208",
+  "change_id": "e5189b5c460a64548a95",
   "changed_files": [
-    ".github/workflows/ci.yml",
-    "data-pipeline/data_pipeline/meili_sync.py",
-    "data-pipeline/tests/meili_native_fixture.py",
-    "data-pipeline/tests/test_meili_sync.py",
-    "infra/satellites/README.md"
+    "bridges/android/maps-nav/build.gradle.kts",
+    "bridges/android/maps-nav/src/main/java/co/zw/nissangtr/bridges/maps/DirectionsRouteFetcher.kt",
+    "bridges/android/maps-nav/src/test/java/co/zw/nissangtr/bridges/maps/DirectionsRouteFetcherParseTest.kt",
+    "infra/satellites/osrm/README.md",
+    "packages/delivery/src/delivery.test.ts",
+    "packages/delivery/src/osrm.ts"
   ],
-  "diff_sha256": "122d5ca5b7f9b8e2024a14a1b37b9df355fb32e2f4cc29011fd63f2e2574b75b",
+  "diff_sha256": "e5189b5c460a64548a953c671f70cdd38b84fe86642651219b8785ec12e43115",
   "domains": [
-    "catalog-data",
-    "ci",
     "repository"
   ],
-  "intent": "Verify asynchronous catalogue index tasks and publish complete rebuilt index atomically, retaining old index until metadata commit. Synthetic and disposable native API tests; no production activation.",
-  "recorded_at_utc": "2026-12-08T09:36:13.585565+00:00",
+  "intent": "Reject incomplete and invalid OSRM route receipts in TypeScript and Android, use structured JSON parser and bounded network requests, preserve existing production routing guards.",
+  "recorded_at_utc": "2026-12-08T12:00:39.962059+00:00",
   "schema_version": 1,
-  "source_parent": "fcaf4db347b80f164fbb5e66cb156e7325c92e03"
+  "source_parent": "8a9cf3f11554a1c76a3cd09e4a3d6c1065b424bc"
 }
