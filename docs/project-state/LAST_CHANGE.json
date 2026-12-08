@@ -1,22 +1,20 @@
 {
   "actor": "ChatGPT",
-  "branch_at_record": "fix/gtr-meili-sync-20261208",
-  "change_id": "122d5ca5b7f9b8e2024a",
+  "branch_at_record": "fix/gtr-route-validation-20261208",
+  "change_id": "7208b10407744e458171",
   "changed_files": [
-    ".github/workflows/ci.yml",
-    "data-pipeline/data_pipeline/meili_sync.py",
-    "data-pipeline/tests/meili_native_fixture.py",
-    "data-pipeline/tests/test_meili_sync.py",
-    "infra/satellites/README.md"
+    ".github/workflows/android-apps.yml",
+    ".github/workflows/osrm-graph.yml",
+    "infra/satellites/osrm/README.md",
+    "infra/satellites/osrm/build-verified-graph.sh"
   ],
-  "diff_sha256": "122d5ca5b7f9b8e2024a14a1b37b9df355fb32e2f4cc29011fd63f2e2574b75b",
+  "diff_sha256": "7208b10407744e458171ef81135fd97a384dea4785cdcb0609b7449cf27c12d3",
   "domains": [
-    "catalog-data",
     "ci",
     "repository"
   ],
-  "intent": "Verify asynchronous catalogue index tasks and publish complete rebuilt index atomically, retaining old index until metadata commit. Synthetic and disposable native API tests; no production activation.",
-  "recorded_at_utc": "2026-12-08T09:36:13.585565+00:00",
+  "intent": "Execute explicit Android maps parser tests and build bounded, checksum-bound Zimbabwe OSRM road graph on disposable CI, with route and provenance evidence; no production deployment.",
+  "recorded_at_utc": "2026-12-08T12:11:07.449322+00:00",
   "schema_version": 1,
-  "source_parent": "fcaf4db347b80f164fbb5e66cb156e7325c92e03"
+  "source_parent": "1dc003fed1862345516ac2894b6b9bf2164d06da"
 }
