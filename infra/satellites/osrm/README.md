@@ -79,11 +79,11 @@ live routing graph or verify the actual Zimbabwe road network.
 ### Verified graph candidate
 
 The Zimbabwe routing graph workflow builds from the Geofabrik extract on a
-disposable amd64 runner using the pinned OSRM 5.27.1 amd64 image. It checks
+disposable native amd64 and ARM64 runners using separately pinned OSRM 5.27.1 images. It checks
 the published source MD5 before and after download, records the source SHA256,
 runs real Harare, Bulawayo and intercity route requests, and archives the
 graph files with a per-file checksum manifest and OpenStreetMap attribution.
 The artifact is retained for 14 days. Its successful build is not evidence of
-ARM64 compatibility or an active production endpoint. Verify the actual
+an active production endpoint. The native ARM64 artifact is selected for the ARM64 host; it still requires target-specific runtime verification. Verify the actual
 target engine and graph, storage and memory budget before deployment; do not
 recompute the graph in place on a nearly full production filesystem.

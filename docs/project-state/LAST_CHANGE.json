@@ -1,20 +1,19 @@
 {
   "actor": "ChatGPT",
-  "branch_at_record": "fix/gtr-route-validation-20261208",
-  "change_id": "7208b10407744e458171",
+  "branch_at_record": "fix/gtr-routing-arm64-20261208",
+  "change_id": "dafd74680b0e5b78b77e",
   "changed_files": [
-    ".github/workflows/android-apps.yml",
     ".github/workflows/osrm-graph.yml",
     "infra/satellites/osrm/README.md",
     "infra/satellites/osrm/build-verified-graph.sh"
   ],
-  "diff_sha256": "7208b10407744e458171ef81135fd97a384dea4785cdcb0609b7449cf27c12d3",
+  "diff_sha256": "dafd74680b0e5b78b77e5ad463d26eeaee2e4ee941e4aae6aecbbecf5c523b4d",
   "domains": [
     "ci",
     "repository"
   ],
-  "intent": "Execute explicit Android maps parser tests and build bounded, checksum-bound Zimbabwe OSRM road graph on disposable CI, with route and provenance evidence; no production deployment.",
-  "recorded_at_utc": "2026-12-08T12:11:07.449322+00:00",
+  "intent": "Build and qualify Zimbabwe OSRM graph on native ARM64 CI using official architecture-pinned image; retain separate amd64 artifact and no production host preprocessing.",
+  "recorded_at_utc": "2026-12-08T12:26:33.058970+00:00",
   "schema_version": 1,
-  "source_parent": "1dc003fed1862345516ac2894b6b9bf2164d06da"
+  "source_parent": "f973cbbea2760ef259a8be841474013bd55adfc8"
 }

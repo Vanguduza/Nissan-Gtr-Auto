@@ -12,8 +12,16 @@ concurrency:
   cancel-in-progress: true
 jobs:
   graph:
-    name: Build and verify Zimbabwe OSRM graph
-    runs-on: ubuntu-latest
+    name: Build and verify Zimbabwe OSRM graph (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -24,7 +32,7 @@ jobs:
         run: bash infra/satellites/osrm/build-verified-graph.sh "$RUNNER_TEMP/gtr-osrm-${GITHUB_RUN_ID}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: zimbabwe-osrm-mld-amd64
+          name: zimbabwe-osrm-mld-${{ matrix.arch }}
           path: ${{ runner.temp }}/gtr-osrm-${{ github.run_id }}/output/
           if-no-files-found: error
           retention-days: 14
