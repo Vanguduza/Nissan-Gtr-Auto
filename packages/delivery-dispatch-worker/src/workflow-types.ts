@@ -3,6 +3,7 @@
  * Keep in sync with `@gtr/delivery` `DELIVERY_DISPATCH_WORKFLOW` + dispatch types.
  */
 export const DELIVERY_DISPATCH_WORKFLOW = "DeliveryDispatchWorkflow" as const;
+export const DELIVERY_DISPATCH_WORKFLOW_ENTRY = "workflows/dispatch.ts" as const;
 
 export type DeliveryOfferDecision = "accept" | "reject" | "timeout";
 

@@ -12,7 +12,7 @@ import {
   createDispatchActivities,
   createSupabaseRpcClientFromEnv,
 } from "./activities.ts";
-import { DELIVERY_DISPATCH_WORKFLOW } from "./workflow-types.ts";
+import { DELIVERY_DISPATCH_WORKFLOW, DELIVERY_DISPATCH_WORKFLOW_ENTRY } from "./workflow-types.ts";
 
 const TASK_QUEUE = process.env.TEMPORAL_TASK_QUEUE?.trim() || "gtr-delivery-dispatch";
 
@@ -34,7 +34,7 @@ async function main(): Promise<void> {
 
   const workflowsPath = path.join(
     path.dirname(fileURLToPath(import.meta.url)),
-    "workflows",
+    DELIVERY_DISPATCH_WORKFLOW_ENTRY,
   );
 
   const worker = await Worker.create({

@@ -1,18 +1,19 @@
 {
   "actor": "ChatGPT",
-  "branch_at_record": "fix/core-dispatch-compile-20261208",
-  "change_id": "65d07c6eb5a0c7098c45",
+  "branch_at_record": "fix/core-dispatch-bundle-20261208",
+  "change_id": "0aa10ae983653571c877",
   "changed_files": [
-    "packages/delivery-dispatch-worker/src/activities.ts",
-    "packages/delivery-dispatch-worker/tsconfig.json"
+    "packages/delivery-dispatch-worker/src/worker.ts",
+    "packages/delivery-dispatch-worker/src/workflow-types.ts",
+    "packages/delivery-dispatch-worker/src/workflows/dispatch-bundle.test.ts"
   ],
-  "diff_sha256": "65d07c6eb5a0c7098c45d05cd9c75622bff97bafb95c8b3d80c24bfecb2a911c",
+  "diff_sha256": "0aa10ae983653571c8770337f6260e320425b87403ab76317986cc9cfd91ae33",
   "domains": [
     "delivery",
     "repository"
   ],
-  "intent": "Correct dispatch worker type import and include all worker modules in TypeScript checking; leave backend targeting unchanged",
-  "recorded_at_utc": "2026-12-08T03:49:39.160017+00:00",
+  "intent": "Resolve actual Temporal workflow entrypoint and add a vendor bundler regression; retain current dispatch backend behavior",
+  "recorded_at_utc": "2026-12-08T03:54:34.249582+00:00",
   "schema_version": 1,
-  "source_parent": "a3eabeb33af4cfd285b41e4e4977a9e835ef9116"
+  "source_parent": "c89618e4f3410f828e22670be767cde6bffc7593"
 }
