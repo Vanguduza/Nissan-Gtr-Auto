@@ -135,6 +135,18 @@ export function formatMoney2(amount: number | string): string {
   return n.toFixed(2);
 }
 
+/** Decimal equality without floating-point tolerance or fractional rounding. */
+export function samePaymentAmount(a: unknown, b: unknown): boolean {
+  function cents(value: unknown): bigint | null {
+    if (typeof value !== "string" && typeof value !== "number") return null;
+    const match = /^(\d{1,15})(?:\.(\d{1,2}))?$/.exec(String(value).trim());
+    if (!match) return null;
+    return BigInt(match[1]) * 100n + BigInt((match[2] ?? "").padEnd(2, "0"));
+  }
+  const x = cents(a);
+  return x !== null && x > 0n && x === cents(b);
+}
+
 export async function paynowHashFromValues(
   values: Iterable<string>,
   integrationKey: string,
@@ -241,6 +253,7 @@ export async function initiatePaynowTransaction(
     .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
     .join("&");
   const res = await fetch(params.initiateUrl ?? PAYNOW_INITIATE_URL, {
+    redirect: "error",
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body,
@@ -248,7 +261,7 @@ export async function initiatePaynowTransaction(
   const raw = await res.text();
   const { fields, orderedValues } = parsePaynowMessage(raw);
   const status = (fields.status ?? "").trim();
-  if (status.toLowerCase() === "error" || !status) {
+  if (!res.ok || status.toLowerCase() !== "ok") {
     const detail = fields.error ?? (raw.slice(0, 200) || String(res.status));
     throw new Error(`Paynow initiate failed: ${detail}`);
   }
@@ -271,14 +284,21 @@ export async function pollPaynowStatus(
   pollurl: string,
   integrationKey: string,
 ): Promise<Record<string, string>> {
-  const res = await fetch(pollurl, {
+  const url = new URL(pollurl);
+  if (url.protocol !== "https:" || url.port || url.username || url.password ||
+      !["www.paynow.co.zw","paynow.co.zw","staging.paynow.co.zw"].includes(url.hostname) ||
+      !/^\/interface\/checkpayment\/?$/i.test(url.pathname)) {
+    throw new Error("Untrusted Paynow poll URL");
+  }
+  const res = await fetch(url, {
+    redirect: "error",
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: "",
   });
   const raw = await res.text();
   const verified = await verifyPaynowMessageHash(raw, integrationKey);
-  if (!verified.ok) throw new Error("Paynow poll response hash invalid");
+  if (!res.ok || !verified.ok) throw new Error("Paynow poll response hash invalid");
   return verified.fields;
 }
 
@@ -317,6 +337,13 @@ export function isEcocashSuccessStatus(
 ): boolean {
   const s = (status ?? "").trim().toLowerCase().replace(/\s+/g, "_");
   return ECOCASH_SUCCESS_STATUSES.has(s);
+}
+
+/** Unknown/intermediate states must not change a pending intent to failed. */
+export function isProviderFailureStatus(status: unknown): boolean {
+  if (typeof status !== "string") return false;
+  return ["failed","failure","declined","rejected","cancelled","canceled","expired"]
+    .includes(status.trim().toLowerCase());
 }
 
 export async function contipayHmacSha256Hex(
@@ -435,6 +462,7 @@ export async function initiateContipayRedirect(
 
   const auth = btoa(`${params.apiKey}:${params.apiSecret}`);
   const res = await fetch(`${contipayBaseUrl()}${CONTIPAY_ACQUIRE_PATH}`, {
+    redirect: "error",
     method: "PUT",
     headers: {
       Accept: "application/json",
@@ -550,6 +578,7 @@ export async function initiateEcocashC2b(params: {
   }
 
   const res = await fetch(url, {
+    redirect: "error",
     method: "POST",
     headers,
     body: JSON.stringify({
