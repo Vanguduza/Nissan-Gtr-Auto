@@ -17,8 +17,7 @@ export default function NotificationsPage() {
           Notifications
         </h1>
         <p className={styles.lede}>
-          Order updates, back-in-stock, and chat alerts will appear here when
-          the inbox is connected. Empty for now — not a fake feed.
+          Review unread support and parts conversations from your account.
         </p>
         <NotificationsPanel />
       </div>
