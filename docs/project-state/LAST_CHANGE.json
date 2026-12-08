@@ -1,25 +1,36 @@
 {
   "actor": "ChatGPT",
-  "branch_at_record": "fix/gtr-dispatch-edge-options-20261208",
-  "change_id": "73efb5bb12dea9a4f908",
+  "branch_at_record": "fix/gtr-provider-simulation-20261208",
+  "change_id": "f5257cf2e3e503a8834d",
   "changed_files": [
     ".github/workflows/payment-security.yml",
-    "packages/delivery-dispatch-worker/README.md",
-    "packages/delivery-dispatch-worker/src/config/durable-route.test.ts",
-    "packages/delivery-dispatch-worker/src/dispatch-queue.ts",
-    "scripts/test_native_dispatch_concurrency.py",
-    "supabase/functions/delivery-dispatch-cycle/dispatch-route.ts",
-    "supabase/functions/delivery-dispatch-cycle/index.ts",
-    "supabase/migrations/20261208070210_gtr_dispatch_request_options.sql"
+    "docs/migration/provider-simulation-release.md",
+    "supabase/functions/_shared/payment_edge.ts",
+    "supabase/functions/_shared/payment_provider_simulation_test.ts",
+    "supabase/functions/_shared/sms_gateway.ts",
+    "supabase/functions/_shared/sms_gateway_contract_test.ts",
+    "supabase/functions/contipay-initiate/handler.ts",
+    "supabase/functions/contipay-initiate/index.ts",
+    "supabase/functions/contipay-webhook/handler.ts",
+    "supabase/functions/contipay-webhook/index.ts",
+    "supabase/functions/ecocash-initiate/handler.ts",
+    "supabase/functions/ecocash-initiate/index.ts",
+    "supabase/functions/ecocash-webhook/handler.ts",
+    "supabase/functions/ecocash-webhook/index.ts",
+    "supabase/functions/paynow-initiate/handler.ts",
+    "supabase/functions/paynow-initiate/index.ts",
+    "supabase/functions/paynow-webhook/handler.ts",
+    "supabase/functions/paynow-webhook/index.ts",
+    "supabase/tests/payment_settlement_reconciliation_smoke.sql"
   ],
-  "diff_sha256": "73efb5bb12dea9a4f908f2107f824e4d1c89cfe01c6fc92b5607bb97c338fcc2",
+  "diff_sha256": "f5257cf2e3e503a8834d5b5583054b24c1aeea4412131ede9d99d0feefd0ffa2",
   "domains": [
     "backend",
     "ci",
-    "repository"
+    "documentation"
   ],
-  "intent": "Route explicit courier offers into the durable request queue with persisted preference and deadline, native concurrency coverage, and reproducible Edge candidate bundles; no production activation.",
-  "recorded_at_utc": "2026-12-08T07:12:25.800607+00:00",
+  "intent": "Exercise real payment handlers with simulated credentials and strict callback state transitions, add SMSGate REST compatibility; no production provider effects.",
+  "recorded_at_utc": "2026-12-08T07:42:06.968568+00:00",
   "schema_version": 1,
-  "source_parent": "ad83a79cbfd311d7854caefe2585958c7e223eb7"
+  "source_parent": "fcd25ffd1392d7940c219f6d22f392989588200d"
 }
