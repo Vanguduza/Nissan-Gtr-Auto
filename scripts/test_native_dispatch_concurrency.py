@@ -139,7 +139,20 @@ SELECT id FROM public.delivery_jobs WHERE notes IN ('native-dispatch-capacity-a'
     reject=json.loads(call("authenticated",DRIVER,f"public.gtr_respond_delivery_offer('{offers[1]}','accept')"))
     require(reject["state"]=="reject","Rejection replay changed")
     print("PASS persistent terminal decision idempotence",flush=True)
-    print(json.dumps({"passed":3,"engine":"native PostgreSQL 17","fixture":"disposable CI Supabase","live_production":False}),flush=True)
+    finished=json.loads(call("service_role",ADMIN,f"public.gtr_dispatch_finish('{jobs[1]}','{runs[1]}')"))
+    require(finished["state"]=="queued","Rejected fixture did not remain queued")
+    chosen=json.loads(call("authenticated",ADMIN,f"public.gtr_dispatch_request_with_options('{jobs[1]}','{DRIVER}',90)"))
+    require(chosen["state"]=="queued" and chosen["options_match"] is True,"Preferred request not persisted")
+    original=chosen["request_id"]
+    conflict=json.loads(call("service_role",ADMIN,f"public.gtr_dispatch_request_with_options('{jobs[1]}',NULL,30)"))
+    require(conflict["request_id"]==original and conflict["options_match"] is False and conflict["preferred_driver_id"]==DRIVER and conflict["offer_timeout_seconds"]==90,"Existing request options were overwritten")
+    pending=json.loads(call("service_role",ADMIN,f"jsonb_agg(to_jsonb(r)) FROM public.gtr_dispatch_pending_requests_v2(20) r WHERE r.job_id='{jobs[1]}'"))
+    require(len(pending)==1 and pending[0]["request_id"]==original and pending[0]["preferred_driver_id"]==DRIVER and pending[0]["offer_timeout_seconds"]==90,"Worker received wrong persisted options")
+    require(call("authenticated",ADMIN,f"public.gtr_dispatch_request('{jobs[1]}')")==original,"Legacy request no longer idempotent")
+    denied=subprocess.run(cmd,input=f"BEGIN; {actor('authenticated',CUSTOMER)} SELECT public.gtr_dispatch_request_with_options('{jobs[1]}',NULL,30); COMMIT;",text=True,capture_output=True,timeout=20)
+    require(denied.returncode!=0 and "role required" in denied.stderr,"Unauthorized user requested dispatch")
+    print("PASS native preferred courier and timeout persistence, option conflict and legacy API",flush=True)
+    print(json.dumps({"passed":4,"engine":"native PostgreSQL 17","fixture":"disposable CI Supabase","live_production":False}),flush=True)
 
 if __name__ == "__main__":
     main()

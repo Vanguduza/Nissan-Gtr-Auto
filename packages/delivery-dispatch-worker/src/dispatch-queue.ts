@@ -5,22 +5,25 @@ import { isUuid } from "./durable-contract.ts";
 import { DELIVERY_DISPATCH_WORKFLOW } from "./workflow-types.ts";
 
 const TERMINAL = new Set(["COMPLETED","FAILED","CANCELLED","TERMINATED","TIMED_OUT"]);
-type Request = {job_id:string;request_id:string};
+type Request = {job_id:string;request_id:string;preferred_driver_id:string|null;offer_timeout_seconds:number};
 
 /** Same durable request => same Temporal workflow ID, even across worker restarts. */
 export async function dispatchQueueTick(db: AssignRpcClient, temporal: Client, taskQueue: string): Promise<void> {
-  const {data,error}=await db.rpc("gtr_dispatch_pending_requests",{p_limit:20});
+  const {data,error}=await db.rpc("gtr_dispatch_pending_requests_v2",{p_limit:20});
   if(error) throw new Error(error.message);
   if(!Array.isArray(data)) throw new Error("invalid dispatch request list");
   for(const row of data as Request[]) {
-    if(!row || !isUuid(row.job_id) || !isUuid(row.request_id)) throw new Error("invalid dispatch request identity");
+    if(!row || !isUuid(row.job_id) || !isUuid(row.request_id) ||
+       (row.preferred_driver_id!==null && !isUuid(row.preferred_driver_id)) ||
+       !Number.isInteger(row.offer_timeout_seconds) || row.offer_timeout_seconds<1 || row.offer_timeout_seconds>300)
+      throw new Error("invalid dispatch request identity or options");
     const id="gtr-dispatch:"+row.request_id;
     try {
       try {
         await temporal.workflow.start(DELIVERY_DISPATCH_WORKFLOW,{
           workflowId:id,taskQueue,workflowIdReusePolicy:"REJECT_DUPLICATE",
           workflowExecutionTimeout:"6 hours",
-          args:[{deliveryJobId:row.job_id,offerTimeoutSeconds:30}],
+          args:[{deliveryJobId:row.job_id,preferredDriverId:row.preferred_driver_id,offerTimeoutSeconds:row.offer_timeout_seconds}],
         });
       } catch(e) {
         if(!(e instanceof WorkflowExecutionAlreadyStartedError)) throw e;
