@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import json
+import os
+from unittest.mock import patch
 import sys
 import unittest
 from pathlib import Path
@@ -16,6 +18,7 @@ from upload_vehicle_artwork import (
     FILENAME_RE,
     public_object_url,
     resolver_filenames,
+    resolve_credentials,
     verify_local_set,
 )
 
@@ -33,14 +36,23 @@ class VehicleArtworkSetTest(unittest.TestCase):
 
     def test_public_url_uses_filename_only(self) -> None:
         url = public_object_url(
-            "https://gylrgwqyuiwkyykardwc.supabase.co",
+            "https://api.nissangtrauto.co.zw",
             "nissan_navara_d23.webp",
         )
         self.assertEqual(
             url,
-            "https://gylrgwqyuiwkyykardwc.supabase.co"
+            "https://api.nissangtrauto.co.zw"
             "/storage/v1/object/public/vehicle-artwork/nissan_navara_d23.webp",
         )
+
+    def test_production_default_and_old_origin_rejection(self) -> None:
+        with patch("upload_vehicle_artwork.load_env_file"), patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(resolve_credentials(), ("https://api.nissangtrauto.co.zw", None))
+            os.environ["SUPABASE_URL"] = "https://old.supabase.co"
+            with self.assertRaises(ValueError):
+                resolve_credentials()
+            os.environ["SUPABASE_URL"] = "http://127.0.0.1:54321"
+            self.assertEqual(resolve_credentials(), ("http://127.0.0.1:54321", None))
 
     def test_filename_regex_rejects_traversal(self) -> None:
         self.assertTrue(FILENAME_RE.match("nissan_navara_d23.webp"))

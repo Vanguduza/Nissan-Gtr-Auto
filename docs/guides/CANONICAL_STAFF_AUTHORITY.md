@@ -1,4 +1,6 @@
-# Canonical Staff Authority
+# Canonical Staff Authority — historical hosted deployment
+
+> Historical recovery reference only. The self-hosted migration uses the owner-approved clean-account baseline and sole administrator initialization. Do not run this hosted roster provisioning or password-rotation utility against the self-hosted project. Its original fixed identities and authority rules are retained for historical recovery.
 
 The replacement Supabase project `bicyjghgdnzlnjqxzoud` is authoritative for hosted Nissan GTR Auto staff authentication.
 
@@ -18,14 +20,14 @@ Use a server-only Supabase Secret key or legacy service-role key. Never use a pu
 
 1. Copy `config/canonical-staff.env.example` to the repository root as `.canonical-staff.env` on an authorized server. This filename is gitignored.
 2. Populate the server credential and three unique bootstrap passwords (20+ characters).
-3. Run `corepack pnpm staff:provision`; the provisioner loads `.canonical-staff.env` automatically.
-4. Run `corepack pnpm staff:verify` and require `Canonical staff authority gate: PASS`.
+3. Run `corepack pnpm staff:provision --legacy-cloud-recovery`; the provisioner loads `.canonical-staff.env` automatically.
+4. Run `corepack pnpm staff:verify --legacy-cloud-recovery` and require `Canonical staff authority gate: PASS`.
 
 Newly created accounts and explicit password rotations set `profiles.must_change_password=true`. The staff gate blocks all other staff surfaces until the user changes that password.
 
 ## Rotation
 
-Set new values in the private environment and run `corepack pnpm staff:rotate-passwords`, then `corepack pnpm staff:verify`. Rotated users are forced through `/staff/change-password` before accessing staff features.
+Set new values in the private environment and run `corepack pnpm staff:rotate-passwords --legacy-cloud-recovery`, then `corepack pnpm staff:verify --legacy-cloud-recovery`. Rotated users are forced through `/staff/change-password` before accessing staff features.
 
 ## Database authority
 

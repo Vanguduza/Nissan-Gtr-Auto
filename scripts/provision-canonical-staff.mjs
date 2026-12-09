@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 /** Provision/verify the three authoritative Nissan GTR Auto hosted staff identities. */
-import { createClient } from "@supabase/supabase-js";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -21,6 +20,12 @@ function loadDotEnv(path) {
   return out;
 }
 
+// The original fixed staff roster belongs to the historical hosted deployment.
+if (!process.argv.includes("--legacy-cloud-recovery")) {
+  console.error("Historical hosted staff tool only. Use the owner-approved native Auth initialization for the self-hosted target.");
+  process.exit(2);
+}
+const { createClient } = await import("@supabase/supabase-js");
 const manifest = JSON.parse(readFileSync(resolve("config/canonical-staff.json"), "utf8"));
 const env = {
   ...loadDotEnv(resolve(".env")),

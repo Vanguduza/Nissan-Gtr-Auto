@@ -1,5 +1,7 @@
 # Full Nissan catalogue registration (2026-10-02)
 
+> Historical one-time hosted registration procedure (2026). The self-hosted migration restores the routing metadata and verifies existing R2 objects. These scripts are not production runtime dependencies or self-hosted publication commands. Retain for explicitly authorized recovery only.
+
 Registers the full Nissan catalogue (already in R2) in the hosted Supabase routing tables that
 `catalog-live-r2` serves from. Supabase stores ids and R2 object keys only — no vendor names or
 URLs (decision 2026-08-11).
