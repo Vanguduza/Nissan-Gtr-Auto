@@ -51,3 +51,21 @@ test("preview fixed discount reconciles exact cents and rejects invalid amounts"
   assert.equal((await gateway.applyFixedDiscount(result.data.id, before + 1, governed)).ok, false);
   assert.equal((await gateway.applyFixedDiscount(result.data.id, 0.001, governed)).ok, false);
 });
+
+
+test("EPC automatically selects exact sale variant even when regional rows share a chassis and engine", async () => {
+  const { selectEpcVariant } = await import("../lib/pos/epc");
+  const variants = [
+    { slug: "region-z", chassisCode: "D40", engineCode: "YD25", yearLabel: "Europe" },
+    { slug: "region-a", chassisCode: "D40", engineCode: "YD25", yearLabel: "Japan" },
+    { slug: "region-b", chassisCode: "D40", engineCode: "QR25", yearLabel: null },
+    { slug: "chassis-only", chassisCode: "T30", engineCode: null, yearLabel: null },
+  ];
+  assert.equal(selectEpcVariant(variants, " d40 ", "yd25", null)?.slug, "region-a");
+  assert.equal(selectEpcVariant(variants, "D40", "YD25", "region-z")?.slug, "region-z");
+  assert.equal(selectEpcVariant(variants, "D40", "QR25", "region-z")?.slug, "region-b");
+  assert.equal(selectEpcVariant(variants, "D40", "", null), null);
+  assert.equal(selectEpcVariant(variants, "T30", "", null)?.slug, "chassis-only");
+  assert.equal(selectEpcVariant(variants, "", "YD25", null), null);
+  assert.equal(selectEpcVariant(variants, "D40", "UNKNOWN", "region-z"), null);
+});
