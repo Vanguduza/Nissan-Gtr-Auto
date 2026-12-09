@@ -2,7 +2,7 @@
 
 import { ArrowLeft, Building2, Car, FileText, Pause, Pin, Play, Search, Send, User } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { epcBox, sameOem } from "@/lib/pos/epc";
+import { epcBox, sameOem, selectEpcVariant } from "@/lib/pos/epc";
 import { formatMoney } from "@/lib/pos/money";
 import type {
   CustomerInput,
@@ -540,14 +540,12 @@ export function EpcScreen({ pos }: { pos: PosStore }) {
       setLoading(false);
       if (!r.ok) { setEpcError(r.error); return; }
       setVariants(r.data);
-      const matches = r.data.filter((v) => v.chassisCode === pos.chassisCode && (v.engineCode ?? "") === pos.engineCode);
-      const exact = matches.find((v) => v.slug === pos.epcSelection.variantId);
-      if (exact || matches.length === 1) {
-        const selected = exact ?? matches[0];
+      const selected = selectEpcVariant(r.data, pos.chassisCode, pos.engineCode, pos.epcSelection.variantId);
+      if (selected) {
         setVariant(selected);
         if (pos.epcSelection.variantId !== selected.slug) pos.setEpcSelection({ variantId: selected.slug, diagramId: null, sectionId: null, filter: "", query: "" });
       }
-      else if (pos.chassisCode && matches.length === 0) setEpcError("No exact published variant for the selected sale vehicle. Choose the matching variant below.");
+      else if (pos.chassisCode && (pos.engineCode || !r.data.some(v => v.chassisCode === pos.chassisCode && v.engineCode))) setEpcError("No exact published variant for the selected sale vehicle. Choose the matching variant below.");
     }).catch(() => { if (!cancelled) { setLoading(false); setEpcError("Could not load vehicle variants."); } });
     return () => { cancelled = true; };
   }, [model, pos.chassisCode, pos.engineCode, pos.gateway, retry, pos.epcSelection.variantId]);

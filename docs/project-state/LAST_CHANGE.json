@@ -1,16 +1,18 @@
 {
   "actor": "chatgpt",
   "branch_at_record": "HEAD",
-  "change_id": "c12ba2a588867cfe467d",
+  "change_id": "01754566ce11ec2d6348",
   "changed_files": [
-    "tests/staff/staff-reconciliation.spec.ts"
+    "apps/web/components/pos/PosScreens.tsx",
+    "apps/web/lib/pos/epc.ts",
+    "apps/web/tests/epc-purchasing-upgrade.test.ts"
   ],
-  "diff_sha256": "c12ba2a588867cfe467d6050cf3d0130712d8d0215e53fee60d55e13c66971f0",
+  "diff_sha256": "01754566ce11ec2d63488763fa19c8f07d39181762ebd4d865a898833dd033f0",
   "domains": [
-    "repository"
+    "web"
   ],
-  "intent": "Qualify compact overview drill-down, preserved report period and empty state using authenticated browser fixture",
-  "recorded_at_utc": "2026-12-09T18:10:06.285383+00:00",
+  "intent": "Resolve automatic EPC selection when sale chassis and engine have multiple published regional variants; preserve explicit selection and test exact fitment",
+  "recorded_at_utc": "2026-12-09T18:30:30.967013+00:00",
   "schema_version": 2,
-  "source_parent": "b1a6e73761a886b89e27181ae6e19fdb89252be7"
+  "source_parent": "a52dbb65fa2de09a33279cab3b90108a1a72b13d"
 }
