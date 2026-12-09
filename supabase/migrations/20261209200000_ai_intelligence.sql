@@ -9,6 +9,7 @@ CREATE TABLE private.ai_provider_configuration (
   updated_by uuid NOT NULL
 );
 REVOKE ALL ON private.ai_provider_configuration FROM PUBLIC, anon, authenticated;
+ALTER TABLE private.ai_provider_configuration ENABLE ROW LEVEL SECURITY;
 
 CREATE FUNCTION public.get_ai_provider_status() RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$

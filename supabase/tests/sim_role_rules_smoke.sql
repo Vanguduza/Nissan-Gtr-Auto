@@ -160,6 +160,108 @@ BEGIN
   RAISE NOTICE 'ok  suspensions: list for managers only; lookups change nothing';
 END $$;
 
+-- Owner-requested EPC/PO/AI upgrade: exercise real SQL contracts, not only the browser fixture.
+-- All test records below are synthetic and this complete test file ends in ROLLBACK.
+DO $$
+DECLARE
+  wh uuid := (SELECT id FROM public.warehouses WHERE code='MAIN');
+  uom uuid := (SELECT id FROM public.uoms WHERE code='EA');
+  price_list uuid := (SELECT id FROM public.price_lists WHERE code='RETAIL');
+  item uuid; cart uuid; before_total numeric; after_total numeric; core_before numeric;
+  expected numeric := 7.31; discount_record jsonb;
+BEGIN
+  PERFORM pg_temp.as_admin();
+  INSERT INTO public.stock_items(oem_part_number,description,base_uom_id)
+  VALUES ('UPGRADE-TEST-DISCOUNT','Synthetic discount fixture',uom) RETURNING id INTO item;
+  INSERT INTO public.price_list_items(price_list_id,stock_item_id,unit_price,core_charge)
+  VALUES (price_list,item,48.25,9.50);
+  PERFORM pg_temp.as_user('cashier@sim.gtr');
+  cart := public.create_pos_cart(wh,NULL,'USD','immediate');
+  PERFORM public.add_cart_line(cart,item,uom,3);
+  PERFORM pg_temp.as_admin();
+  SELECT sum(line_total),sum(line_total) FILTER (WHERE is_core_charge)
+    INTO before_total,core_before FROM public.pos_cart_lines WHERE cart_id=cart;
+  IF core_before IS DISTINCT FROM 28.50 THEN RAISE EXCEPTION 'RULE fixed discount: synthetic core line absent'; END IF;
+  PERFORM pg_temp.as_user('cashier@sim.gtr');
+  PERFORM pg_temp.refused('cashier applies governed fixed discount',format('SELECT public.apply_pos_cart_fixed_discount_governed(%L,7.31,%L,NULL)',cart,'customer_retention'),'manager approval');
+  PERFORM pg_temp.as_admin();
+  PERFORM pg_temp.as_user('owner@sim.gtr');
+  PERFORM public.apply_pos_cart_fixed_discount_governed(cart,expected,'customer_retention','synthetic test');
+  PERFORM pg_temp.as_admin();
+  SELECT sum(line_total) INTO after_total FROM public.pos_cart_lines WHERE cart_id=cart;
+  IF before_total-after_total IS DISTINCT FROM expected THEN RAISE EXCEPTION 'RULE fixed discount amount mismatch'; END IF;
+  IF (SELECT sum(line_total) FROM public.pos_cart_lines WHERE cart_id=cart AND is_core_charge) IS DISTINCT FROM core_before THEN RAISE EXCEPTION 'RULE core charges modified'; END IF;
+  SELECT after_state INTO discount_record FROM public.pos_action_audit WHERE entity_id=cart AND action='discount_applied' ORDER BY created_at DESC LIMIT 1;
+  IF discount_record->>'discount_mode' IS DISTINCT FROM 'fixed' OR (discount_record->>'discount_amount')::numeric IS DISTINCT FROM expected THEN RAISE EXCEPTION 'RULE fixed discount audit absent'; END IF;
+  PERFORM pg_temp.as_user('owner@sim.gtr');
+  PERFORM pg_temp.refused('fixed discount exceeds eligible subtotal',format('SELECT public.apply_pos_cart_fixed_discount_governed(%L,100000,%L,NULL)',cart,'customer_retention'),'exceeds');
+  PERFORM pg_temp.refused('negative fixed discount',format('SELECT public.apply_pos_cart_fixed_discount_governed(%L,-1,%L,NULL)',cart,'customer_retention'),'positive fixed discount');
+  PERFORM pg_temp.as_admin();
+  RAISE NOTICE 'ok  fixed amount: exact reduction, preserved core charges, manager policy and audit';
+END $$;
+
+DO $$
+DECLARE
+  wh uuid := (SELECT id FROM public.warehouses WHERE code='MAIN');
+  uom uuid := (SELECT id FROM public.uoms WHERE code='EA');
+  first_supplier uuid; second_supplier uuid; first_item uuid; second_item uuid;
+  request uuid := gen_random_uuid(); groups jsonb; orders uuid[]; replay uuid[]; n bigint;
+BEGIN
+  INSERT INTO public.suppliers(code,name,is_active,is_preferred)
+    VALUES('UPG-SUP-A','Synthetic supplier A',true,true) RETURNING id INTO first_supplier;
+  INSERT INTO public.suppliers(code,name,is_active,is_preferred)
+    VALUES('UPG-SUP-B','Synthetic supplier B',true,true) RETURNING id INTO second_supplier;
+  PERFORM pg_temp.as_user('warehouse@sim.gtr');
+  first_item := public.register_epc_purchase_item('UPGRADE-EPC-01','Synthetic EPC part one');
+  IF public.register_epc_purchase_item('UPGRADE-EPC-01','Synthetic EPC part one') IS DISTINCT FROM first_item THEN RAISE EXCEPTION 'RULE EPC registration duplicated OEM'; END IF;
+  second_item := public.register_epc_purchase_item('UPGRADE-EPC-02','Synthetic EPC part two');
+  groups := jsonb_build_array(
+    jsonb_build_object('supplierId',first_supplier,'currency','USD','exchangeRate',1,'lines',jsonb_build_array(jsonb_build_object('stock_item_id',first_item,'uom_id',uom,'qty',2,'unit_price',10,'currency','USD'))),
+    jsonb_build_object('supplierId',second_supplier,'currency','ZIG','exchangeRate',25,'lines',jsonb_build_array(jsonb_build_object('stock_item_id',second_item,'uom_id',uom,'qty',3,'unit_price',200,'currency','ZIG'))));
+  orders := public.create_purchase_list_orders(request,wh,groups,'Synthetic quote comparison',NULL,false);
+  replay := public.create_purchase_list_orders(request,wh,groups,'Synthetic quote comparison',NULL,false);
+  IF cardinality(orders)<>2 OR replay IS DISTINCT FROM orders THEN RAISE EXCEPTION 'RULE supplier grouping/replay failed'; END IF;
+  PERFORM pg_temp.as_admin();
+  IF NOT EXISTS (SELECT 1 FROM public.purchase_orders WHERE id=orders[1] AND supplier_id=first_supplier AND currency='USD' AND status='draft')
+     OR NOT EXISTS (SELECT 1 FROM public.purchase_orders WHERE id=orders[2] AND supplier_id=second_supplier AND currency='ZIG' AND status='draft') THEN
+    RAISE EXCEPTION 'RULE purchase orders did not preserve supplier/currency/draft';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.purchase_order_lines WHERE purchase_order_id=orders[1] AND stock_item_id=first_item AND qty_ordered=2 AND unit_price=10)
+     OR NOT EXISTS (SELECT 1 FROM public.purchase_order_lines WHERE purchase_order_id=orders[2] AND stock_item_id=second_item AND qty_ordered=3 AND unit_price=200) THEN
+    RAISE EXCEPTION 'RULE PO lines did not preserve selected quotes';
+  END IF;
+  SELECT count(*) INTO n FROM public.purchase_orders;
+  PERFORM pg_temp.as_user('warehouse@sim.gtr');
+  PERFORM pg_temp.refused('changed purchase replay payload',format('SELECT public.create_purchase_list_orders(%L,%L,%L::jsonb,%L,NULL,false)',request,wh,groups,'Changed notes'),'different purchase list');
+  PERFORM pg_temp.refused('invalid second supplier rolls back first order',format('SELECT public.create_purchase_list_orders(%L,%L,%L::jsonb,NULL,NULL,false)',gen_random_uuid(),wh,jsonb_set(groups,'{1,supplierId}',to_jsonb(gen_random_uuid()))),'preferred supplier');
+  PERFORM pg_temp.as_admin();
+  IF (SELECT count(*) FROM public.purchase_orders)<>n THEN RAISE EXCEPTION 'RULE partial purchase order persisted'; END IF;
+  RAISE NOTICE 'ok  EPC registration, multi-supplier draft orders, replay protection and atomic failure';
+END $$;
+
+DO $$
+DECLARE status jsonb; skill text; evidence jsonb; from_at timestamptz := now()-interval '30 days'; to_at timestamptz := now();
+BEGIN
+  PERFORM pg_temp.as_user('cashier@sim.gtr');
+  PERFORM pg_temp.refused('cashier reads AI provider settings','SELECT public.get_ai_provider_status()','administrator');
+  PERFORM pg_temp.refused('cashier sets AI provider','SELECT public.configure_ai_provider(''gemini'',''fixture-model'',''synthetic-fixture-only-key'')','administrator');
+  PERFORM pg_temp.refused('cashier reads AI runtime key','SELECT public.get_ai_runtime_configuration()','permission denied');
+  PERFORM pg_temp.refused('cashier reads finance specialist',format('SELECT public.get_staff_ai_skill_data(%L,%L,%L)','finance',from_at,to_at),'specialist');
+  PERFORM pg_temp.as_admin();
+  PERFORM pg_temp.as_user('owner@sim.gtr');
+  status:=public.configure_ai_provider('gemini','fixture-model','synthetic-fixture-only-key');
+  IF NOT coalesce((status->>'configured')::boolean,false) OR status ? 'api_key' OR status ? 'secret_id' THEN RAISE EXCEPTION 'RULE provider configuration status leaked or invalid'; END IF;
+  status:=public.configure_ai_provider('gemini','fixture-model-v2',NULL);
+  IF status->>'model' IS DISTINCT FROM 'fixture-model-v2' THEN RAISE EXCEPTION 'RULE model change did not retain credential'; END IF;
+  PERFORM pg_temp.refused('admin cannot read runtime key','SELECT public.get_ai_runtime_configuration()','permission denied');
+  FOREACH skill IN ARRAY ARRAY['business','marketing','finance','hr','sales','items','stock','procurement','logistics','fleet'] LOOP
+    evidence:=public.get_staff_ai_skill_data(skill,from_at,to_at);
+    IF evidence->>'skill' IS DISTINCT FROM skill OR evidence->'data' IS NULL THEN RAISE EXCEPTION 'RULE specialist evidence absent: %',skill; END IF;
+  END LOOP;
+  PERFORM pg_temp.as_admin();
+  RAISE NOTICE 'ok  AI configuration remains masked; ten specialist data scopes respond under admin permissions';
+END $$;
+
 -- 6. Every table has row level security.
 DO $$
 DECLARE v text[];
