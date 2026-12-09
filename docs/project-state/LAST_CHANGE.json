@@ -1,24 +1,22 @@
 {
-  "actor": "ChatGPT",
-  "branch_at_record": "fix/core-edge-inventory-20261207",
-  "change_id": "87caa14f2cbcf415fd7f",
+  "actor": "chatgpt",
+  "branch_at_record": "HEAD",
+  "change_id": "33b756cc02410b52aa5b",
   "changed_files": [
     ".github/workflows/payment-security.yml",
-    "docs/migration/edge-cutover-acceptance.md",
-    "docs/migration/hosted-edge-runtime-inventory-20261125.json",
-    "scripts/check_edge_bundles.py",
-    "scripts/check_edge_inventory.py",
-    "supabase/config.toml"
+    "PROJECT_CANONICAL_STATE.json",
+    "docs/project-state/CANONICAL_SOURCE_AUDIT_20261209.md",
+    "docs/project-state/CURRENT_STATE.json",
+    "scripts/tests/self_hosted_auth_email_hook.mjs"
   ],
-  "diff_sha256": "87caa14f2cbcf415fd7f1ae0b93ba54fb0c5b70634b21822c9bbb4d227a8c820",
+  "diff_sha256": "33b756cc02410b52aa5b1e707d5720a24cb84e44f5499c14daa35a2817924463",
   "domains": [
-    "backend",
     "ci",
     "documentation",
     "repository"
   ],
-  "intent": "Retain historical Edge inventory and explicit local JWT modes; add deterministic offline inventory and compile-only evidence tooling",
-  "recorded_at_utc": "2026-12-07T13:21:41.777570+00:00",
-  "schema_version": 1,
-  "source_parent": "cecf81ef9a6142c9f0760e67a266687b1d989c4b"
+  "intent": "Consolidate canonical source metadata, preserve exact historical lineage and recover missing email hook regression only",
+  "recorded_at_utc": "2026-12-09T19:28:06.952352+00:00",
+  "schema_version": 2,
+  "source_parent": "1477e68282b2600ac0e6a080eaa300f7c635b8cb"
 }

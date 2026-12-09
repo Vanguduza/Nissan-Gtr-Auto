@@ -18,6 +18,39 @@ spec = importlib.util.spec_from_file_location("build_pos_offline_bundle", ROOT /
 bundle = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bundle)
 
+def test_catalog_source_prefers_self_hosted_even_with_legacy_variables():
+    env = {"SUPABASE_URL": "https://api.nissangtrauto.co.zw/",
+           "SUPABASE_SERVICE_ROLE_KEY": "test-server-key",
+           "SUPABASE_ACCESS_TOKEN": "test-management-token",
+           "SUPABASE_PROJECT_REF": "abcdefghijklmnopqrst"}
+    source = bundle.catalog_source(env)
+    assert source.rest.url == bundle.PRODUCTION_ORIGIN
+    assert source.sql is None
+
+
+def test_catalog_source_refuses_implicit_cloud_source():
+    env = {"SUPABASE_ACCESS_TOKEN": "test-management-token",
+           "SUPABASE_PROJECT_REF": "abcdefghijklmnopqrst"}
+    assert_raises(ValueError, lambda: bundle.catalog_source(env))
+    assert_raises(ValueError, lambda: bundle.catalog_source({**env, "SUPABASE_URL": "https://old.supabase.co",
+                                                           "SUPABASE_SERVICE_ROLE_KEY": "fixture"}))
+
+
+def test_catalog_source_cloud_recovery_requires_isolated_preview():
+    env = {"SUPABASE_ACCESS_TOKEN": "test-management-token",
+           "SUPABASE_PROJECT_REF": "abcdefghijklmnopqrst"}
+    assert_raises(ValueError, lambda: bundle.catalog_source(env, legacy_cloud_preview=True))
+    source = bundle.catalog_source(env, legacy_cloud_preview=True, limit_images=0)
+    assert source.rest is None and source.sql is not None
+
+
+def test_catalog_source_loopback_is_preview_only():
+    env = {"SUPABASE_URL": "http://127.0.0.1:54321",
+           "SUPABASE_SERVICE_ROLE_KEY": "fixture"}
+    assert_raises(ValueError, lambda: bundle.catalog_source(env))
+    assert bundle.catalog_source(env, limit_images=1).rest.url == env["SUPABASE_URL"]
+
+
 PNG = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000")
 
 

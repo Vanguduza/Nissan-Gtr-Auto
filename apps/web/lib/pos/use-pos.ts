@@ -57,7 +57,7 @@ const RECENT_MAX = 8;
 /** Actions that need an approver (`is_pos_approver`). [reasonAction] asks the manager for a configured reason. */
 export type ManagerPrompt =
   | { kind: "void" }
-  | { kind: "discount"; percent: number }
+  | { kind: "discount"; percent: number; fixedAmount?: number }
   | { kind: "override"; lineId: string; lineName: string; unitPrice: number }
   | { kind: "refund"; invoiceId: string; documentNumber: string | null }
   | { kind: "cashOut"; movement: CashMovementKind; amount: number; reasonCode: string; label: string }
@@ -102,7 +102,7 @@ function badgeRequestFor(
 ): { action: BadgeAction; args: Record<string, unknown> } | null {
   switch (prompt.kind) {
     case "discount":
-      return cart ? { action: "discount", args: { cart_id: cart.id, percent: prompt.percent, reason_code: reasonCode, notes } } : null;
+      return cart ? { action: "discount", args: { cart_id: cart.id, percent: prompt.percent, ...(prompt.fixedAmount == null ? {} : { amount: prompt.fixedAmount }), reason_code: reasonCode, notes } } : null;
     case "override":
       return cart ? { action: "price_override", args: { cart_id: cart.id, line_id: prompt.lineId, unit_price: prompt.unitPrice, reason_code: reasonCode, notes } } : null;
     case "void":
@@ -168,7 +168,34 @@ function writeRecent(list: string[]) {
 }
 
 /** Single POS store for the web runtime — same responsibilities as the tablet `PosViewModel`. */
-export function usePos(gateway: PosGateway) {
+export type EpcSelection = { variantId: string | null; sectionId: string | null; diagramId: string | null; filter: string; query: string };
+const emptyEpc: EpcSelection = { variantId: null, sectionId: null, diagramId: null, filter: "", query: "" };
+type ResumeState = {
+  destination: PosDestination;
+  modelSlug: string;
+  chassisCode: string;
+  engineCode: string;
+  query: string;
+  epc: EpcSelection;
+  cartId: string | null;
+  checkoutKeys: { cartId: string; requestId: string; paymentRequestId: string } | null;
+  discount: { cartId: string; percent: number; amount: number } | null;
+};
+const destinations: PosDestination[] = ["home", "search", "quickSale", "customer", "orders", "returns", "epc", "till", "recovery", "managers", "settings"];
+function resumeKey(userId: string) { return "gtr.pos.resume.v1:" + userId; }
+function readResume(userId: string): ResumeState | null {
+  try {
+    const raw = sessionStorage.getItem(resumeKey(userId));
+    if (!raw) return null;
+    const d = JSON.parse(raw) as ResumeState;
+    if (!d || !destinations.includes(d.destination) || ![d.modelSlug, d.chassisCode, d.engineCode, d.query].every((v) => typeof v === "string")) return null;
+    return d;
+  } catch { return null; }
+}
+
+export function usePos(gateway: PosGateway, userId: string | null = null) {
+  const [epcSelection, setEpcSelection] = useState<EpcSelection>(emptyEpc);
+  const [restoring, setRestoring] = useState(Boolean(userId && !gateway.isPreview));
   const [destination, setDestination] = useState<PosDestination>("home");
   const [operator, setOperator] = useState("Operator");
   const [error, setError] = useState<string | null>(null);
@@ -244,6 +271,7 @@ export function usePos(gateway: PosGateway) {
 
   // Initial load
   useEffect(() => {
+    let cancelled = false;
     setRecent(readRecent());
     setOnline(typeof navigator === "undefined" ? true : navigator.onLine);
     const on = () => setOnline(true);
@@ -269,12 +297,84 @@ export function usePos(gateway: PosGateway) {
       const w = report(await gateway.listWarehouses()) ?? [];
       setWarehouses(w);
       setSetup((cur) => (cur.warehouseId || w.length === 0 ? cur : { ...cur, warehouseId: w[0].id }));
+      if (userId && !gateway.isPreview && !cancelled) {
+        const saved = readResume(userId);
+        if (saved) {
+          let selected = { modelSlug: saved.modelSlug, chassisCode: saved.chassisCode, engineCode: saved.engineCode };
+          let validCart = false;
+          if (saved.cartId) {
+            const loaded = await gateway.loadCart(saved.cartId);
+            if (cancelled) return;
+            if (!loaded.ok || !mine.ok) throw new Error(!loaded.ok ? loaded.error : !mine.ok ? mine.error : "Could not restore till");
+            const till = mine.data;
+            if (loaded.ok && loaded.data.status === "open" && till?.status === "open" && till.operatorUserId === userId && loaded.data.tillSessionId === till.id) {
+              const c = loaded.data;
+              validCart = true;
+              if (c.vehicle) selected = c.vehicle;
+              // Read the server's lock, never assume a locally remembered cart is editable.
+              if (c.checkoutOrderId) {
+                const status = await gateway.paymentStatus(c.checkoutOrderId);
+                if (cancelled) return;
+                if (status.ok && status.data.cartId === c.id) {
+                  setCheckout({ orderId: c.checkoutOrderId, cartId: c.id, status: status.data, attempt: null, outcome: null, message: null });
+                  if (saved.checkoutKeys?.cartId === c.id) checkoutKeys.current = saved.checkoutKeys;
+                  else setNotice("A reserved sale was restored. Review payment recovery before taking another payment.");
+                  const found = await gateway.findSplit(c.checkoutOrderId);
+                  if (cancelled) return;
+                  setSplit(found.ok ? found.data : null);
+                } else {
+                  // Unresolved lock: do not expose this cart as editable.
+                  setError("The previous sale has a payment reservation. Resolve it under Recovery before resuming.");
+                }
+                setDestination("recovery");
+              }
+              if (validCart) {
+                setCart(c);
+                setSetup({ warehouseId: c.warehouseId, currency: c.currency, fulfillmentMode: c.fulfillmentMode });
+                if (saved.discount?.cartId === c.id) setDiscount(saved.discount);
+              }
+            } else {
+              setNotice("The previous cart is no longer open on your current till.");
+            }
+          }
+          if (cancelled) return;
+          if (selected.modelSlug) {
+            const v = await gateway.listVariants(selected.modelSlug);
+            if (cancelled) return;
+            if (v.ok) {
+              setVariants(v.data);
+              setModelSlug(selected.modelSlug);
+              setChassisCode(selected.chassisCode);
+              setEngineCode(selected.engineCode);
+            }
+          }
+          if (cancelled) return;
+          setQuery(saved.query);
+          setEpcSelection({ ...emptyEpc, ...saved.epc });
+          setDestination((old) => old === "recovery" ? old : saved.destination);
+          if (saved.destination === "search" && saved.query) {
+            const res = await gateway.searchParts(saved.query, selected.modelSlug && selected.chassisCode ? {
+              ...selected, modelName: m.ok ? m.data.find((model) => model.slug === selected.modelSlug)?.name ?? selected.modelSlug : selected.modelSlug, generation: selected.chassisCode
+            } : null);
+            if (!cancelled && res.ok) setResults(res.data);
+          }
+        }
+      }
+      if (!cancelled) setRestoring(false);
+
     })();
     return () => {
+      cancelled = true;
       window.removeEventListener("online", on);
       window.removeEventListener("offline", off);
     };
-  }, [gateway, report]);
+  }, [gateway, report, userId]);
+
+  useEffect(() => {
+    if (!userId || gateway.isPreview || restoring) return;
+    const saved: ResumeState = { destination, modelSlug, chassisCode, engineCode, query, epc: epcSelection, cartId: cart?.id ?? null, checkoutKeys: checkoutKeys.current, discount };
+    try { sessionStorage.setItem(resumeKey(userId), JSON.stringify(saved)); } catch { /* tab storage unavailable */ }
+  }, [userId, gateway.isPreview, restoring, destination, modelSlug, chassisCode, engineCode, query, epcSelection, cart?.id, checkout, discount]);
 
   // Vehicle cascade (Model → Generation → Engine). Make is never shown (owner decision D2).
   const generations: VehicleGeneration[] = useMemo(() => {
@@ -307,6 +407,7 @@ export function usePos(gateway: PosGateway) {
 
   const selectModel = useCallback(
     async (slug: string) => {
+      setEpcSelection(emptyEpc);
       setModelSlug(slug);
       setChassisCode("");
       setEngineCode("");
@@ -327,6 +428,7 @@ export function usePos(gateway: PosGateway) {
   );
 
   const clearVehicle = useCallback(() => {
+    setEpcSelection(emptyEpc);
     setModelSlug("");
     setChassisCode("");
     setEngineCode("");
@@ -336,12 +438,13 @@ export function usePos(gateway: PosGateway) {
   // Keep the cart's vehicle context in step with the cascade (fitment travels with the sale).
   useEffect(() => {
     const c = cartRef.current;
-    if (!c) return;
+    if (!c || restoring || checkoutRef.current || c.checkoutOrderId) return;
+    if (JSON.stringify(c.vehicle) === JSON.stringify(vehicle)) return;
     void gateway.setCartVehicle(c.id, vehicle).then((res) => {
       const next = report(res);
       if (next) setCart(next);
     });
-  }, [vehicle, gateway, report]);
+  }, [vehicle, gateway, report, restoring]);
 
   // Search — fitment-filtered when a vehicle is selected.
   const runSearch = useCallback(
@@ -436,6 +539,7 @@ export function usePos(gateway: PosGateway) {
 
   // Current Sale
   const ensureCart = useCallback(async (): Promise<PosCart | null> => {
+    if (restoring) return null;
     if (cartRef.current) return cartRef.current;
     const t = tillRef.current;
     if (!t || t.status !== "open") {
@@ -450,7 +554,7 @@ export function usePos(gateway: PosGateway) {
     if (vehicle) next = report(await gateway.setCartVehicle(opened.id, vehicle)) ?? opened;
     setCart(next);
     return next;
-  }, [gateway, report, vehicle, setup]);
+  }, [gateway, report, vehicle, setup, restoring]);
 
   // Companion phone: pair a scanner phone to this sale. The phone scans; lines arrive live.
   const [companion, setCompanion] = useState<(ScanSession & { status: string }) | null>(null);
@@ -506,10 +610,11 @@ export function usePos(gateway: PosGateway) {
 
   /** Only an unreserved sale can change (§10.5): a reserved one is released first by cancelling payment. */
   const guardEditable = useCallback(() => {
-    if (!checkoutRef.current) return true;
+    if (restoring) return false;
+    if (!checkoutRef.current && !cartRef.current?.checkoutOrderId) return true;
     setError("This sale is reserved for payment. Go back to the sale from the payment screen to change it.");
     return false;
-  }, []);
+  }, [restoring]);
 
   const addPart = useCallback(
     async (part: PosPart) => {
@@ -518,7 +623,7 @@ export function usePos(gateway: PosGateway) {
         setError(`${part.oemPartNumber} has no price — it cannot be sold until it is priced.`);
         return;
       }
-      if (part.saleableQty != null && part.saleableQty <= 0) {
+      if (!part.stockItemId || part.saleableQty == null || !Number.isFinite(part.saleableQty) || part.saleableQty <= 0) {
         setError(`${part.oemPartNumber} is out of stock — it cannot be sold until stock is received.`);
         return;
       }
@@ -701,7 +806,7 @@ export function usePos(gateway: PosGateway) {
           } else if (prompt.kind === "discount") {
             if (!c) return false;
             const before = c.lines.reduce((sum, l) => sum + l.lineTotal, 0);
-            const next = report(await gateway.applyDiscount(c.id, prompt.percent, g));
+            const next = report(await (prompt.fixedAmount == null ? gateway.applyDiscount(c.id, prompt.percent, g) : gateway.applyFixedDiscount(c.id, prompt.fixedAmount, g)));
             if (!next) return false;
             const after = next.lines.reduce((sum, l) => sum + l.lineTotal, 0);
             setCart(next);
@@ -730,7 +835,7 @@ export function usePos(gateway: PosGateway) {
           setCart(null);
           setDiscount(null);
           setNotice(`Sale voided${by}.`);
-        } else if (prompt.kind === "discount") setNotice(`${prompt.percent}% discount applied${by}.`);
+        } else if (prompt.kind === "discount") setNotice(prompt.fixedAmount == null ? `${prompt.percent}% discount applied${by}.` : `Fixed discount of ${prompt.fixedAmount.toFixed(2)} ${c?.currency ?? ""} applied${by}.`);
         else if (prompt.kind === "override") setNotice(`Price for ${prompt.lineName} overridden${by}.`);
         else setNotice(`Refund posted for ${prompt.documentNumber ?? "the sale"}${by}.`);
         setManagerPrompt(null);
@@ -896,8 +1001,15 @@ export function usePos(gateway: PosGateway) {
       const c = cartRef.current;
       if (!c || c.lines.length === 0 || !guardOnline()) return false;
       if (checkoutRef.current && checkoutRef.current.cartId === c.id) return true;
+      if (c.checkoutOrderId) { setError("Review the existing payment reservation under Recovery before continuing."); return false; }
       if (!checkoutKeys.current || checkoutKeys.current.cartId !== c.id) {
         checkoutKeys.current = { cartId: c.id, requestId: crypto.randomUUID(), paymentRequestId: crypto.randomUUID() };
+      }
+      if (userId && !gateway.isPreview) {
+        try {
+          const previous = readResume(userId);
+          if (previous) sessionStorage.setItem(resumeKey(userId), JSON.stringify({ ...previous, checkoutKeys: checkoutKeys.current }));
+        } catch { /* server checkout remains idempotent */ }
       }
       setBusy(true);
       try {
@@ -915,7 +1027,7 @@ export function usePos(gateway: PosGateway) {
         setBusy(false);
       }
     },
-    [gateway, guardOnline, report],
+    [gateway, guardOnline, report, userId],
   );
 
   /** Cash, card/bank, store credit: one idempotent settlement; a dropped answer is retried with the same key. */
@@ -1014,8 +1126,10 @@ export function usePos(gateway: PosGateway) {
     setCheckout(null);
     setSplit(null);
     checkoutKeys.current = null;
+    const c = cartRef.current;
+    if (c?.checkoutOrderId) void gateway.loadCart(c.id).then((r) => { if (r.ok && cartRef.current?.id === c.id) setCart(r.data); });
     setNotice("The payment reservation expired. The sale is unchanged; continue to payment to reserve it again.");
-  }, []);
+  }, [gateway]);
 
   useEffect(() => {
     const at = checkout?.status.reservationExpiresAt ? Date.parse(checkout.status.reservationExpiresAt) : NaN;
@@ -1034,6 +1148,8 @@ export function usePos(gateway: PosGateway) {
       setBusy(true);
       try {
         if (!report(await gateway.cancelCheckout(co.orderId, reason))) return false;
+        const refreshed = await gateway.loadCart(co.cartId);
+        if (refreshed.ok) setCart(refreshed.data);
         setCheckout(null);
         checkoutKeys.current = null;
         return true;
@@ -1307,6 +1423,11 @@ export function usePos(gateway: PosGateway) {
   const releaseOrder = useCallback(
     async (orderId: string, reason: string): Promise<boolean> => {
       if (!report(await gateway.cancelCheckout(orderId, reason))) return false;
+      const current = cartRef.current;
+      if (current?.checkoutOrderId === orderId || (current && checkoutRef.current?.orderId === orderId)) {
+        const refreshed = await gateway.loadCart(current.id);
+        if (refreshed.ok) setCart(refreshed.data);
+      }
       if (checkoutRef.current?.orderId === orderId) {
         setCheckout(null);
         checkoutKeys.current = null;
@@ -1337,11 +1458,13 @@ export function usePos(gateway: PosGateway) {
       }
       const next = report(await gateway.resumeCart(cartId));
       if (next) {
+        if (next.vehicle) await applyVehicle(next.vehicle);
+        else clearVehicle();
         setCart(next);
         setDestination("home");
       }
     },
-    [gateway, report],
+    [gateway, report, applyVehicle, clearVehicle],
   );
 
   const quoteCurrent = useCallback(
@@ -1363,11 +1486,13 @@ export function usePos(gateway: PosGateway) {
       }
       const next = report(await gateway.convertQuotation(quotationId));
       if (next) {
+        if (next.vehicle) await applyVehicle(next.vehicle);
+        else clearVehicle();
         setCart(next);
         setDestination("home");
       }
     },
-    [gateway, report],
+    [gateway, report, applyVehicle, clearVehicle],
   );
 
   // Pins beyond parts: vehicle (model) and category, both from anywhere they render (blueprint §7.2)
@@ -1410,6 +1535,9 @@ export function usePos(gateway: PosGateway) {
 
   return {
     gateway,
+    restoring,
+    epcSelection,
+    setEpcSelection,
     isPreview: gateway.isPreview,
     companion,
     pairCompanion,

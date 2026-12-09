@@ -1,0 +1,65 @@
+# Native Nissan Edge worker scheduling
+
+Source candidate only; this directory does not install or enable any service.
+No DIAL service or orchestrator is required.
+
+The four AI/CRM timers mirror the seeded schedule registry and the documented
+Africa/Harare time zone. The three other polling cadences are explicit initial
+operational defaults: SMS every five minutes, receipts every five minutes
+offset by two minutes, payroll hourly at minute ten. These defaults must be
+reconciled with the live business configuration before enabling a timer.
+
+The service runs as the dedicated unprivileged system account. The operator
+installs the runner read-only at /opt/nissan-gtr/worker-scheduler/runner.py,
+the sysusers definition, the service template and selected timers using the
+host's ordinary native release procedure. The three credential files under
+/etc/nissan-gtr/worker-credentials must be privately provisioned from the
+qualified Nissan project: anon-key, anon-key-sha256 and worker-secret.
+Use systemd LoadCredential to expose them only to the service. Never put the
+worker secret or server-role key in a browser, command line, journal or Git.
+The runner does not accept a service-role key or a configurable remote URL.
+The gateway still performs JWT signature validation and the Edge worker
+still checks its own shared secret.
+
+Before enabling any timer, verify the actual HTTPS endpoint, enrolled project
+identity, gateway key fingerprint, worker authentication, appropriate provider
+credentials, database due-item behavior, business policy and a bounded live
+acceptance. Install but do not enable workers whose dependencies are not
+qualified. Reconcile the active AI/CRM timer selection against the current
+ai_worker_schedules registry; disabled registry entries must have disabled
+timers. Cron metadata is not evidence that the timer runs.
+
+The private last-receipt file per worker records the schedule slot, the
+in-flight marker before HTTP, the sanitized aggregate response and outcome.
+A 200 response alone is not success. Stub, malformed or unknown batch
+outcomes cause a failed unit; subsequent attempts fail closed rather than
+repeating possibly committed payroll or external messages. SMS worker v2
+receipts separately count provider submissions, explicit rejections and
+durably quarantined uncertain rows. Once every claimed row's disposition is
+committed, subsequent schedule slots can process other rows. The scheduler
+records the counts (including failures); submission does not mean carrier
+delivery. Monitor rejected and uncertain counts and reconcile quarantined
+attempts. Older ambiguous partial receipts and other workers retain the
+previous fail-closed behavior.
+When the worker outcome is ambiguous, inspect actual database run/outbox/
+provider evidence. Use the runner's --reconciled-slot and --evidence options
+under the dedicated account to record the exact reconciled receipt, not to
+replay that slot. Never simply delete a state file to force a retry.
+The service journal retains individual runs; retain its history and configure
+failure alerting in the normal host monitoring system.
+
+The persistent systemd timers catch up at the most recent missed schedule
+period; the database remains responsible for finding due items. The runner
+rejects clock rollback and repeated invocation of the same slot. It cannot
+guarantee exactly-once effects across a provider transaction and database
+commit, and deliberately blocks unknown effects for reconciliation.
+
+Forecasts require a concrete warehouse and chat notifications require a
+concrete message; they are not global timer jobs. Courier requests use the
+durable Temporal worker and do not need an extra generic timer.
+
+Offline verification:
+    python3 scripts/tests/test_native_worker_scheduler.py -v
+
+The test uses synthetic credentials and a mock transport only. No real provider
+messages, payroll funding or production configuration are tested or activated.

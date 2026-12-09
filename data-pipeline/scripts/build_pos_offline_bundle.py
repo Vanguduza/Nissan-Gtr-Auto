@@ -19,8 +19,11 @@ The build is resumable: finished packs are recorded in ``--work/state.json`` and
 Use one designated publisher per release. Preview runs use separate state and object prefixes;
 sealed generations are immutable. Retain old generations for existing signed download links.
 
-Database access is either PostgREST (SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY) or the Supabase
-Management API SQL endpoint (SUPABASE_ACCESS_TOKEN + SUPABASE_PROJECT_REF). R2 credentials as
+Production database access is PostgREST on https://api.nissangtrauto.co.zw
+(SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY). The historical Supabase Management API
+source is available only for explicit image-limited recovery previews
+(--legacy-cloud-preview --limit-images N); it cannot publish the production manifest.
+R2 credentials as
 CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_R2_ACCESS_KEY_ID / CLOUDFLARE_R2_SECRET_ACCESS_KEY (bucket from the
 release row). Never commit credentials; pass them through the environment only.
 
@@ -58,6 +61,8 @@ FORMAT = "gtr-pos-offline/1"
 ROUTE_BUCKETS = 64
 PACK_TARGET_BYTES = 128 * 1024 * 1024
 PAGE = 1000
+PRODUCTION_ORIGIN = "https://api.nissangtrauto.co.zw"
+LOCAL_ORIGINS = {"http://127.0.0.1:54321", "http://localhost:54321"}
 
 
 def fnv1a32(text: str) -> int:
@@ -259,6 +264,25 @@ def pages_of(obj: dict) -> list[str]:
     return [str(p) for p in pages] if isinstance(pages, list) and pages else [obj["object_key"]]
 
 
+def catalog_source(env, *, legacy_cloud_preview=False, limit_images=None) -> Catalog:
+    """Choose the source explicitly, never let old cloud credentials override production."""
+    if legacy_cloud_preview:
+        if limit_images is None or limit_images < 0:
+            raise ValueError("Legacy cloud reads require an image-limited preview")
+        token = env.get("SUPABASE_ACCESS_TOKEN")
+        ref = env.get("SUPABASE_PROJECT_REF")
+        if not token or not ref or len(ref) != 20 or not ref.isascii() or not ref.isalnum():
+            raise ValueError("Legacy preview requires an explicit management token and project ref")
+        return Catalog(None, ManagementSql(token, ref))
+    url = env.get("SUPABASE_URL", "").strip().removesuffix("/")
+    key = env.get("SUPABASE_SERVICE_ROLE_KEY")
+    if not key:
+        raise ValueError("Set the server-only SUPABASE_SERVICE_ROLE_KEY")
+    if url != PRODUCTION_ORIGIN and not (limit_images is not None and limit_images >= 0 and url in LOCAL_ORIGINS):
+        raise ValueError("Use the self-hosted API origin; loopback is preview-only")
+    return Catalog(Supabase(url, key), None)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--work", required=True, help="Local working directory (resumable state + one pack at a time)")
@@ -267,13 +291,15 @@ def main() -> int:
     ap.add_argument("--limit-images", type=int, default=None, help="Testing only: cap the number of images")
     ap.add_argument("--pack-mb", type=int, default=PACK_TARGET_BYTES // (1024 * 1024),
                     help="Pack size; smaller packs save progress more often (a rerun resumes after the last full pack)")
+    ap.add_argument("--legacy-cloud-preview", action="store_true",
+                    help="Explicit historical cloud-source recovery preview; requires --limit-images")
     args = ap.parse_args()
 
     env = os.environ
-    if env.get("SUPABASE_ACCESS_TOKEN") and env.get("SUPABASE_PROJECT_REF"):
-        db = Catalog(None, ManagementSql(env["SUPABASE_ACCESS_TOKEN"], env["SUPABASE_PROJECT_REF"]))
-    else:
-        db = Catalog(Supabase(env["SUPABASE_URL"], env["SUPABASE_SERVICE_ROLE_KEY"]), None)
+    try:
+        db = catalog_source(env, legacy_cloud_preview=args.legacy_cloud_preview, limit_images=args.limit_images)
+    except ValueError as exc:
+        ap.error(str(exc))
 
     def make_r2(release: dict) -> R2:
         return R2(

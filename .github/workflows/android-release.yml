@@ -25,6 +25,8 @@ jobs:
       RELEASE_APP: ${{ inputs.app }}
       SUPABASE_URL: ${{ vars.GTR_ANDROID_SUPABASE_URL }}
       SUPABASE_ANON_KEY: ${{ secrets.GTR_ANDROID_SUPABASE_ANON_KEY }}
+      GTR_PUBLIC_ANON_KEY_SHA256: ${{ vars.GTR_PUBLIC_ANON_KEY_SHA256 }}
+      GTR_SYNC_PUBLIC_URL: ${{ vars.GTR_SYNC_PUBLIC_URL }}
       GOOGLE_WEB_CLIENT_ID: ${{ vars.GTR_ANDROID_GOOGLE_WEB_CLIENT_ID }}
       ROUTING_BASE_URL: ${{ vars.GTR_ANDROID_ROUTING_BASE_URL }}
       MAPLIBRE_STYLE_URL: ${{ vars.GTR_ANDROID_MAPLIBRE_STYLE_URL }}
@@ -33,6 +35,7 @@ jobs:
       GTR_ANDROID_STORE_PASSWORD: ${{ secrets.GTR_ANDROID_STORE_PASSWORD }}
       GTR_ANDROID_KEY_ALIAS: ${{ secrets.GTR_ANDROID_KEY_ALIAS }}
       GTR_ANDROID_KEY_PASSWORD: ${{ secrets.GTR_ANDROID_KEY_PASSWORD }}
+      GTR_ANDROID_SIGNER_CERT_SHA256: ${{ vars.GTR_ANDROID_SIGNER_CERT_SHA256 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -47,6 +50,10 @@ jobs:
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      - name: Verify independent release signer pin and verifier regressions
+        run: |
+          python3 -c 'import os,re; assert re.fullmatch(r"[a-f0-9]{64}", os.environ.get("GTR_ANDROID_SIGNER_CERT_SHA256", "")), "Independent release certificate SHA256 required"'
+          python3 -m unittest discover -s scripts/tests -p test_android_signature_preflight.py -v
       - name: Resolve explicit app and signing inputs
         id: app
         env:
@@ -84,6 +91,11 @@ jobs:
         run: |
           sdkmanager --licenses < <(yes) >/dev/null
           sdkmanager 'platforms;android-34' 'platforms;android-36' 'build-tools;34.0.0' 'build-tools;35.0.0' 'build-tools;36.0.0'
+      - name: Obtain checksum-pinned Google bundletool
+        run: |
+          curl --fail --location --silent --show-error --max-time 120 --max-filesize 32515387 --output "$RUNNER_TEMP/bundletool.jar" https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar
+          printf '%s  %s\n' '378b5434cd1378bef6b2bc527b8c7f0ff2584b273830335bce54d6d0813c8584' "$RUNNER_TEMP/bundletool.jar" | sha256sum --check
+          python3 -m unittest discover -s scripts/tests -p test_android_package_identity.py -v
       - name: Build signed APKs and bundles
         working-directory: ${{ steps.app.outputs.directory }}
         run: bash ./gradlew $ANDROID_RELEASE_TASKS --no-daemon --console=plain
@@ -96,6 +108,14 @@ jobs:
           python3 scripts/android_artifact_manifest.py --app "$RELEASE_APP"
           --directory '${{ steps.app.outputs.directory }}/app/build/outputs'
           --output '${{ steps.app.outputs.directory }}/app/build/outputs/provenance.json' --build-type release
+      - name: Verify native release signatures against independent certificate pin
+        run: >-
+          python3 scripts/android_signature_preflight.py --app "$RELEASE_APP"
+          --artifact-dir '${{ steps.app.outputs.directory }}/app/build/outputs'
+          --certificate-sha256 "$GTR_ANDROID_SIGNER_CERT_SHA256"
+          --apksigner "$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner"
+          --aapt2 "$ANDROID_SDK_ROOT/build-tools/36.0.0/aapt2"
+          --bundletool "$RUNNER_TEMP/bundletool.jar"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ inputs.app }}-signed-release-${{ github.sha }}
@@ -104,6 +124,7 @@ jobs:
             ${{ steps.app.outputs.directory }}/app/build/outputs/bundle/**/*.aab
             ${{ steps.app.outputs.directory }}/app/build/outputs/provenance.json
             ${{ steps.app.outputs.directory }}/app/build/outputs/native-alignment.json
+            ${{ steps.app.outputs.directory }}/app/build/outputs/signatures.json
           if-no-files-found: error
       - name: Remove temporary signing material
         if: always()

@@ -93,10 +93,12 @@ def changed_files_between(base: str, head: str) -> list[str]:
 
 
 def diff_digest_staged() -> str:
+    # Full object IDs make new receipts independent of checkout size/core.abbrev.
     cp = git(
         "diff",
         "--cached",
         "--binary",
+        "--full-index",
         "--no-renames",
         "--",
         ".",
@@ -106,10 +108,15 @@ def diff_digest_staged() -> str:
     return hashlib.sha256(cp.stdout).hexdigest()
 
 
-def diff_digest_between(base: str, head: str) -> str:
+def diff_digest_between(base: str, head: str, *, schema_version: int = 2) -> str:
+    if type(schema_version) is not int or schema_version not in (1, 2):
+        raise ValueError("Unsupported ledger schema version")
+    # Schema 1 retains its original exact verification semantics.
+    # Schema 2 hashes a binary diff with full, unambiguous object IDs.
     cp = git(
         "diff",
         "--binary",
+        *(("--full-index",) if schema_version == 2 else ()),
         "--no-renames",
         base,
         head,
@@ -190,7 +197,7 @@ def record() -> int:
     digest = diff_digest_staged()
     parent = head_sha()
     entry = {
-        "schema_version": 1,
+        "schema_version": 2,
         "change_id": digest[:20],
         "recorded_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
         "branch_at_record": current_branch(),
@@ -254,8 +261,12 @@ def verify_ref(ref: str, visited: set[str] | None = None) -> int:
         print("BLOCKED: HEAD changes repository content but contains no automatic change-ledger entry", file=sys.stderr)
         return 20
 
-    expected_digest = diff_digest_between(parent, resolved)
     failures: list[str] = []
+    schema_version = entry.get("schema_version")
+    if type(schema_version) is not int or schema_version not in (1, 2):
+        print("BLOCKED: unsupported change-ledger schema version", file=sys.stderr)
+        return 21
+    expected_digest = diff_digest_between(parent, resolved, schema_version=schema_version)
     if entry.get("source_parent") != parent:
         failures.append(f"ledger source_parent={entry.get('source_parent')} but HEAD^1={parent}")
     if entry.get("diff_sha256") != expected_digest:

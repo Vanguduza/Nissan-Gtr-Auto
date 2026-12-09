@@ -146,7 +146,7 @@ function promptDetail(prompt: NonNullable<PosStore["managerPrompt"]>, pos: PosSt
     case "void":
       return "All lines on this sale will be voided.";
     case "discount":
-      return `${prompt.percent}% off every non-core line.`;
+      return prompt.fixedAmount == null ? `${prompt.percent}% off every non-core line.` : `${formatMoney(prompt.fixedAmount, pos.currency)} off the non-core lines (equivalent to ${prompt.percent.toFixed(2)}%).`;
     case "override":
       return `${prompt.lineName}: new unit price ${formatMoney(prompt.unitPrice, pos.currency)}.`;
     case "refund":

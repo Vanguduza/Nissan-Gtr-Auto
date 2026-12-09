@@ -564,6 +564,16 @@ export class OfflineCatalog {
     );
   }
 
+  getThumbnail(ref: EpcDiagramRef): Promise<PosResult<string | null>> {
+    return this.attempt("Could not load the image offline.", async () => {
+      if (!ref.id) return null;
+      const route = await this.route(ref.id);
+      if (!route?.i) return null;
+      // Each gallery card owns and revokes its own object URL.
+      return URL.createObjectURL(new Blob([(await this.readLoc(route.i)) as BlobPart], { type: "image/png" }));
+    });
+  }
+
   getDiagram(ref: EpcDiagramRef): Promise<PosResult<EpcDiagram>> {
     return this.attempt("Could not load the diagram offline.", async () => {
       if (!ref.id) throw new Error("This diagram is not in the catalogue.");

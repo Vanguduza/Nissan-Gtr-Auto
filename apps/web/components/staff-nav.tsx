@@ -57,6 +57,7 @@ const staffNavIcons: Record<string, LucideIcon> = {
   warranty: ShieldCheck,
   chat: MessageCircle,
   analytics: BarChart3,
+  "/staff/intelligence": BarChart3,
   procurement: PackageSearch,
   "/staff/warehouse": Warehouse,
   "/staff/warehouse/insights": BarChart3,

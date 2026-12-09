@@ -53,6 +53,47 @@ class LedgerIntegrityTest(unittest.TestCase):
         self.record("recorded")
         self.assertEqual(self.verify(), 0)
 
+    def test_v2_digest_independent_of_object_abbreviation(self) -> None:
+        self.git("config", "core.abbrev", "7")
+        self.record("stable digest")
+        entry = guard.read_last_ledger_entry()
+        self.assertEqual(entry["schema_version"], 2)
+        parent = self.git("rev-parse", "HEAD^")
+        first = guard.diff_digest_between(parent, "HEAD")
+        legacy_first = guard.diff_digest_between(parent, "HEAD", schema_version=1)
+        self.git("config", "core.abbrev", "12")
+        self.assertEqual(guard.diff_digest_between(parent, "HEAD"), first)
+        self.assertNotEqual(guard.diff_digest_between(parent, "HEAD", schema_version=1), legacy_first)
+        self.assertEqual(self.verify(), 0)
+
+    def test_v1_exact_verification_retained(self) -> None:
+        self.git("config", "core.abbrev", "7")
+        (self.root / "app.txt").write_text("legacy source\n")
+        self.git("add", "app.txt")
+        parent = self.git("rev-parse", "HEAD")
+        diff = subprocess.check_output(["git", "diff", "--cached", "--binary", "--no-renames", "--", "."], cwd=self.root)
+        import hashlib
+        digest = hashlib.sha256(diff).hexdigest()
+        guard.append_ledger({
+            "schema_version": 1, "source_parent": parent, "change_id": digest[:20],
+            "diff_sha256": digest, "changed_files": ["app.txt"],
+        })
+        self.git("commit", "-m", "legacy recorded source")
+        self.assertEqual(self.verify(), 0)
+        self.git("config", "core.abbrev", "12")
+        self.assertEqual(self.verify(), 21)
+
+    def test_unknown_ledger_schema_rejected(self) -> None:
+        (self.root / "app.txt").write_text("unknown schema\n")
+        self.git("add", "app.txt")
+        digest = guard.diff_digest_staged()
+        guard.append_ledger({
+            "schema_version": 999, "source_parent": self.git("rev-parse", "HEAD"),
+            "change_id": digest[:20], "diff_sha256": digest, "changed_files": ["app.txt"],
+        })
+        self.git("commit", "-m", "unsupported receipt")
+        self.assertEqual(self.verify(), 21)
+
     def test_unrecorded_source_is_rejected(self) -> None:
         self.record("recorded")
         (self.root / "app.txt").write_text("unrecorded\n")

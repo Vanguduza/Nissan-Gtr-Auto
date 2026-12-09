@@ -28,7 +28,7 @@ BEGIN
  PERFORM public.post_stock_receipt(v_main,'settlement fixture',jsonb_build_array(jsonb_build_object(
   'stock_item_id',v_item,'uom_id',v_uom,'qty',20,'unit_cost',10,'currency','USD','valuation_method','FIFO')));
 
- FOREACH v_provider IN ARRAY ARRAY['contipay','paynow'] LOOP
+ FOREACH v_provider IN ARRAY ARRAY['contipay','paynow','ecocash'] LOOP
   PERFORM pg_temp.payment_actor(v_admin);
   v_cart:=public.create_pos_cart(v_main,v_customer,'USD','immediate');
   PERFORM public.add_cart_line(v_cart,v_item,v_uom,1);
@@ -37,6 +37,8 @@ BEGIN
   v_external:='SETTLE-RECON-'||v_provider||'-'||v_invoice::TEXT;
   IF v_provider='contipay' THEN
    v_intent:=public.create_customer_contipay_intent(v_invoice,'ecocash',v_external,40);
+  ELSIF v_provider='ecocash' THEN
+   v_intent:=public.create_customer_ecocash_intent(v_invoice,'263770000001','other',v_external,40);
   ELSE
    v_intent:=public.create_customer_paynow_intent(v_invoice,'ecocash',v_external,40);
   END IF;
@@ -44,6 +46,9 @@ BEGIN
   IF v_provider='contipay' THEN
    v_payment:=public.mark_contipay_settled(v_external,'hash-'||v_external,'provider-test',NULL);
    v_retry:=public.mark_contipay_settled(v_external,'hash-'||v_external,'provider-test',NULL);
+  ELSIF v_provider='ecocash' THEN
+   v_payment:=public.mark_ecocash_settled(v_external,'hash-'||v_external,'provider-test',NULL);
+   v_retry:=public.mark_ecocash_settled(v_external,'hash-'||v_external,'provider-test',NULL);
   ELSE
    v_payment:=public.mark_paynow_settled(v_external,'hash-'||v_external,'provider-test',NULL);
    v_retry:=public.mark_paynow_settled(v_external,'hash-'||v_external,'provider-test',NULL);

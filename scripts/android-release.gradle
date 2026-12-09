@@ -53,6 +53,8 @@ def productionConfiguration = tasks.register('verifyAndroidReleaseConfiguration'
     }
     environment 'SUPABASE_URL', value('SUPABASE_URL')
     environment 'SUPABASE_ANON_KEY', value('SUPABASE_ANON_KEY')
+    environment 'GTR_PUBLIC_ANON_KEY_SHA256', value('GTR_PUBLIC_ANON_KEY_SHA256')
+    environment 'GTR_SYNC_PUBLIC_URL', value('GTR_SYNC_PUBLIC_URL')
     environment 'RPC_FORCE_FAKE', value('rpc.forceFake') ?: value('RPC_FORCE_FAKE')
     environment 'GOOGLE_WEB_CLIENT_ID', value('GOOGLE_WEB_CLIENT_ID') ?: value('GOOGLE_SERVER_CLIENT_ID')
     environment 'ROUTING_BASE_URL', value('ROUTING_BASE_URL') ?: value('OSRM_URL')

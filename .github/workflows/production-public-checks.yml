@@ -11,7 +11,8 @@ jobs:
     environment: Production
     runs-on: ubuntu-latest
     env:
-      NEXT_PUBLIC_SUPABASE_URL: https://bicyjghgdnzlnjqxzoud.supabase.co
+      NEXT_PUBLIC_SUPABASE_URL: https://api.nissangtrauto.co.zw
+      GTR_PUBLIC_ANON_KEY_SHA256: ${{ vars.GTR_PUBLIC_ANON_KEY_SHA256 }}
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

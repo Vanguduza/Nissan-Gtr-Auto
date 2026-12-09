@@ -287,8 +287,8 @@ function Destination({
   }
 }
 
-export function PosApp({ gateway, offline = null }: { gateway: PosGateway; offline?: OfflineCatalog | null }) {
-  const pos = usePos(gateway);
+export function PosApp({ gateway, offline = null, userId = null }: { gateway: PosGateway; offline?: OfflineCatalog | null; userId?: string | null }) {
+  const pos = usePos(gateway, userId);
   const [portal, setPortal] = useState(false);
   const [paying, setPaying] = useState(false);
   const [quoting, setQuoting] = useState(false);
@@ -296,6 +296,8 @@ export function PosApp({ gateway, offline = null }: { gateway: PosGateway; offli
   const [paper, setPaper] = useState<"80mm" | "A4">("80mm");
 
   const { windowClass, cartMode } = useWindowClass();
+
+  if (pos.restoring) return <div role="status" className={styles.emptyCard}>{pos.error || "Restoring your POS session…"}{pos.error ? <button type="button" className={styles.softButton} onClick={() => window.location.reload()}>Retry</button> : null}</div>;
 
   return (
     <div className={styles.root} data-window={windowClass} data-cart={cartMode}>

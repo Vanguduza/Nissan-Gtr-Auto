@@ -11,7 +11,6 @@
     "allowImportingTsExtensions": true
   },
   "include": [
-    "src/workflow-types.ts",
-    "src/workflows/**/*.ts"
+    "src/**/*.ts"
   ]
 }

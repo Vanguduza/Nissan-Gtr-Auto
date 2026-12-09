@@ -1,13 +1,16 @@
 package co.zw.nissangtr.bridges.maps
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.*
 import java.net.HttpURLConnection
-import java.net.URL
+import java.net.URI
+import kotlin.math.roundToInt
 
 /**
- * Keyless driving-route client for an OSRM-compatible endpoint.
- * Defaults to the public OSRM router and can be pointed at a self-hosted service.
+ * Driving-route client for an OSRM-compatible endpoint. The public demo default
+ * is for debug/development; the application release gate requires configured HTTPS.
  */
 class DirectionsRouteFetcher(
     private val baseUrl: String = DEFAULT_ROUTING_BASE_URL,
@@ -21,98 +24,100 @@ class DirectionsRouteFetcher(
     ): RouteFetchResult = withContext(Dispatchers.IO) {
         try {
             val points = listOf(origin) + waypoints + destination
+            require(points.size <= 100) { "Too many route coordinates" }
+            val root = URI(baseUrl.trim().trimEnd('/'))
+            require(root.scheme in setOf("http", "https") && root.host != null &&
+                root.userInfo == null && root.query == null && root.fragment == null) {
+                "Invalid routing endpoint"
+            }
             val coordinates = points.joinToString(";") { "${it.longitude},${it.latitude}" }
-            val root = baseUrl.trim().trimEnd('/')
-            val url = URL(
-                "$root/$coordinates?overview=full&geometries=geojson&steps=false",
-            )
+            val url = URI("$root/$coordinates?overview=full&geometries=geojson&steps=false").toURL()
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 connectTimeout = connectTimeoutMs
                 readTimeout = readTimeoutMs
+                instanceFollowRedirects = false
                 requestMethod = "GET"
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("User-Agent", "NissanGTRAuto-Android/1.0")
             }
-            val status = conn.responseCode
-            val stream = if (status in 200..299) conn.inputStream else conn.errorStream
-            val body = try {
-                stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            try {
+                val status = conn.responseCode
+                if (status !in 200..299) {
+                    return@withContext RouteFetchResult.Failed("Routing HTTP $status")
+                }
+                val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                    val result = StringBuilder()
+                    val buffer = CharArray(4096)
+                    while (true) {
+                        val count = reader.read(buffer)
+                        if (count < 0) break
+                        require(result.length + count <= MAX_BODY) { "Routing response too large" }
+                        result.append(buffer, 0, count)
+                    }
+                    result.toString()
+                }
+                parseDirectionsJson(body)
             } finally {
                 conn.disconnect()
             }
-            if (status !in 200..299) {
-                return@withContext RouteFetchResult.Failed("Routing HTTP $status")
-            }
-            parseDirectionsJson(body)
-        } catch (e: Exception) {
-            RouteFetchResult.Failed(e.message ?: "Routing request failed")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            RouteFetchResult.Failed("Routing request failed")
         }
     }
 
     companion object {
         const val DEFAULT_ROUTING_BASE_URL =
             "https://router.project-osrm.org/route/v1/driving"
+        private const val MAX_BODY = 8 * 1024 * 1024
+        private const val MAX_POINTS = 100_000
 
-        /** Parse OSRM route JSON without adding a JSON dependency to this bridge. */
-        fun parseDirectionsJson(body: String): RouteFetchResult {
-            val code = stringField(body, "code") ?: ""
-            if (code != "Ok") {
-                val message = stringField(body, "message") ?: code.ifBlank { "UNKNOWN" }
-                return RouteFetchResult.Failed("Routing: $message")
-            }
-            val routesIndex = body.indexOf("\"routes\"")
-            if (routesIndex < 0) return RouteFetchResult.Failed("Routing: routes missing")
-            val routeBody = body.substring(routesIndex)
-            val distance = numberField(routeBody, "distance")?.toInt()
-            val duration = numberField(routeBody, "duration")?.toInt()
-            val geometryIndex = routeBody.indexOf("\"geometry\"")
-            if (geometryIndex < 0) return RouteFetchResult.Failed("Routing: geometry missing")
-            val coordinatesJson = extractArrayAfterKey(routeBody.substring(geometryIndex), "coordinates")
-                ?: return RouteFetchResult.Failed("Routing: coordinates missing")
-            val pairRegex = Regex(
-                """\[\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*]""",
-            )
-            val points = pairRegex.findAll(coordinatesJson).mapNotNull { match ->
-                val lon = match.groupValues[1].toDoubleOrNull()
-                val lat = match.groupValues[2].toDoubleOrNull()
-                if (lat == null || lon == null) null else runCatching { MapLatLng(lat, lon) }.getOrNull()
-            }.toList()
-            if (points.size < 2) return RouteFetchResult.Failed("Routing: empty geometry")
-
-            return RouteFetchResult.Ok(
-                DrivingRoute(
-                    points = points,
-                    distanceMeters = distance,
-                    durationSeconds = duration,
-                    summary = "OSRM",
-                ),
-            )
+        private fun numeric(value: JsonElement?): Double {
+            val primitive = value as? JsonPrimitive ?: error("Invalid numeric field")
+            require(!primitive.isString)
+            return primitive.doubleOrNull?.takeIf { it.isFinite() } ?: error("Invalid numeric field")
         }
 
-        private fun stringField(body: String, key: String): String? =
-            Regex(""""${Regex.escape(key)}"\s*:\s*"([^"]*)"""")
-                .find(body)?.groupValues?.getOrNull(1)
+        private fun metric(value: JsonElement?): Int {
+            val number = numeric(value)
+            require(number in 0.0..Int.MAX_VALUE.toDouble())
+            return number.roundToInt()
+        }
 
-        private fun numberField(body: String, key: String): Double? =
-            Regex(""""${Regex.escape(key)}"\s*:\s*(-?\d+(?:\.\d+)?)""")
-                .find(body)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
-
-        private fun extractArrayAfterKey(body: String, key: String): String? {
-            val keyIndex = body.indexOf("\"$key\"")
-            if (keyIndex < 0) return null
-            val start = body.indexOf('[', keyIndex)
-            if (start < 0) return null
-            var depth = 0
-            for (i in start until body.length) {
-                when (body[i]) {
-                    '[' -> depth += 1
-                    ']' -> {
-                        depth -= 1
-                        if (depth == 0) return body.substring(start, i + 1)
-                    }
+        /** Parse only the first complete route, never values from nested legs or later routes. */
+        fun parseDirectionsJson(body: String): RouteFetchResult {
+            return try {
+                require(body.length <= MAX_BODY)
+                val root = Json.parseToJsonElement(body).jsonObject
+                val code = root["code"]?.jsonPrimitive?.contentOrNull
+                if (code != "Ok") {
+                    val message = root["message"]?.jsonPrimitive?.contentOrNull
+                    return RouteFetchResult.Failed("Routing: ${(message ?: code ?: "UNKNOWN").take(160)}")
                 }
+                val route = root.getValue("routes").jsonArray.first().jsonObject
+                val geometry = route.getValue("geometry").jsonObject
+                val type = geometry["type"]
+                require(type == null || (type is JsonPrimitive && type.isString && type.content == "LineString"))
+                val coordinates = geometry.getValue("coordinates").jsonArray
+                require(coordinates.size in 2..MAX_POINTS)
+                val points = coordinates.map { value ->
+                    val pair = value.jsonArray
+                    require(pair.size == 2)
+                    MapLatLng(numeric(pair[1]), numeric(pair[0]))
+                }
+                RouteFetchResult.Ok(
+                    DrivingRoute(
+                        points = points,
+                        distanceMeters = metric(route["distance"]),
+                        durationSeconds = metric(route["duration"]),
+                        summary = "OSRM",
+                    ),
+                )
+            } catch (_: Exception) {
+                RouteFetchResult.Failed("Routing: invalid or incomplete response")
             }
-            return null
         }
     }
 }
+

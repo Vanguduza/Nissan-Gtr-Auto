@@ -1,0 +1,24 @@
+[Unit]
+Description=Nissan GTR scheduled Edge worker (%i)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=nissan-gtr-worker
+Group=nissan-gtr-worker
+StateDirectory=nissan-gtr-worker
+StateDirectoryMode=0700
+UMask=0077
+LoadCredential=anon-key:/etc/nissan-gtr/worker-credentials/anon-key
+LoadCredential=anon-key-sha256:/etc/nissan-gtr/worker-credentials/anon-key-sha256
+LoadCredential=worker-secret:/etc/nissan-gtr/worker-credentials/worker-secret
+ExecStart=/usr/bin/python3 /opt/nissan-gtr/worker-scheduler/runner.py %i
+TimeoutStartSec=4min
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+StandardOutput=journal
+StandardError=journal

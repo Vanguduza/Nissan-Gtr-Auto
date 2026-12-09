@@ -17,12 +17,13 @@ Vercel **Root Directory** must be `apps/web` (see `apps/web/vercel.json`).
 
 ## 2. Environment variables
 
-Use the active hosted project `bicyjghgdnzlnjqxzoud`. Never put service-role or Cloudflare R2 credentials in Vercel browser/public variables.
+The self-hosted release target is `https://api.nissangtrauto.co.zw`. The previous hosted project remains available for rollback until cutover is verified. Never put service-role or Cloudflare R2 credentials in Vercel browser/public variables.
 
 | Name | Value |
 |------|--------|
-| `NEXT_PUBLIC_SUPABASE_URL` | `https://bicyjghgdnzlnjqxzoud.supabase.co` |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | replacement project publishable/anon key |
+| `NEXT_PUBLIC_SUPABASE_URL` | `https://api.nissangtrauto.co.zw` |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | matching self-hosted public anon JWT |
+| `GTR_PUBLIC_ANON_KEY_SHA256` | independently verified fingerprint of that exact public key |
 | `NEXT_PUBLIC_SITE_URL` | `https://nissangtrauto.co.zw` or the active `*.vercel.app` URL before DNS cutover |
 
 Optional: `NEXT_PUBLIC_DEFAULT_WAREHOUSE_ID`, `NEXT_PUBLIC_ZIG_EXCHANGE_RATE`, `NEXT_PUBLIC_MAP_STYLE_URL`.
@@ -59,7 +60,7 @@ Local `pnpm --filter @gtr/web dev` does not update production.
 
 ## 5. Supabase Auth URLs
 
-Configure the **replacement** Supabase project Authentication → URL configuration:
+Configure the native self-hosted Auth Site URL and approved redirect allow-list:
 
 - `https://<project>.vercel.app/auth/callback`
 - `https://nissangtrauto.co.zw/auth/callback`
@@ -67,9 +68,9 @@ Configure the **replacement** Supabase project Authentication → URL configurat
 
 If Google OAuth is enabled, the provider callback is:
 
-`https://bicyjghgdnzlnjqxzoud.supabase.co/auth/v1/callback`
+`https://api.nissangtrauto.co.zw/auth/v1/callback`
 
-All hosted Auth Site URL / redirects must use HTTPS.
+All non-local Auth Site URL / redirects must use HTTPS.
 
 ## 6. Production cutover gate
 
@@ -81,7 +82,7 @@ Do not point production DNS/users at a build solely because it compiled. Confirm
 - staff and customer critical E2E paths pass;
 - no client bundle contains service-role or R2 credentials.
 
-The retired project `gylrgwqyuiwkyykardwc` must not be deleted until these gates are green.
+Preserve the previous hosted projects until all application traffic has moved, authenticated business flows are verified, and rollback retention/decommission is explicitly accepted.
 
 ## 7. Build and acceptance evidence
 

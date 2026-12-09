@@ -4,18 +4,14 @@
 from __future__ import annotations
 
 import argparse
-import base64
-import json
-import math
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
-import time
 from urllib.parse import urlparse
 
-CANONICAL_SUPABASE_HOST = "bicyjghgdnzlnjqxzoud.supabase.co"
+from self_hosted_client_contract import HOST as CANONICAL_SUPABASE_HOST, origin_valid, anon_key_valid, fingerprint_valid
 # https://developer.android.com/google/play/requirements/target-sdk (2026-10-28)
 MINIMUM_STORE_TARGET = 36
 APPLICATIONS = {"customer-android", "management-android", "delivery-android"}
@@ -28,27 +24,8 @@ SIGNING_VARIABLES = (
 
 
 def public_key_valid(key: str) -> bool:
-    """Accept publishable keys or legacy anon JWTs, never a secret/service token."""
-    if re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]{20,}", key):
-        return not any(part in key.lower() for part in ("example", "placeholder", "your_key"))
-    try:
-        header, payload, signature = key.split(".")
-        if not header or not signature:
-            return False
-        claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
-        if not isinstance(claims, dict):
-            return False
-        expiry = claims.get("exp")
-        return (
-            claims.get("role") == "anon"
-            and claims.get("ref") == CANONICAL_SUPABASE_HOST.split(".")[0]
-            and isinstance(expiry, (int, float))
-            and not isinstance(expiry, bool)
-            and math.isfinite(expiry)
-            and expiry > time.time()
-        )
-    except (ValueError, TypeError, OverflowError, json.JSONDecodeError):
-        return False
+    """Accept only the exact self-hosted project's unexpired public anon JWT."""
+    return anon_key_valid(key)
 
 
 def https_endpoint(value: str) -> bool:
@@ -70,10 +47,13 @@ def https_endpoint(value: str) -> bool:
 def configuration_errors(app: str, config: dict[str, str]) -> list[str]:
     errors: list[str] = []
     url = config.get("SUPABASE_URL", "").strip()
-    if not https_endpoint(url) or urlparse(url).hostname != CANONICAL_SUPABASE_HOST:
+    if not origin_valid(url):
         errors.append("SUPABASE_URL must select the canonical HTTPS project.")
-    if not public_key_valid(config.get("SUPABASE_ANON_KEY", "").strip()):
-        errors.append("SUPABASE_ANON_KEY must be a public publishable key or an unexpired anon JWT.")
+    key = config.get("SUPABASE_ANON_KEY", "").strip()
+    if not public_key_valid(key):
+        errors.append("SUPABASE_ANON_KEY must be the approved self-hosted project's unexpired anon JWT.")
+    elif not fingerprint_valid(key, config.get("GTR_PUBLIC_ANON_KEY_SHA256", "")):
+        errors.append("SUPABASE_ANON_KEY must match the independently supplied release fingerprint.")
     if config.get("RPC_FORCE_FAKE", "").strip().lower() not in {"", "false", "0"}:
         errors.append("RPC_FORCE_FAKE must be disabled for Release.")
     try:
@@ -86,6 +66,15 @@ def configuration_errors(app: str, config: dict[str, str]) -> list[str]:
         client_id = config.get("GOOGLE_WEB_CLIENT_ID", "").strip()
         if not re.fullmatch(r"[0-9]+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com", client_id):
             errors.append("GOOGLE_WEB_CLIENT_ID must configure the customer Google sign-in client.")
+    if app == "management-android":
+        sync = config.get("GTR_SYNC_PUBLIC_URL", "").strip()
+        # Blank preserves the existing authorized RPC-only mode. A configured
+        # sync origin must match the management app's explicit build contract.
+        if sync and (
+            not re.fullmatch(r"https://[a-z0-9-]+\.nissangtrauto\.co\.zw", sync)
+            or sync == "https://api.nissangtrauto.co.zw"
+        ):
+            errors.append("GTR_SYNC_PUBLIC_URL must be a dedicated HTTPS sync origin.")
     if app == "delivery-android":
         route = config.get("ROUTING_BASE_URL", "").strip()
         if not https_endpoint(route) or urlparse(route).hostname == "router.project-osrm.org":

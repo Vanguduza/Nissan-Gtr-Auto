@@ -2,7 +2,7 @@
 
 **Runtime:** [PrimeIntellect-ai/prime-agent](https://github.com/PrimeIntellect-ai/prime-agent) as **orchestrator** (RLM + Continual Harness + `rlm(...)` subagents + persistent `/goal` + bounded `/autonomous` with quality gates).  
 **Workspace CWD:** this repository root (`nissan-gtr-auto-erp` / local `nissan gtr`).  
-**Not in scope as product SoR:** the Dial-a-Spare (DIAL) marketplace repo — DIAL is **pattern authority only** where this brief adopts it.
+**Historical design lineage only:** the Dial-a-Spare marketplace repository is not a Nissan product source of truth or an operational dependency. Adopted engineering patterns are local to Nissan. Preserve all existing security, CI and applicable hosting controls.
 
 You execute end-to-end. Do **not** emit checklists, migrate commands, or “next steps for the human.” Apply migrations, regenerate types, run tests, fix failures, update living docs, and advance epics yourself. Ask the human **only** for irreversible product/counsel decisions that reopen a hard exclusion (e.g. ZIMRA). Everything else is your job.
 

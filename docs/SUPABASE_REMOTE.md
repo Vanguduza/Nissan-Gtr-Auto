@@ -1,54 +1,41 @@
-# Remote Supabase (hosted)
+# Supabase remote target — self-hosted migration
 
-**Active URL:** `https://bicyjghgdnzlnjqxzoud.supabase.co`  
-**Active ref:** `bicyjghgdnzlnjqxzoud`  
-**Retired project ref:** `gylrgwqyuiwkyykardwc` — keep intact until replacement Auth, R2 serving, app cutover, and E2E gates are green.  
-**Historical decision:** `docs/decisions/2026-07-23-remote-supabase-project.md`
+**Intended release API:** `https://api.nissangtrauto.co.zw`
+**Project identity:** `53d39b5d-bf19-4cf1-9a5b-0904192d90d1`
+**Auth issuer:** `https://api.nissangtrauto.co.zw/auth/v1`
+**Management sync:** `https://sync.nissangtrauto.co.zw`
 
-The replacement project is the control/commerce plane. Heavy EPC catalog payloads live in Cloudflare R2 and are reached through `catalog-live-r2`; do not recreate the retired full-Postgres catalog-v2 layer.
+The self-hosted API is the new release target. Source configuration does not by
+itself establish that all production clients are cut over. The former hosted
+projects and their historical configuration are retained for rollback and
+recovery; see [historical hosted cutover](guides/hosted-supabase-cutover.md).
+The standalone catalogue operator APK remains excluded.
 
-## 1. Add API keys (Dashboard)
+## Client and server configuration
 
-Supabase Dashboard → **Project Settings → API** for project `bicyjghgdnzlnjqxzoud`:
+| Environment variable | Value |
+|---|---|
+| NEXT_PUBLIC_SUPABASE_URL / SUPABASE_URL | https://api.nissangtrauto.co.zw |
+| NEXT_PUBLIC_SUPABASE_ANON_KEY / SUPABASE_ANON_KEY | Matching self-hosted public anon JWT |
+| GTR_PUBLIC_ANON_KEY_SHA256 | Independently verified fingerprint of that key |
+| GTR_SYNC_PUBLIC_URL | https://sync.nissangtrauto.co.zw |
 
-| Env var | Which value |
-|---------|-------------|
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` / `SUPABASE_ANON_KEY` | publishable / anon |
-| `SUPABASE_SERVICE_KEY` | `service_role` (server only) |
+Privileged database, service-role and R2 credentials belong only in protected
+server stores. Do not commit credential values or use a cloud project key
+against this target. The local Supabase CLI project is `nissan-gtr-local`;
+do not link or push it to an old hosted project as part of this migration.
+Use native, authorized database migration and Auth management procedures.
 
-**Database** (optional direct SQL / some CLI flows):
+## Runtime responsibilities
 
-| Env var | Which value |
-|---------|-------------|
-| `DATABASE_URL` | `postgresql://postgres:YOUR_PASSWORD@db.bicyjghgdnzlnjqxzoud.supabase.co:5432/postgres` |
+- Supabase: Auth, staff roles, commerce, lightweight catalogue hierarchy and release metadata.
+- Cloudflare R2: technical EPC shards, section/diagram parts and images.
+- `catalog-live-r2`: authenticated join between Supabase and R2.
+- POS: complete catalogue offline bundle remains a distinct supported function.
+- The native clean-account initialization must preserve the owner-approved sole administrator and compulsory password rotation. The earlier hosted roster tool is recovery-only.
 
-Password: Dashboard → **Project Settings → Database** → Database password (or reset). Put the full URL only in **`.env.local`** / secret storage — never commit it.
-
-## 2. Link CLI & push migrations
-
-```powershell
-cd "C:\Users\Admin\Documents\nissan gtr auto\Nissan-Gtr-Auto"
-npx supabase login
-npx supabase link --project-ref bicyjghgdnzlnjqxzoud
-npx supabase migration list
-npx supabase db push
-pnpm db:types:linked
-```
-
-Do **not** link active development back to `gylrgwqyuiwkyykardwc` except for an explicit read-only recovery/audit operation.
-
-## 3. Catalog runtime split
-
-- Supabase: Auth, staff roles, commerce, lightweight catalog hierarchy, release/control metadata.
-- Cloudflare R2: fitment/search shards, section/diagram parts, diagram images, other heavy EPC payloads.
-- `catalog-live-r2`: authenticated boundary joining the two planes.
-- Staff hierarchy actions: `staff-families`, `staff-variants`, `staff-sections`, `staff-diagrams`.
-- Legacy `staff_catalog_v2_*` RPCs and full-Postgres catalog delivery are not part of the replacement architecture.
-
-## 4. Safety
-
-- Clients: publishable/anon key only.
-- Migrations/admin: service role on server or CLI login — never in apps.
-- Never commit Cloudflare R2 credentials; store them as Edge Function secrets.
-- Never run `supabase db reset` against hosted.
-- Do not delete the retired project until Auth identities/roles, R2 manifests, client envs, and end-to-end flows are verified on the replacement project.
+Keep the previous hosted environment until actual client traffic, authenticated
+business workflows, R2 serving, signed artifacts and rollback acceptance are
+verified. Do not reset any production database. See
+[self-hosted ecosystem continuation](guides/self-hosted-ecosystem-continuation.md)
+and [Vercel deployment](guides/vercel-web-deploy.md).

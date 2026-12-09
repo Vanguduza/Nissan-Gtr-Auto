@@ -3,10 +3,10 @@ name: iOS
 on:
   workflow_dispatch:
   pull_request:
-    paths: ["apps/ios/**", "PROJECT_CANONICAL_STATE.json", "scripts/project_truth_guard.py", ".github/workflows/ios.yml"]
+    paths: ["apps/ios/**", "PROJECT_CANONICAL_STATE.json", "scripts/project_truth_guard.py", "scripts/ios_artifact_manifest.py", "scripts/self_hosted_ios_artifact_preflight.py", "scripts/self_hosted_client_contract.py", "scripts/self_hosted_endpoint_preflight.py", "scripts/self_hosted_android_artifact_preflight.py", "scripts/tests/test_ios_artifact_manifest.py", "scripts/ios_signature_preflight.py", "scripts/tests/test_ios_signature_preflight.py", ".github/workflows/ios.yml"]
   push:
     branches: [main, cursor/erp-cursor-setup-ad25]
-    paths: ["apps/ios/**", "PROJECT_CANONICAL_STATE.json", "scripts/project_truth_guard.py", ".github/workflows/ios.yml"]
+    paths: ["apps/ios/**", "PROJECT_CANONICAL_STATE.json", "scripts/project_truth_guard.py", "scripts/ios_artifact_manifest.py", "scripts/self_hosted_ios_artifact_preflight.py", "scripts/self_hosted_client_contract.py", "scripts/self_hosted_endpoint_preflight.py", "scripts/self_hosted_android_artifact_preflight.py", "scripts/tests/test_ios_artifact_manifest.py", "scripts/ios_signature_preflight.py", "scripts/tests/test_ios_signature_preflight.py", ".github/workflows/ios.yml"]
 
 permissions:
   contents: read
@@ -69,6 +69,11 @@ jobs:
               environment.write("DEVELOPER_DIR=" + developer + "\n")
           print("Selected " + developer)
           PY
+      - name: Verify IPA provenance and exact project identity offline
+        run: |
+          python3 scripts/self_hosted_ios_artifact_preflight.py --self-test
+          python3 -m unittest discover -s scripts/tests -p test_ios_artifact_manifest.py -v
+          python3 -m unittest discover -s scripts/tests -p test_ios_signature_preflight.py -v
       - name: Test core authentication, Keychain and transport behavior
         run: swift test --package-path apps/ios
       - name: Select an available iPhone simulator
@@ -111,6 +116,26 @@ jobs:
           -configuration Release -sdk iphonesimulator
           -destination 'generic/platform=iOS Simulator'
           -derivedDataPath /tmp/gtr-ios-release CODE_SIGNING_ALLOWED=NO
-          SUPABASE_URL=https://bicyjghgdnzlnjqxzoud.supabase.co
-          SUPABASE_ANON_KEY=sb_publishable_ci_compile_fixture_0000000000
+          SUPABASE_URL=https://api.nissangtrauto.co.zw
+          SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6Imh0dHBzOi8vYXBpLm5pc3Nhbmd0cmF1dG8uY28uencvYXV0aC92MSIsInByb2plY3RfcmVmIjoiNTNkMzliNWQtYmYxOS00Y2YxLTlhNWItMDkwNDE5MmQ5MGQxIiwiYXVkIjoiYXV0aGVudGljYXRlZCIsImV4cCI6NDEwMjQ0NDgwMH0.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+          GTR_PUBLIC_ANON_KEY_SHA256=de321129fbd35b1c387ff5fdd7f530efeef22d70ff69c4dc453eafb5864cd6d9
+          GTR_COMPILE_FIXTURE_ONLY=1
           STOREFRONT_FORCE_FAKE=0 build
+      - name: Compile unsigned Debug device app
+        # Native compilation only; never bypass the Release configuration guard.
+        # The Debug product is not an installable or distributable release.
+        run: >-
+          xcodebuild -project apps/ios/GTRCustomer.xcodeproj -scheme GTRCustomer
+          -configuration Debug -sdk iphoneos
+          -destination 'generic/platform=iOS'
+          -derivedDataPath /tmp/gtr-ios-device-debug CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+          build
+      - name: Verify unsigned physical-device build identity
+        # This is compilation evidence only, never a distributable IPA.
+        run: |
+          app=/tmp/gtr-ios-device-debug/Build/Products/Debug-iphoneos/GTRCustomer.app
+          test -d "$app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = co.zw.nissangtr.customer
+          executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")
+          test "$(xcrun lipo -archs "$app/$executable")" = arm64
+          xcrun vtool -show-build "$app/$executable" | grep -E 'platform[[:space:]]+IOS$'

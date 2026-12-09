@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
+import { useStaffAuth } from "@/components/staff-auth-context";
 import { StaffGate } from "@/components/staff-gate";
 import { createPreviewPosGateway, isPosPreviewEnabled } from "@/lib/pos/preview-gateway";
 import { OfflineCatalog } from "@/lib/pos/offline/catalog";
@@ -11,6 +12,7 @@ import { createWebClient } from "@/lib/supabase";
 import { PosApp } from "./PosApp";
 
 function LivePos() {
+  const staff = useStaffAuth();
   const live = useMemo(() => {
     const client = createWebClient();
     if (!client) return null;
@@ -22,7 +24,7 @@ function LivePos() {
     if (live && opfsSupported()) void live.offline.init();
   }, [live]);
   if (!live) return null;
-  return <PosApp gateway={live.gateway} offline={live.offline} />;
+  return <PosApp key={staff?.userId} gateway={live.gateway} offline={live.offline} userId={staff?.userId ?? null} />;
 }
 
 /**

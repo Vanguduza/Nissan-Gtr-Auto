@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
   "repository": "Vanguduza/Nissan-Gtr-Auto",
-  "branch": "cursor/deployment-reconciliation-ad25",
-  "source_commit": "d49bd43dd978534fce0aa226ace5c1df9a5d80f1",
-  "source_tree": "e021253b5ed25ef29697f115870c7289cd588ca5",
-  "observed_at_utc": "2026-11-02T09:06:50.459645+00:00",
-  "recorded_commit_count": 129,
-  "observation_scope": "Reviewed source plus native CI repairs before this lineage metadata commit; current CI and integration tracked in PR21",
+  "branch": "fix/core-all-targets-20261207",
+  "source_commit": "1477e68282b2600ac0e6a080eaa300f7c635b8cb",
+  "source_tree": "1a1532c3a2f9f87bb1e8cfe207f0e16ad6fab11a",
+  "observed_at_utc": "2026-12-09T19:28:04.861693+00:00",
+  "recorded_commit_count": 3416,
+  "observation_scope": "Reviewed integrated PR41 source after PR72 merge, before this metadata/test commit; publication to main and live deployment not asserted. See docs/project-state/CANONICAL_SOURCE_AUDIT_20261209.md",
   "readiness_record": "docs/project-state/DEPLOYMENT_READINESS.json"
 }

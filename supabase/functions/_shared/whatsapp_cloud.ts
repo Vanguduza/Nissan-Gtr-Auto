@@ -57,6 +57,8 @@ async function postMessages(
   payload: Record<string, unknown>,
 ): Promise<WhatsAppSendResult> {
   const res = await fetch(messagesUrl(cfg), {
+    redirect: "error",
+    signal: AbortSignal.timeout(15000),
     method: "POST",
     headers: {
       Authorization: `Bearer ${cfg.accessToken}`,

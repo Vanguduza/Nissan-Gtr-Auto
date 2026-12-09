@@ -137,7 +137,7 @@ pnpm db:types:linked
 
 Local edge functions (after `supabase start`): `npx supabase functions serve` — serves all under `supabase/functions/` at `http://127.0.0.1:54321/functions/v1/<name>` (leave running in a second terminal).
 
-**Active hosted project** (ref `bicyjghgdnzlnjqxzoud`): switch client env off `127.0.0.1:54321`, use the matching replacement-project publishable key, push migrations with `supabase link --project-ref bicyjghgdnzlnjqxzoud` + `supabase db push`, and configure Auth providers on Dashboard — see [`docs/guides/hosted-supabase-cutover.md`](./guides/hosted-supabase-cutover.md). Do **not** `db reset` remote. The retired project `gylrgwqyuiwkyykardwc` is recovery-only during cutover and must not be deleted until Auth, R2 serving, client-env and E2E gates are green.
+**Self-hosted release target:** use https://api.nissangtrauto.co.zw and its independently verified matching public anon key. Keep local development on the local CLI project. Use authorized native PostgreSQL migration and Auth management procedures on the target, not a hosted CLI project link. Do not reset a remote database. The earlier hosted projects are historical/recovery sources until real traffic and cutover acceptance are verified; see [self-hosted ecosystem continuation](./guides/self-hosted-ecosystem-continuation.md).
 
 Commit `packages/supabase-client/src/database.types.ts` whenever migrations change public schema. **Never** put `service_role` in client packages — only anon via `createBrowserClient`.
 

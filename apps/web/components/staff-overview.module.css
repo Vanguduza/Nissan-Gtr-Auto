@@ -887,3 +887,17 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* Keep the overview compact; detailed charts and tables live on their own routes. */
+.trendFull { margin-bottom: 14px; }
+.compactGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(205px, 100%), 1fr)); gap: 12px; }
+.compactReport { display: flex; flex-direction: column; gap: 8px; padding: 16px; min-width: 0; border: 1px solid #e5eaf0; border-radius: 12px; background: #fff; color: inherit; text-decoration: none; }
+.compactReport > span:first-child { font-size: .85rem; font-weight: 650; }
+.compactReport > strong { font-size: 1.35rem; letter-spacing: -.025em; }
+.compactReport > small { font-size: .75rem; color: #64748b; }
+.compactReport:hover, .compactReport:focus-visible { border-color: #9bb9dd; box-shadow: 0 3px 12px #1d4ed811; }
+.reportLink { color: #2563a8; font-size: .72rem; margin-top: auto; }
+.detailReport { display: grid; gap: 14px; }
+.detailReport > h2 { font-size: 1.25rem; margin: 0; }
+.detailReport > a { color: #2563a8; font-size: .82rem; }
+.metricsGrid[hidden] { display: none; }

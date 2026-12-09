@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 
 /// Env placeholders — scheme env, then Info.plist (xcconfig). Never hardcode secrets.
 public enum AppEnv {
@@ -38,34 +39,38 @@ public enum AppEnv {
         isConfigured && !forceFake
     }
 
-    public static let productionSupabaseHost = "bicyjghgdnzlnjqxzoud.supabase.co"
+    public static let productionSupabaseHost = "api.nissangtrauto.co.zw"
+    public static let productionProjectRef = "53d39b5d-bf19-4cf1-9a5b-0904192d90d1"
 
-    /// The release target is pinned to the approved replacement project. Key values
-    /// remain owner-supplied public client credentials, never server credentials.
+    /// Exact self-hosted project scope. Actual JWT signatures are validated by
+    /// the backend; the build also verifies the separately reviewed public key fingerprint.
     public static func validateReleaseConfiguration(url: String, anonKey: String, forceFake: Bool) throws {
-        guard !forceFake, let parsed = URLComponents(string: url),
-              parsed.scheme == "https", parsed.host == productionSupabaseHost,
-              parsed.port == nil, parsed.user == nil, parsed.password == nil,
-              parsed.query == nil, parsed.fragment == nil,
-              parsed.path.isEmpty || parsed.path == "/"
-        else { throw StorefrontError.notConfigured }
-        let key = anonKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        if key.hasPrefix("sb_publishable_") {
-            guard key.range(of: #"^sb_publishable_[A-Za-z0-9_-]{20,}$"#, options: .regularExpression) != nil else {
-                throw StorefrontError.notConfigured
-            }
-            return
+        let origin = "https://" + productionSupabaseHost
+        guard !forceFake, url == origin || url == origin + "/" else {
+            throw StorefrontError.notConfigured
         }
-        let parts = key.split(separator: ".")
-        guard parts.count == 3 else { throw StorefrontError.notConfigured }
-        var payload = String(parts[1]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
-        payload += String(repeating: "=", count: (4 - payload.count % 4) % 4)
-        guard let data = Data(base64Encoded: payload),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              json["role"] as? String == "anon",
-              json["ref"] as? String == productionSupabaseHost.components(separatedBy: ".").first,
-              let expiry = json["exp"] as? TimeInterval,
-              expiry.isFinite, expiry > Date().timeIntervalSince1970
+        let key = anonKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = key.split(separator: ".", omittingEmptySubsequences: false)
+        guard key.utf8.count <= 16384, parts.count == 3,
+              parts.allSatisfy({ $0.range(of: #"^[A-Za-z0-9_-]+$"#, options: .regularExpression) != nil }),
+              parts[2].count == 43, parts[2] != String(repeating: "A", count: 43)
+        else { throw StorefrontError.notConfigured }
+
+        func decode(_ part: Substring) -> [String: Any]? {
+            var base64 = String(part).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+            base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
+            guard let bytes = Data(base64Encoded: base64) else { return nil }
+            return (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any]
+        }
+        guard let header = decode(parts[0]), let claims = decode(parts[1]),
+              header["alg"] as? String == "HS256", header["typ"] as? String == "JWT",
+              claims["role"] as? String == "anon",
+              claims["iss"] as? String == origin + "/auth/v1",
+              claims["project_ref"] as? String == productionProjectRef,
+              claims["aud"] as? String == "authenticated",
+              let expiry = claims["exp"] as? NSNumber,
+              CFGetTypeID(expiry) != CFBooleanGetTypeID(),
+              expiry.doubleValue.isFinite, expiry.doubleValue > Date().timeIntervalSince1970
         else { throw StorefrontError.notConfigured }
     }
 
