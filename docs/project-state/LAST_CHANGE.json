@@ -1,20 +1,18 @@
 {
   "actor": "chatgpt",
   "branch_at_record": "HEAD",
-  "change_id": "f860e05f19317b54a384",
+  "change_id": "194bf7db08efe0ce7b4e",
   "changed_files": [
-    "AGENTS.md",
-    "README.md",
-    "docs/DIAL_SPARE_ADOPTION_PLAN.md",
-    "docs/prompts/PRIME_AGENT_NISSAN_ORCHESTRATION.md"
+    "apps/web/vercel.json",
+    "docs/project-state/REPOSITORY_CONSOLIDATION_20261209.md"
   ],
-  "diff_sha256": "f860e05f19317b54a384e314a64df926f77f0d02a5f0cc39061ecdff2a2b4287",
+  "diff_sha256": "194bf7db08efe0ce7b4e06bc0527c1e321a3922b9e6c8afd9dc059479c930d08",
   "domains": [
     "documentation",
-    "repository"
+    "web"
   ],
-  "intent": "Consolidate owner-approved standalone operating architecture from default branch without reverting newer application code or provenance",
-  "recorded_at_utc": "2026-12-09T18:43:00.847466+00:00",
+  "intent": "Preserve current production website during source consolidation and record 77 branch tips, with verified published parent",
+  "recorded_at_utc": "2026-12-09T18:48:55.764651+00:00",
   "schema_version": 2,
-  "source_parent": "0d36a3141399f2db177be77d6c4ba8b8e401b975"
+  "source_parent": "6e2a67e1bde5e6e15c811059fffe3c68a3939454"
 }
