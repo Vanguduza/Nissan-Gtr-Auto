@@ -30,6 +30,8 @@ export function SiteFooter() {
             <Link href="/kits">Kits</Link>
             <Link href="/b2b">B2B</Link>
             <Link href="/contact">Contact us</Link>
+            <Link href="/privacy-policy">Privacy policy</Link>
+            <Link href="/terms-of-service">Terms of service</Link>
           </nav>
         </div>
       </div>
