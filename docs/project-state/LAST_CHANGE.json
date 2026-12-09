@@ -1,19 +1,16 @@
 {
   "actor": "chatgpt",
-  "branch_at_record": "fix/gtr-temporal-full-ledger-repair-20261209",
-  "change_id": "89ab9acfc9793200b3d2",
+  "branch_at_record": "fix/ios-device-compile-20261209",
+  "change_id": "a8a9def154df4f5cef7c",
   "changed_files": [
-    "packages/delivery-dispatch-worker/.env.example",
-    "packages/delivery-dispatch-worker/src/temporal-transport.test.ts",
-    "packages/delivery-dispatch-worker/src/temporal-transport.ts",
-    "packages/delivery-dispatch-worker/src/worker.ts"
+    ".github/workflows/ios.yml"
   ],
-  "diff_sha256": "89ab9acfc9793200b3d20962a6f290c152601b2ba1f462cf9f35d6bdb9237ad9",
+  "diff_sha256": "a8a9def154df4f5cef7c7fea28591842589c5141b791877502515ddd906349ed",
   "domains": [
-    "repository"
+    "ci"
   ],
-  "intent": "Reapply native-tested Temporal TLS transport using full Git history to match CI ledger digest",
-  "recorded_at_utc": "2026-12-08T22:47:04.497523+00:00",
+  "intent": "Add unsigned physical iOS device compilation and binary identity checks alongside existing simulator CI; no signing or live configuration changes.",
+  "recorded_at_utc": "2026-12-09T05:46:37.996337+00:00",
   "schema_version": 1,
-  "source_parent": "41ee5a6b945220be9c32beee5ddb266149ada97c"
+  "source_parent": "edf4ed10da91ddeeae14ff4eb71872cc4fa3514c"
 }
