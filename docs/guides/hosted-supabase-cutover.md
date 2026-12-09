@@ -1,4 +1,6 @@
-# Hosted Supabase cutover
+# Hosted Supabase cutover — historical recovery reference
+
+> This is the earlier cloud-to-cloud cutover, not the self-hosted migration procedure. Current application target: https://api.nissangtrauto.co.zw. Follow [self-hosted ecosystem continuation](self-hosted-ecosystem-continuation.md) for the current release. Preserve historical cloud services until actual cutover acceptance and explicit decommission.
 
 Point clients at the active hosted control/commerce project instead of local Docker (`http://127.0.0.1:54321`) or the retired hosted project.
 

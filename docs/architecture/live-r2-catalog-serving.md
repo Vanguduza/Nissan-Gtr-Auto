@@ -39,6 +39,7 @@ browsing still never requires it.
   (vehicle master + shard locations), `<build>/routes-NN.json.gz` (diagram id → part-list pages and
   image, bucketed by FNV-1a) and, last, `manifest.json` (format `gtr-pos-offline/1`, SHA-256 and size
   of every file).
+  Production publishing reads the self-hosted API via PostgREST. The historical cloud Management API source is restricted to explicit image-limited recovery previews; stale cloud environment variables cannot select it automatically.
   The publisher binds resumable state to the release and exact input routing snapshot, verifies
   stored pack bytes before reuse, reads back all advertised files before the manifest write,
   and seals the generation before moving the active pointer. An interrupted or ambiguous

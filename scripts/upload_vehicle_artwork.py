@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Upload the 94 canonical vehicle-artwork WebPs to hosted Supabase Storage.
+"""Upload the 94 canonical vehicle-artwork WebPs to self-hosted Supabase Storage.
 
 Reads repo-root .env for SUPABASE_URL and SUPABASE_SERVICE_KEY (or the
 standard server-key alias). Never prints secrets.
@@ -29,7 +29,8 @@ RESOLVER_KT = (
 )
 BUCKET = "vehicle-artwork"
 EXPECTED_COUNT = 94
-DEFAULT_URL = "https://gylrgwqyuiwkyykardwc.supabase.co"
+DEFAULT_URL = "https://api.nissangtrauto.co.zw"
+LOCAL_ORIGINS = {"http://127.0.0.1:54321", "http://localhost:54321"}
 CACHE_CONTROL = "public, max-age=31536000, immutable"
 ASSET_RE = re.compile(r"vehicles/(nissan_[a-z0-9_]+\.webp)")
 FILENAME_RE = re.compile(r"^nissan_[a-z0-9_]+\.webp$")
@@ -58,6 +59,8 @@ def load_env_file(path: Path) -> None:
 def resolve_credentials() -> tuple[str, str | None]:
     load_env_file(REPO / ".env")
     url = (os.environ.get(_ENV_URL) or os.environ.get(_ENV_PUBLIC_URL) or DEFAULT_URL).rstrip("/")
+    if url != DEFAULT_URL and url not in LOCAL_ORIGINS:
+        raise ValueError("Use the self-hosted API origin or explicit local Supabase")
     key = os.environ.get(_ENV_SVC_KEY) or os.environ.get(_ENV_SVC_KEY_ALIAS)
     return url, key
 
@@ -229,10 +232,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.local_only:
         return 0
 
-    base_url, api_key = resolve_credentials()
+    try:
+        base_url, api_key = resolve_credentials()
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     if not api_key and not args.verify_only:
         print(
-            "Missing hosted server key. Set SUPABASE_SERVICE_KEY "
+            "Missing Supabase server key. Set SUPABASE_SERVICE_KEY "
             f"(or the standard server-key alias) in {REPO / '.env'}.",
             file=sys.stderr,
         )
