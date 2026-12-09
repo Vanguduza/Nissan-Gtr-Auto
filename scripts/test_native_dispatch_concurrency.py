@@ -26,10 +26,10 @@ def require(condition, message):
 def main():
     require(os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("CI") == "true",
             "Disposable GitHub Actions runner required")
-    require(len(sys.argv) == 2 and sys.argv[1] == "supabase_db_bicyjghgdnzlnjqxzoud",
+    require(len(sys.argv) == 2 and sys.argv[1] == "supabase_db_nissan-gtr-local",
             "Exact local CI database container required")
     # Keep the process argument fixed independently of caller-supplied input.
-    cmd = DOCKER + ["exec", "-i", "supabase_db_bicyjghgdnzlnjqxzoud", "psql", "-X", "-qAt", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1"]
+    cmd = DOCKER + ["exec", "-i", "supabase_db_nissan-gtr-local", "psql", "-X", "-qAt", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1"]
     def sql(source):
         result = subprocess.run(cmd, input=source, text=True, capture_output=True, timeout=40)
         if result.returncode:

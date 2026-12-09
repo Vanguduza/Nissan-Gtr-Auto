@@ -3,8 +3,10 @@
 # sdk.dir=C\:\\Users\\YOU\\AppData\\Local\\Android\\Sdk
 
 # Same names as root .env.example / web NEXT_PUBLIC_SUPABASE_* (without NEXT_PUBLIC_ prefix)
-SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-SUPABASE_ANON_KEY=your-anon-key
+SUPABASE_URL=https://api.nissangtrauto.co.zw
+SUPABASE_ANON_KEY=
+ROUTING_BASE_URL=https://routing.84-12-76-70.sslip.io/route/v1/driving
+GTR_PUBLIC_ANON_KEY_SHA256=
 
 # Panic / support dialer (E.164 preferred)
 SUPPORT_PHONE=+263771234567

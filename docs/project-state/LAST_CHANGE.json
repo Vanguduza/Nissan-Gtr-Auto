@@ -1,16 +1,29 @@
 {
-  "actor": "chatgpt",
-  "branch_at_record": "fix/ios-device-compile-20261209",
-  "change_id": "c515de1fe5ac6d11e2a9",
+  "actor": "ChatGPT",
+  "branch_at_record": "fix/core-all-targets-20261207",
+  "change_id": "ee03060749d939a5a486",
   "changed_files": [
-    ".github/workflows/ios.yml"
+    "apps/android-delivery/.env.example",
+    "apps/android-delivery/local.properties.example",
+    "apps/android-management/.env.example",
+    "apps/android-management/README.md",
+    "apps/android-management/local.properties.example",
+    "apps/ios/README.md",
+    "scripts/test_native_dispatch_concurrency.py",
+    "supabase/baseline/README.md",
+    "supabase/config.toml",
+    "supabase/seed_catalog_diagrams.mjs"
   ],
-  "diff_sha256": "c515de1fe5ac6d11e2a978eee99abab4749aa275972179dd6a63733f04289cb5",
+  "diff_sha256": "ee03060749d939a5a48693042db84849eab78d9f278b9e721ea0810da664b078",
   "domains": [
-    "ci"
+    "backend",
+    "delivery-android",
+    "ios",
+    "management-android",
+    "repository"
   ],
-  "intent": "Correct failed physical-device CI to unsigned Debug compilation; retain actual Release credential validation and existing simulator Release test.",
-  "recorded_at_utc": "2026-12-09T06:09:01.494013+00:00",
+  "intent": "Align local CLI identity and client templates with self-hosted API, PowerSync and OSRM",
+  "recorded_at_utc": "2026-12-09T12:35:03.145823+00:00",
   "schema_version": 1,
-  "source_parent": "65b955224a84f373dbe5205593d21b87fa6f822f"
+  "source_parent": "ff178984f44767162389f5682fcafcd8d855da1e"
 }

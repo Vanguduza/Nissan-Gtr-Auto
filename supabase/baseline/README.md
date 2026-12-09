@@ -59,7 +59,7 @@ After reset and the local seed:
 
 ```sh
 python3 scripts/verify-database-baseline.py
-python3 scripts/verify-database-baseline.py --container supabase_db_bicyjghgdnzlnjqxzoud --smoke
+python3 scripts/verify-database-baseline.py --container supabase_db_nissan-gtr-local --smoke
 ```
 
 The runtime verifier accepts a local Docker container only. It does not discover

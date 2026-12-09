@@ -5,6 +5,7 @@
 # Same names as root .env.example / web NEXT_PUBLIC_SUPABASE_* (without NEXT_PUBLIC_ prefix)
 SUPABASE_URL=https://api.nissangtrauto.co.zw
 SUPABASE_ANON_KEY=
+GTR_SYNC_PUBLIC_URL=https://sync.nissangtrauto.co.zw
 
 # Optional: force FakeRpcClient even when URL+key are set
 # rpc.forceFake=true
