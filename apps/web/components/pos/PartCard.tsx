@@ -70,8 +70,8 @@ export function PartCard({
     pressTimer.current = null;
   };
 
-  const outOfStock = part.saleableQty != null && part.saleableQty <= 0;
-  const actionable = addLabel === "Find" || (Boolean(part.price) && !outOfStock);
+  const outOfStock = part.saleableQty == null || !Number.isFinite(part.saleableQty) || part.saleableQty <= 0;
+  const actionable = addLabel === "Find" || (Boolean(part.price && part.stockItemId) && !outOfStock);
   return (
     <article
       className={styles.partCard}

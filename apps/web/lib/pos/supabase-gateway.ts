@@ -556,6 +556,7 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
       qty: number;
       unit_price: number;
       line_total: number;
+      is_core_charge: boolean;
       stock_items: { oem_part_number: string; description: string | null } | { oem_part_number: string; description: string | null }[] | null;
     }>;
     const metas = await hydrate(
@@ -572,6 +573,7 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
         qty: num(r.qty),
         unitPrice: num(r.unit_price),
         lineTotal: num(r.line_total),
+        isCoreCharge: r.is_core_charge === true,
         imageUrl: metas.get(oem.trim().toUpperCase())?.imageUrl ?? null,
       };
     });
@@ -599,6 +601,7 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
         vehicle,
         vehicles: vehicles.length ? vehicles : vehicle ? [vehicle] : [],
         tillSessionId: typeof c.till_session_id === "string" ? c.till_session_id : null,
+        checkoutOrderId: typeof c.checkout_order_id === "string" ? c.checkout_order_id : null,
       },
     };
   }
@@ -866,6 +869,16 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
           p_notes: g.notes,
         });
         return error ? fail<true>(error, "Discount refused.") : { ok: true, data: true as const };
+      });
+      return res.ok ? readCart(cartId) : res;
+    },
+
+    async applyFixedDiscount(cartId, amount, g) {
+      const res = await governed(g, async (c) => {
+        const { error } = await rpc(c, "apply_pos_cart_fixed_discount_governed", {
+          p_cart_id: cartId, p_discount_amount: amount, p_reason_code: g.reasonCode, p_notes: g.notes,
+        });
+        return error ? fail<true>(error, "Fixed discount refused.") : { ok: true, data: true as const };
       });
       return res.ok ? readCart(cartId) : res;
     },
@@ -1869,6 +1882,16 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
         };
       } catch (e) {
         return { ok: false, error: liveCatalogMessage(e, "Could not load diagrams.") };
+      }
+    },
+
+    async getEpcThumbnail(ref) {
+      if (!ref.id) return { ok: true, data: null };
+      try {
+        const res = await catalogGatewayGet<DiagramImageResponse>(client, "diagram-image", { maker: NISSAN_MAKER_SLUG, diagram_id: ref.id });
+        return { ok: true, data: res.signed_url };
+      } catch (e) {
+        return { ok: false, error: liveCatalogMessage(e, "Could not load diagram image.") };
       }
     },
 

@@ -195,7 +195,7 @@ export function StaffAnalyticsPanel() {
     if (res.data.numericOnly && includeNarrative) {
       setMessage(
         res.data.error === "gemini_unavailable"
-          ? "Narrative unavailable (Gemini not configured). Showing numeric KPIs only."
+          ? "Narrative unavailable (AI provider not configured). Showing numeric KPIs only."
           : res.data.error
             ? `Narrative unavailable: ${res.data.error}. Showing numeric KPIs only.`
             : "Numeric KPIs only — narrative not returned.",
@@ -313,7 +313,7 @@ export function StaffAnalyticsPanel() {
           {result.narrative ? (
             <fieldset className={styles.fieldset}>
               <legend className={styles.legend}>
-                Narrative{result.gemini_used ? " · Gemini" : ""}
+                Narrative{result.gemini_used ? " · AI" : ""}
               </legend>
               <p className={styles.narrative}>{result.narrative}</p>
             </fieldset>

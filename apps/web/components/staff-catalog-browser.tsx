@@ -50,7 +50,7 @@ type Diagram = {
 
 type LoadState = "idle" | "loading" | "ready" | "error";
 
-export function StaffCatalogBrowser() {
+export function StaffCatalogBrowser({ onChoosePart }: { onChoosePart?: (part: { oem: string; description: string }) => void } = {}) {
   const client = useMemo(() => createWebClient(), []);
   const [families, setFamilies] = useState<Family[]>([]);
   const [variants, setVariants] = useState<Variant[]>([]);
@@ -324,7 +324,7 @@ export function StaffCatalogBrowser() {
                     <th>PNC</th>
                     <th>Part</th>
                     <th>Description</th>
-                    <th>Fitment</th>
+                    <th>Fitment</th>{onChoosePart ? <th>Purchase list</th> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -337,7 +337,7 @@ export function StaffCatalogBrowser() {
                       <td>{part.pnc_code || "—"}</td>
                       <td>{part.display_oem_number || part.normalized_oem_number || "—"}</td>
                       <td>{part.name || part.description || part.subcategory_name || part.category_name || "Nissan catalog part"}</td>
-                      <td>{[part.chassis_code, part.engine_code].filter(Boolean).join(" · ") || "Catalog applicability"}</td>
+                      <td>{[part.chassis_code, part.engine_code].filter(Boolean).join(" · ") || "Catalog applicability"}</td>{onChoosePart ? <td><button type="button" disabled={!(part.display_oem_number || part.normalized_oem_number)} onClick={() => onChoosePart({ oem: part.display_oem_number || part.normalized_oem_number || "", description: part.name || part.description || "Nissan catalog part" })}>Select part</button></td> : null}
                     </tr>
                   ))}
                 </tbody>

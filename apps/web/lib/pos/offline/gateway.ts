@@ -41,6 +41,7 @@ export function withOfflineCatalog(online: PosGateway, offline: OfflineCatalog):
       pick(() => online.listEpcSections(modelSlug, variantSlug), () => offline.listSections(variantSlug)),
     listEpcDiagrams: (modelSlug, variantSlug, sectionSlug) =>
       pick(() => online.listEpcDiagrams(modelSlug, variantSlug, sectionSlug), () => offline.listDiagrams(variantSlug, sectionSlug)),
+    getEpcThumbnail: (diagram) => pick(() => online.getEpcThumbnail(diagram), () => offline.getThumbnail(diagram)),
     getEpcDiagram: (modelSlug, variantSlug, sectionSlug, diagram) =>
       pick(() => online.getEpcDiagram(modelSlug, variantSlug, sectionSlug, diagram), () => offline.getDiagram(diagram)),
   };

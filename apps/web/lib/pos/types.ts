@@ -52,6 +52,7 @@ export type PopularRowItem =
   | { source: "bestseller"; key: string; part: PosPart };
 
 export type CartLine = {
+  isCoreCharge?: boolean;
   id: string;
   stockItemId: string;
   oemPartNumber: string;
@@ -77,6 +78,7 @@ export type PosCart = {
   vehicles: SelectedVehicle[];
   /** Till session the sale is rung through (required before reserve-first payment). */
   tillSessionId: string | null;
+  checkoutOrderId?: string | null;
 };
 
 export type PosResult<T> = { ok: true; data: T } | { ok: false; error: string };
