@@ -20,7 +20,7 @@ on:
       - '.github/workflows/android-release.yml'
       - '.github/workflows/android-native-16k.yml'
   push:
-    branches: [main, 'cursor/deployment-reconciliation-ad25']
+    branches: [main]
     paths:
       - 'apps/android-*/**'
       - 'bridges/android/**'

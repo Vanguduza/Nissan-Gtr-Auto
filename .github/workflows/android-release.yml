@@ -16,8 +16,10 @@ permissions:
 
 jobs:
   native-compatibility:
+    if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/android-native-16k.yml
   release:
+    if: github.ref == 'refs/heads/main'
     needs: native-compatibility
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -40,6 +42,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+      - name: Verify exact current production source before signing setup
+        run: python3 scripts/project_truth_guard.py release-check --app "$RELEASE_APP" --production-source
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
@@ -85,7 +89,7 @@ jobs:
       - name: Verify canonical source and signing prerequisites
         run: |
           python3 scripts/project_truth_guard.py verify-head
-          python3 scripts/project_truth_guard.py release-check --app "$RELEASE_APP" --require-clean
+          python3 scripts/project_truth_guard.py release-check --app "$RELEASE_APP" --production-source
           python3 scripts/android_release_check.py --app "$RELEASE_APP"
       - name: Install Android SDKs
         run: |

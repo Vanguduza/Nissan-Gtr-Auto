@@ -306,7 +306,24 @@ def verify_head() -> int:
     return verify_ref("HEAD")
 
 
-def release_check(app: str, require_clean: bool = False) -> int:
+def production_main_tip() -> str | None:
+    """Read the current authoritative public source ref, not a cached local branch."""
+    try:
+        cp = subprocess.run(
+            ["git", "ls-remote", "--exit-code",
+             "https://github.com/Vanguduza/Nissan-Gtr-Auto.git", "refs/heads/main"],
+            cwd=REPO_ROOT, text=True, capture_output=True, check=True, timeout=25,
+            stdin=subprocess.DEVNULL, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    fields = cp.stdout.strip().split()
+    if len(fields) != 2 or fields[1] != "refs/heads/main":
+        return None
+    return fields[0] if len(fields[0]) == 40 and all(c in "0123456789abcdef" for c in fields[0]) else None
+
+
+def release_check(app: str, require_clean: bool = False, production_source: bool = False) -> int:
     state = load_state()
     apps = state.get("applications", {})
     if app not in apps:
@@ -331,13 +348,22 @@ def release_check(app: str, require_clean: bool = False) -> int:
             file=sys.stderr,
         )
         return 33
-    if require_clean:
+    if require_clean or production_source:
         if git("status", "--porcelain=v1", "--untracked-files=normal").stdout.strip():
             print("BLOCKED: deliverable builds require committed, clean source", file=sys.stderr)
             return 34
         if verify_head() != 0:
             print("BLOCKED: deliverable source has no valid change-ledger proof", file=sys.stderr)
             return 35
+    if production_source:
+        if state.get("repository") != "Vanguduza/Nissan-Gtr-Auto" or app_state.get("canonical_branch") != "main":
+            print("BLOCKED: production source must be the canonical repository main branch", file=sys.stderr)
+            return 36
+        tip = production_main_tip()
+        if tip is None or tip != head_sha():
+            print("BLOCKED: release requires the exact current published main commit; fetch and rebuild from it", file=sys.stderr)
+            return 37
+        print(f"project-truth: {app} production main source verified at {tip}")
     print(f"project-truth: {app} lineage verified at HEAD {head_sha()}")
     return 0
 
@@ -363,6 +389,7 @@ def main() -> int:
     rel = sub.add_parser("release-check")
     rel.add_argument("--app", required=True)
     rel.add_argument("--require-clean", action="store_true", help="Also require clean, ledger-verified deliverable source")
+    rel.add_argument("--production-source", action="store_true", help="Require exact current published main and clean ledger-verified source")
     sub.add_parser("status")
     args = parser.parse_args()
 
@@ -371,7 +398,7 @@ def main() -> int:
     if args.command == "verify-head":
         return verify_head()
     if args.command == "release-check":
-        return release_check(args.app, args.require_clean)
+        return release_check(args.app, args.require_clean, args.production_source)
     if args.command == "status":
         return status()
     return 2
