@@ -1,29 +1,19 @@
 {
   "actor": "ChatGPT",
-  "branch_at_record": "fix/core-all-targets-20261207",
-  "change_id": "ee03060749d939a5a486",
+  "branch_at_record": "fix/core-provenance-stable-digest-20261209",
+  "change_id": "d62913e844fddd6a67dd",
   "changed_files": [
-    "apps/android-delivery/.env.example",
-    "apps/android-delivery/local.properties.example",
-    "apps/android-management/.env.example",
-    "apps/android-management/README.md",
-    "apps/android-management/local.properties.example",
-    "apps/ios/README.md",
-    "scripts/test_native_dispatch_concurrency.py",
-    "supabase/baseline/README.md",
-    "supabase/config.toml",
-    "supabase/seed_catalog_diagrams.mjs"
+    "docs/project-state/PROVENANCE_DIGEST_RECONCILIATION_20261209.md",
+    "scripts/project_truth_guard.py",
+    "scripts/test_project_truth_guard.py"
   ],
-  "diff_sha256": "ee03060749d939a5a48693042db84849eab78d9f278b9e721ea0810da664b078",
+  "diff_sha256": "d62913e844fddd6a67dd518964988fa387ea072216f2e23a1fe5f4f9da974983",
   "domains": [
-    "backend",
-    "delivery-android",
-    "ios",
-    "management-android",
+    "documentation",
     "repository"
   ],
-  "intent": "Align local CLI identity and client templates with self-hosted API, PowerSync and OSRM",
-  "recorded_at_utc": "2026-12-09T12:35:03.145823+00:00",
-  "schema_version": 1,
-  "source_parent": "ff178984f44767162389f5682fcafcd8d855da1e"
+  "intent": "Deterministic full-index schema-2 change digests; retain v1 and all provenance checks, record reproduced abbreviation defect",
+  "recorded_at_utc": "2026-12-09T12:46:32.268468+00:00",
+  "schema_version": 2,
+  "source_parent": "9a4e3367e721421c436c4278a05f7950cc221715"
 }
