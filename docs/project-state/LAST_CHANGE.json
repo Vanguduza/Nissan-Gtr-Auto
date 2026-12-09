@@ -1,18 +1,22 @@
 {
   "actor": "chatgpt",
   "branch_at_record": "HEAD",
-  "change_id": "194bf7db08efe0ce7b4e",
+  "change_id": "33b756cc02410b52aa5b",
   "changed_files": [
-    "apps/web/vercel.json",
-    "docs/project-state/REPOSITORY_CONSOLIDATION_20261209.md"
+    ".github/workflows/payment-security.yml",
+    "PROJECT_CANONICAL_STATE.json",
+    "docs/project-state/CANONICAL_SOURCE_AUDIT_20261209.md",
+    "docs/project-state/CURRENT_STATE.json",
+    "scripts/tests/self_hosted_auth_email_hook.mjs"
   ],
-  "diff_sha256": "194bf7db08efe0ce7b4e06bc0527c1e321a3922b9e6c8afd9dc059479c930d08",
+  "diff_sha256": "33b756cc02410b52aa5b1e707d5720a24cb84e44f5499c14daa35a2817924463",
   "domains": [
+    "ci",
     "documentation",
-    "web"
+    "repository"
   ],
-  "intent": "Preserve current production website during source consolidation and record 77 branch tips, with verified published parent",
-  "recorded_at_utc": "2026-12-09T18:48:55.764651+00:00",
+  "intent": "Consolidate canonical source metadata, preserve exact historical lineage and recover missing email hook regression only",
+  "recorded_at_utc": "2026-12-09T19:28:06.952352+00:00",
   "schema_version": 2,
-  "source_parent": "6e2a67e1bde5e6e15c811059fffe3c68a3939454"
+  "source_parent": "1477e68282b2600ac0e6a080eaa300f7c635b8cb"
 }

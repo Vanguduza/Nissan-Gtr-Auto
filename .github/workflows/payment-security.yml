@@ -2,7 +2,7 @@ name: Payment security
 
 on:
   pull_request:
-    paths: ["supabase/functions/**", "services/whatsapp-flows/**", ".github/workflows/payment-security.yml"]
+    paths: ["supabase/functions/**", "services/whatsapp-flows/**", "scripts/tests/self_hosted_*.mjs", ".github/workflows/payment-security.yml"]
   push:
     branches: [main, cursor/erp-cursor-setup-ad25, cursor/deployment-reconciliation-ad25]
   workflow_dispatch:
@@ -91,6 +91,7 @@ jobs:
         run: |
           node --experimental-strip-types scripts/tests/self_hosted_callback_origin.mjs
           node --experimental-strip-types scripts/tests/self_hosted_callback_helpers.mjs
+          node --experimental-transform-types scripts/tests/self_hosted_auth_email_hook.mjs
       - name: Exercise status, auth and local-mode refusal
         run: |
           deno test --config supabase/functions/deno.json --frozen --allow-env \
