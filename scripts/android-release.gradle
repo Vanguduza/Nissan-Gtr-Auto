@@ -33,7 +33,7 @@ def releaseSource = tasks.register('verifyAndroidReleaseSource', Exec) {
     group = 'verification'
     description = 'Require clean source and valid ledger evidence before production packaging.'
     workingDir repositoryRoot
-    def check = ['scripts/project_truth_guard.py', 'release-check', '--app', releaseApp, '--require-clean']
+    def check = ['scripts/project_truth_guard.py', 'release-check', '--app', releaseApp, '--production-source']
     if (System.getProperty('os.name').toLowerCase().contains('windows')) {
         commandLine(['py', '-3'] + check)
     } else {

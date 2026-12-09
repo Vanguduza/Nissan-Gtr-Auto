@@ -4,7 +4,7 @@ on:
   pull_request:
     paths: ["supabase/functions/**", "services/whatsapp-flows/**", "scripts/tests/self_hosted_*.mjs", ".github/workflows/payment-security.yml"]
   push:
-    branches: [main, cursor/erp-cursor-setup-ad25, cursor/deployment-reconciliation-ad25]
+    branches: [main]
   workflow_dispatch:
 
 permissions:

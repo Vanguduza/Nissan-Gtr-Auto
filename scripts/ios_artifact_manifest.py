@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def source_binding():
     subprocess.run(
         ["python3", str(ROOT / "scripts/project_truth_guard.py"),
-         "release-check", "--app", "ios", "--require-clean"],
+         "release-check", "--app", "ios", "--production-source"],
         cwd=ROOT, check=True,
     )
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
@@ -60,7 +60,7 @@ def payload_for(directory, commit, state_digest, key_digest):
         raise ValueError("IPA endpoint scan failed")
     if ipa.stat().st_size != size or digest(ipa) != sha:
         raise ValueError("IPA changed during inspection")
-    return {"repository": REPO, "commit_sha": commit,
+    return {"repository": REPO, "branch": "main", "commit_sha": commit,
             "canonical_state_revision": state_digest, "target_app": "ios",
             "build_type": "release",
             "artifacts": [{"path": ipa.name, "bytes": size, "sha256": sha}]}

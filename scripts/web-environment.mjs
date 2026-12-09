@@ -8,6 +8,15 @@ const FIXTURE_SIGNATURE = "A".repeat(43);
 /** Structural release checks; fingerprint is independently supplied, not inferred from the key. */
 export function validateWebEnvironment(env) {
   const errors = [];
+  // Only Vercel production deployments are source-bound here; ordinary local
+  // builds, PR previews and CI compile fixtures remain independently testable.
+  if (env.VERCEL_ENV === "production") {
+    if (env.VERCEL_GIT_COMMIT_REF !== "main" ||
+        !/^[a-f0-9]{40}$/.test(env.VERCEL_GIT_COMMIT_SHA || "") ||
+        env.VERCEL_GIT_REPO_ID !== "1308612796") {
+      errors.push("Vercel production requires the canonical Nissan GTR repository main branch and exact Git commit metadata.");
+    }
+  }
   const url = env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const key = env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
   if (url !== APPROVED_SUPABASE_ORIGIN && url !== APPROVED_SUPABASE_ORIGIN + "/")

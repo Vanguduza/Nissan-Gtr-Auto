@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 SPEC = importlib.util.spec_from_file_location("truth_guard", Path(__file__).with_name("project_truth_guard.py"))
 assert SPEC and SPEC.loader
@@ -160,6 +161,39 @@ class LedgerIntegrityTest(unittest.TestCase):
             self.git("add", "app.txt")
             self.git("commit", "-m", "unrecorded")
             self.assertEqual(guard.release_check("test", require_clean=True), 35)
+
+    def test_production_source_requires_exact_published_main(self) -> None:
+        ancestor = self.git("rev-parse", "HEAD")
+        guard.STATE_FILE.write_text(json.dumps({
+            "repository": "Vanguduza/Nissan-Gtr-Auto",
+            "applications": {"test": {"required_ancestor": ancestor,
+                "release_blocked_until_reconciled": False, "canonical_branch": "main"}}
+        }))
+        self.git("add", "PROJECT_CANONICAL_STATE.json")
+        published = self.record("published source")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            with patch.object(guard, "production_main_tip", return_value=published):
+                self.assertEqual(guard.release_check("test", production_source=True), 0)
+                self.git("switch", "-c", "feature")
+                self.record("unpublished work")
+                self.assertEqual(guard.release_check("test", production_source=True), 37)
+                self.assertEqual(guard.release_check("test", require_clean=True), 0)
+            with patch.object(guard, "production_main_tip", return_value=None):
+                self.assertEqual(guard.release_check("test", production_source=True), 37)
+            (self.root / "untracked.txt").write_text("dirty")
+            self.assertEqual(guard.release_check("test", production_source=True), 34)
+
+    def test_production_source_rejects_legacy_canonical_branch(self) -> None:
+        ancestor = self.git("rev-parse", "HEAD")
+        guard.STATE_FILE.write_text(json.dumps({
+            "repository": "Vanguduza/Nissan-Gtr-Auto",
+            "applications": {"test": {"required_ancestor": ancestor,
+                "release_blocked_until_reconciled": False, "canonical_branch": "legacy"}}
+        }))
+        self.git("add", "PROJECT_CANONICAL_STATE.json")
+        self.record("legacy source")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(guard.release_check("test", production_source=True), 36)
 
 
 if __name__ == "__main__":

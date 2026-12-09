@@ -4,7 +4,7 @@ on:
   pull_request:
     paths: ["apps/web/**", "packages/**", "tests/web/**", "tests/staff/**", "playwright.config.ts", "playwright.staff.config.ts", "scripts/web-environment*", "scripts/test-web-environment.mjs", "package.json", "pnpm-lock.yaml", "eslint.config.mjs", ".github/workflows/web.yml"]
   push:
-    branches: [main, cursor/erp-cursor-setup-ad25, cursor/deployment-reconciliation-ad25]
+    branches: [main]
   workflow_dispatch:
 
 permissions:

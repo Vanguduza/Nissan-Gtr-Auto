@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 import sys
+import subprocess
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 from self_hosted_client_contract import origin_valid, anon_key_valid, fingerprint_valid
 
@@ -24,6 +25,14 @@ def validate(settings: dict[str, str]) -> None:
 if __name__ == "__main__":
     try:
         validate(dict(os.environ))
-    except (ValueError, TypeError) as exc:
+        # Release simulator compile fixtures are not distributable device apps.
+        if os.environ.get("PLATFORM_NAME") == "iphoneos":
+            root = Path(__file__).resolve().parents[3]
+            subprocess.run(
+                ["python3", str(root / "scripts/project_truth_guard.py"),
+                 "release-check", "--app", "ios", "--production-source"],
+                cwd=root, check=True,
+            )
+    except (ValueError, TypeError, subprocess.CalledProcessError) as exc:
         raise SystemExit(f"BLOCKED: {exc}")
     print("iOS release configuration verified (public client configuration only)")

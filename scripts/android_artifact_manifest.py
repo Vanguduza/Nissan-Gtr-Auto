@@ -27,6 +27,11 @@ def main() -> None:
     args = parser.parse_args()
     if git("status", "--porcelain", "--untracked-files=normal"):
         raise SystemExit("Refusing artifact publication from an uncommitted source state.")
+    if args.build_type == "release":
+        subprocess.run(
+            ["python3", "scripts/project_truth_guard.py", "release-check",
+             "--app", args.app, "--production-source"], check=True,
+        )
     state_path = Path("PROJECT_CANONICAL_STATE.json")
     state = json.loads(state_path.read_text())
     files = sorted([*args.directory.rglob("*.apk"), *args.directory.rglob("*.aab")])
@@ -35,7 +40,7 @@ def main() -> None:
         raise SystemExit("No APK/AAB files were built; no artifact manifest created.")
     payload = {
         "repository": state["repository"],
-        "branch": os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or git("branch", "--show-current"),
+        "branch": "main" if args.build_type == "release" else (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or git("branch", "--show-current")),
         "commit_sha": git("rev-parse", "HEAD"),
         "target_app": args.app,
         "build_type": args.build_type,

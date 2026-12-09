@@ -40,3 +40,13 @@ test("known compile fixture is refused outside explicit CI", () => {
   assert.deepEqual(validateWebEnvironment({...fixture,GTR_COMPILE_FIXTURE_ONLY:"1",GITHUB_ACTIONS:"true"}),[]);
   assert.ok(validateWebEnvironment({...fixture,GTR_COMPILE_FIXTURE_ONLY:"1",GITHUB_ACTIONS:"true",VERCEL:"1"}).length);
 });
+
+test("Vercel production accepts only canonical main source metadata", () => {
+  const source = {...good, VERCEL_ENV:"production", VERCEL_GIT_COMMIT_REF:"main",
+    VERCEL_GIT_COMMIT_SHA:"a".repeat(40), VERCEL_GIT_REPO_ID:"1308612796"};
+  assert.deepEqual(validateWebEnvironment(source), []);
+  for (const delta of [{VERCEL_GIT_COMMIT_REF:"cursor/erp-cursor-setup-ad25"},
+      {VERCEL_GIT_COMMIT_REF:""}, {VERCEL_GIT_COMMIT_SHA:"short"}, {VERCEL_GIT_REPO_ID:"other"}])
+    assert.ok(validateWebEnvironment({...source,...delta}).length);
+  assert.deepEqual(validateWebEnvironment({...source,VERCEL_ENV:"preview",VERCEL_GIT_COMMIT_REF:"feature"}), []);
+});

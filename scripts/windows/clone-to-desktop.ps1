@@ -8,7 +8,7 @@ $ErrorActionPreference = "Stop"
 
 $Dest = "C:\Users\j\Desktop\nissan gtr"
 $RepoUrl = "https://github.com/Vanguduza/Nissan-Gtr-Auto.git"
-$Branch = "cursor/erp-cursor-setup-ad25"
+$Branch = "main"
 
 Write-Host "=== Nissan GTR Auto — clone to Desktop ===" -ForegroundColor Cyan
 Write-Host "Destination: $Dest"
@@ -24,7 +24,8 @@ if (Test-Path (Join-Path $Dest ".git")) {
   Set-Location $Dest
   git fetch origin
   git checkout $Branch
-  git pull origin $Branch
+  git pull --ff-only origin $Branch
+  if ($LASTEXITCODE -ne 0) { throw "Cannot fast-forward canonical main; preserve local changes and reconcile separately." }
   Write-Host "Updated." -ForegroundColor Green
 } elseif (Test-Path $Dest) {
   $items = Get-ChildItem $Dest -Force -ErrorAction SilentlyContinue
@@ -56,7 +57,8 @@ if (Test-Path (Join-Path $Dest ".git")) {
 Write-Host ""
 Write-Host "Next steps:" -ForegroundColor Cyan
 Write-Host "  1. Open Cursor Desktop → File → Open Folder → $Dest"
-Write-Host "  2. Start real-time sync:"
+Write-Host "  2. For development, create a feature branch and use a pull request (do not auto-sync directly to production main):"
 Write-Host "       cd `"$Dest`""
+Write-Host "       git switch -c work/your-change"
 Write-Host "       .\scripts\windows\auto-sync.ps1"
 Write-Host ""
