@@ -41,11 +41,23 @@ test("admin overview renders live response metrics, bounded search and date vali
   page.on("pageerror", (error) => errors.push(error.message));
   await login(page);
   await expect(page.getByRole("region", { name: "Overview KPIs" })).toContainText("$125.00");
-  await expect(page.getByRole("heading", { name: "Recent Orders", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "INV-FIXTURE-1", exact: true })).toHaveAttribute("href", "/staff/finance/transactions/60000000-0000-4000-8000-000000000001");
+  const reports = page.getByRole("region", { name: "Detailed business reports" });
+  await expect(reports.getByRole("link", { name: /Recent Orders/ })).toBeVisible();
+  await expect(reports.getByRole("link")).toHaveCount(5);
+  await expect(page.getByRole("link", { name: "INV-FIXTURE-1", exact: true })).toHaveCount(0);
   await expect(page.getByRole("img", { name: "Sales revenue trend in USD equivalent" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Staff overview navigation" })).toBeVisible();
   await screenshot(page, info, "staff-overview-desktop");
+  const from = await page.getByLabel("From", { exact: true }).inputValue();
+  const to = await page.getByLabel("To", { exact: true }).inputValue();
+  await reports.getByRole("link", { name: /Recent Orders/ }).click();
+  await expect(page).toHaveURL(url => url.pathname === "/staff/overview/recent-orders" && url.searchParams.get("from") === from && url.searchParams.get("to") === to);
+  await expect(page.getByRole("link", { name: "INV-FIXTURE-1", exact: true })).toHaveAttribute("href", "/staff/finance/transactions/60000000-0000-4000-8000-000000000001");
+  await expect(page.getByLabel("From", { exact: true })).toHaveValue(from);
+  await expect(page.getByLabel("To", { exact: true })).toHaveValue(to);
+  await screenshot(page, info, "staff-overview-recent-orders-detail");
+  await page.getByRole("link", { name: /Back to overview/ }).click();
+  await expect(page).toHaveURL(url => url.pathname === "/staff");
   await page.getByLabel("Search Nissan GTR Auto staff records").fill("filter");
   const result = page.getByRole("listbox", { name: "Staff search results" }).getByRole("link", { name: /Nissan service filter/ });
   await expect(result).toHaveAttribute("href", /\/staff\/warehouse\/master-stock\?overview_q=FIXTURE-OEM-1/);
@@ -58,9 +70,10 @@ test("admin overview renders live response metrics, bounded search and date vali
 test("empty overview communicates missing activity without invented metrics", async ({ page }, info) => {
   await login(page, "empty");
   await expect(page.getByText("No sales in this period", { exact: true })).toBeVisible();
-  await expect(page.getByText("No posted orders in this period.", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Overview KPIs" })).toContainText("$0.00");
   await screenshot(page, info, "staff-overview-empty");
+  await page.getByRole("region", { name: "Detailed business reports" }).getByRole("link", { name: /Recent Orders/ }).click();
+  await expect(page.getByText("No posted orders in this period.", { exact: true })).toBeVisible();
 });
 
 test("My Account edits own contacts, uploads a photo and requests an ID download", async ({ page }, info) => {

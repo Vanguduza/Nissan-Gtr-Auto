@@ -9,13 +9,12 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { requireBearerJwt } from "../_shared/payment_edge.ts";
 import {
   generateStoresDirectives,
-  getGeminiApiKey,
 } from "../_shared/gemini_narrative.ts";
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" },
   });
 }
 
@@ -103,19 +102,6 @@ Deno.serve(async (req) => {
       });
     }
 
-    if (!getGeminiApiKey()) {
-      return json(
-        {
-          kpis,
-          directives: [],
-          narrative: null,
-          gemini_used: false,
-          error: "gemini_unavailable",
-          directive_id: null,
-        },
-        422,
-      );
-    }
 
     const gen = await generateStoresDirectives(kpis);
     if (gen.error || !gen.gemini_used) {

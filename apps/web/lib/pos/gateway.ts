@@ -106,6 +106,7 @@ export interface PosGateway {
   // `pos_action_requires_manager` says so, otherwise the cashier's own.
   voidCart(cartId: string, g: Governed): Promise<PosResult<true>>;
   applyDiscount(cartId: string, percent: number, g: Governed): Promise<PosResult<PosCart>>;
+  applyFixedDiscount(cartId: string, amount: number, g: Governed): Promise<PosResult<PosCart>>;
   overrideLinePrice(cartId: string, lineId: string, unitPrice: number, g: Governed): Promise<PosResult<PosCart>>;
   /** Policy check before asking for a manager; [value] is the action's measure (percent). */
   requiresManager(action: string, value: number): Promise<PosResult<boolean>>;
@@ -262,6 +263,7 @@ export interface PosGateway {
   listEpcVariants(modelSlug: string): Promise<PosResult<VehicleVariant[]>>;
   listEpcSections(modelSlug: string, variantSlug: string): Promise<PosResult<EpcSection[]>>;
   listEpcDiagrams(modelSlug: string, variantSlug: string, sectionSlug: string): Promise<PosResult<EpcDiagramRef[]>>;
+  getEpcThumbnail(diagram: EpcDiagramRef): Promise<PosResult<string | null>>;
   getEpcDiagram(modelSlug: string, variantSlug: string, sectionSlug: string, diagram: EpcDiagramRef): Promise<PosResult<EpcDiagram>>;
 
   // Till (cash drawer) — one open till per device and per operator; blind close count.

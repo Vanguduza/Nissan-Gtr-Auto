@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { StaffNav } from "@/components/staff-nav";
 import { iconSizeMd, iconStroke, Warehouse } from "@/components/icons";
 import styles from "@/components/account.module.css";
@@ -17,9 +18,10 @@ export default function StaffWarehouseHubPage() {
             Warehouse
           </h1>
           <p className={styles.pageSubtitle}>
-            Choose receive, bins, cycle count, or transfers in the sidebar.
+            Choose receiving, inventory, transfers, or create a supplier stock order list.
           </p>
         </header>
+        <div className={styles.formActions}><Link href="/procurement/orders/new" className={styles.btn}>New stock order list</Link><Link href="/procurement/rfqs" className={styles.btnGhost}>Supplier quotations</Link></div>
       </div>
     </div>
   );

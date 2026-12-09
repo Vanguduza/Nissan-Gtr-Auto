@@ -1,13 +1,14 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { StaffCatalogBrowser } from "./staff-catalog-browser";
+import { purchaseGroups, quoteValueUsd, type PurchaseListLine, type SupplierQuote } from "@/lib/purchase-list";
 import type { ProcurementProgressStep } from "@gtr/procurement";
 import styles from "@/components/account.module.css";
 import { ProcurementProgressTracker } from "@/components/procurement-progress-tracker";
 import { createWebClient } from "@/lib/supabase";
 import {
-  createPreferredPurchaseOrder,
   loadPreferredSuppliers,
   loadPurchaseOrderProgress,
   loadWarehouses,
@@ -15,7 +16,6 @@ import {
   requireSession,
   searchStockItems,
   type CurrencyCode,
-  type PoLineDraft,
   type PreferredSupplierOption,
   type StockItemOption,
   type WarehouseOption,
@@ -41,7 +41,15 @@ export function ManualPurchaseOrderPanel() {
   const [expectedDate, setExpectedDate] = useState("");
   const [itemQuery, setItemQuery] = useState("");
   const [hits, setHits] = useState<StockItemOption[]>([]);
-  const [lines, setLines] = useState<PoLineDraft[]>([]);
+  const [lines, setLines] = useState<PurchaseListLine[]>([]);
+  const [epcOpen, setEpcOpen] = useState(false);
+  const [unregistered, setUnregistered] = useState<{ oem: string; description: string } | null>(null);
+  const [createdIds, setCreatedIds] = useState<string[]>([]);
+  const [quoteLine, setQuoteLine] = useState<string | null>(null);
+  const [quoteReference, setQuoteReference] = useState("");
+  const [quoteLead, setQuoteLead] = useState("");
+  const [ambiguous, setAmbiguous] = useState(false);
+  const request = useRef<{ id: string; payload: string } | null>(null);
   const [qty, setQty] = useState("1");
   const [unitPrice, setUnitPrice] = useState("0");
   const [pending, setPending] = useState<StockItemOption | null>(null);
@@ -122,13 +130,17 @@ export function ManualPurchaseOrderPanel() {
     }
     const q = Number(qty);
     const p = Number(unitPrice);
-    if (!(q > 0) || !(p >= 0)) {
+    if (!Number.isFinite(q) || !Number.isFinite(p) || !(q > 0) || !(p >= 0) || unitPrice.trim() === "" || !supplierId || !Number.isFinite(Number(exchangeRate)) || !(Number(exchangeRate) > 0) || (quoteLead !== "" && (!Number.isInteger(Number(quoteLead)) || Number(quoteLead) < 0))) {
       setMessage("Qty must be > 0 and unit price ≥ 0.");
       return;
     }
     setLines((prev) => [
       ...prev,
       {
+        lineId: crypto.randomUUID(),
+        supplierId,
+        selectedQuote: 0,
+        quotes: [{ supplierId, unitPrice: p, currency, exchangeRate: currency === "USD" ? 1 : Number(exchangeRate), reference: quoteReference.trim(), deliveryDays: quoteLead === "" ? null : Number(quoteLead) }],
         stock_item_id: pending.id,
         uom_id: pending.base_uom_id!,
         qty: q,
@@ -143,46 +155,83 @@ export function ManualPurchaseOrderPanel() {
     setHits([]);
     setQty("1");
     setUnitPrice("0");
+    setQuoteReference("");
+    setQuoteLead("");
     setMessage(null);
+  }
+
+  async function chooseEpc(part: { oem: string; description: string }, register = false) {
+    setMessage(null);
+    setBusy(true);
+    const client = createWebClient();
+    try {
+      if (!client) throw new Error("Not connected.");
+      const exactOem = part.oem.trim().toUpperCase();
+      if (!/^[A-Z0-9][A-Z0-9 ._/-]{0,31}$/.test(exactOem)) throw new Error("Invalid EPC part number.");
+      let found = await searchStockItems(client, exactOem);
+      if (!found.ok) throw new Error(found.error);
+      let item = found.data.find((row) => row.oem_part_number.trim().toUpperCase() === part.oem.trim().toUpperCase());
+      if (!item && register) {
+        const call = (fn: string, args: Record<string, unknown>) => (client as unknown as { rpc: (name: string, params: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }> }).rpc(fn, args);
+        const result = await call("register_epc_purchase_item", { p_oem: part.oem, p_description: part.description });
+        if (result.error) throw new Error(result.error.message);
+        found = await searchStockItems(client, part.oem);
+        if (!found.ok) throw new Error(found.error);
+        item = found.data.find((row) => row.id === result.data);
+      }
+      if (!item) { setUnregistered(part); return; }
+      setPending(item);
+      setItemQuery(item.oem_part_number);
+      setUnregistered(null);
+      setEpcOpen(false);
+      setMessage("EPC part selected. Enter quantity and supplier quote, then Add line.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not select EPC part.");
+    } finally { setBusy(false); }
+  }
+
+  function addQuote(lineId: string) {
+    const price = Number(unitPrice), rate = currency === "USD" ? 1 : Number(exchangeRate), lead = quoteLead === "" ? null : Number(quoteLead);
+    const quote: SupplierQuote = { supplierId, unitPrice: price, currency, exchangeRate: rate, reference: quoteReference.trim(), deliveryDays: lead };
+    if (!supplierId || unitPrice.trim() === "" || !Number.isFinite(quoteValueUsd(quote)) || (lead != null && (!Number.isInteger(lead) || lead < 0))) { setMessage("Enter valid supplier, quote price, rate and delivery days."); return; }
+    setLines((old) => old.map((line) => line.lineId === lineId ? { ...line, quotes: [...line.quotes, quote] } : line));
+    setQuoteLine(null);
+    setMessage("Alternative quotation added. Select the quote to use for this part.");
   }
 
   async function onSubmit(e: FormEvent, submit: boolean) {
     e.preventDefault();
-    if (lines.length === 0) {
-      setMessage("Add at least one line.");
-      return;
-    }
+    if (busy || lines.length === 0) return;
     setBusy(true);
     setMessage(null);
-    const client = createWebClient();
-    if (!client) {
-      setBusy(false);
-      setMessage("Supabase is not configured on this environment.");
-      return;
-    }
-    const res = await createPreferredPurchaseOrder(client, {
-      supplierId,
-      warehouseId,
-      currency,
-      exchangeRate: Number(exchangeRate) || 1,
-      lines,
-      notes: notes || undefined,
-      expectedDate: expectedDate || undefined,
-      submit,
-    });
-    setBusy(false);
-    if (!res.ok) {
-      setMessage(res.error);
-      return;
-    }
-    setCreatedId(res.data.purchaseOrderId);
-    setLines([]);
-    await refreshCreatedProgress(res.data.purchaseOrderId);
-    setMessage(
-      submit
-        ? `PO submitted for approval (${res.data.purchaseOrderId.slice(0, 8)}…).`
-        : `Draft PO saved (${res.data.purchaseOrderId.slice(0, 8)}…).`,
-    );
+    try {
+      const client = createWebClient();
+      if (!client) throw new Error("Supabase is not configured.");
+      const groups = purchaseGroups(lines);
+      const args = { p_warehouse_id: warehouseId, p_groups: groups, p_notes: notes || null, p_expected_date: expectedDate || null, p_submit: submit };
+      const payload = JSON.stringify(args);
+      if (request.current && request.current.payload !== payload && ambiguous) throw new Error("A previous request may have succeeded. Retry the unchanged request before editing or submitting a new list.");
+      if (!request.current || request.current.payload !== payload) request.current = { id: crypto.randomUUID(), payload };
+      const call = (fn: string, args: Record<string, unknown>) => (client as unknown as { rpc: (name: string, params: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }> }).rpc(fn, args);
+      setAmbiguous(true);
+      const res = await call("create_purchase_list_orders", { ...args, p_request_id: request.current.id });
+      if (res.error) {
+        // Keep the same id for retries. A server SQL error is rolled back; transport failure is ambiguous.
+        // Preserve the retry identity on every error; a missing receipt does not prove rollback.
+        setAmbiguous(!res.error.code || !/^[0-9A-Z]{5}$/.test(res.error.code) || /^PGRST/.test(res.error.code));
+        throw new Error(res.error.message);
+      }
+      if (!Array.isArray(res.data) || !res.data.every((id) => typeof id === "string") || res.data.length !== groups.length) throw new Error("Unconfirmed purchase order result. Retry unchanged to recover the receipt.");
+      const ids = res.data as string[];
+      setCreatedIds(ids);
+      setCreatedId(ids[0]);
+      setLines([]);
+      setAmbiguous(false);
+      request.current = null;
+      await refreshCreatedProgress(ids[0]);
+      setMessage(`${ids.length} purchase order(s) ${submit ? "submitted for approval" : "saved as drafts"}.`);
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Purchase list could not be saved."); }
+    finally { setBusy(false); }
   }
 
   if (boot.kind === "loading") {
@@ -203,8 +252,7 @@ export function ManualPurchaseOrderPanel() {
     <div className={styles.panel}>
       <h2 className={styles.title}>New purchase order</h2>
       <p className={styles.lede}>
-        Build from the preferred supplier roster with quoted figures. Not tied to
-        RFQ awards. AI restock suggestions are advisory only.
+        Build a stock order list from the EPC or stock master, compare supplier quotes per item, and create separate purchase orders. AI suggestions remain advisory.
       </p>
       <ProcurementProgressTracker
         step={createdId ? trackerStep : "draft"}
@@ -217,9 +265,18 @@ export function ManualPurchaseOrderPanel() {
           </Link>
         </p>
       ) : null}
-      {message ? <p className={styles.formStatus}>{message}</p> : null}
+      {createdIds.length ? <div className={styles.formActions}>{createdIds.map((id) => <Link key={id} className={styles.btnGhost} href={`/procurement/orders/${id}`}>Open PO {id.slice(0, 8)}</Link>)}</div> : null}
+      {message ? <p className={styles.formStatus} role="status">{message}</p> : null}
+      {ambiguous ? <p role="alert">An earlier request has an unconfirmed result. Retry the same list and action to recover it without creating duplicate orders.</p> : null}
+      <div className={styles.formActions}><button type="button" className={styles.btnGhost} disabled={busy || ambiguous} onClick={() => setEpcOpen((old) => !old)}>{epcOpen ? "Hide EPC catalogue" : "Browse EPC catalogue"}</button></div>
+      {epcOpen ? <StaffCatalogBrowser onChoosePart={(part) => void chooseEpc(part)} /> : null}
+      {unregistered ? <div className={styles.formStatus}>{unregistered.oem} is not registered in the stock master. Registration does not add physical stock.
+        <button type="button" disabled={busy} className={styles.btnGhost} onClick={() => void chooseEpc(unregistered, true)}>Register item and select</button>
+        <button type="button" className={styles.btnGhost} onClick={() => setUnregistered(null)}>Cancel</button>
+      </div> : null}
 
       <form className={styles.form} onSubmit={(e) => void onSubmit(e, true)}>
+        <fieldset disabled={busy || ambiguous} className={styles.fieldset}>
         <div className={styles.formGrid}>
           <label className={styles.field}>
             Preferred supplier
@@ -330,10 +387,15 @@ export function ManualPurchaseOrderPanel() {
               />
             </label>
           </div>
+          <div className={styles.formGrid}>
+            <label className={styles.field}>Quotation reference<input value={quoteReference} onChange={(e) => setQuoteReference(e.target.value)} /></label>
+            <label className={styles.field}>Delivery lead time (days)<input type="number" min="0" step="1" value={quoteLead} onChange={(e) => setQuoteLead(e.target.value)} /></label>
+          </div>
           <div className={styles.formActions}>
-            <button type="button" className={styles.btn} onClick={addLine}>
-              Add line
+            <button type="button" className={styles.btn} onClick={() => quoteLine ? addQuote(quoteLine) : addLine()}>
+              {quoteLine ? "Add alternative quotation" : "Add line"}
             </button>
+            {quoteLine ? <button type="button" className={styles.btnGhost} onClick={() => setQuoteLine(null)}>Cancel alternative</button> : null}
           </div>
           <div className={styles.tableWrap}>
             <table className={styles.table}>
@@ -341,7 +403,7 @@ export function ManualPurchaseOrderPanel() {
                 <tr>
                   <th>OEM</th>
                   <th>Qty</th>
-                  <th>Unit</th>
+                  <th>Supplier quotations (select one)</th>
                   <th />
                 </tr>
               </thead>
@@ -354,7 +416,12 @@ export function ManualPurchaseOrderPanel() {
                     </td>
                     <td>{l.qty}</td>
                     <td>
-                      {l.unit_price} {l.currency ?? currency}
+                      {l.quotes.map((quote, index) => <label key={index} style={{ display: "block", padding: "6px 0" }}>
+                        <input type="radio" name={`quote-${l.lineId}`} checked={l.selectedQuote === index} onChange={() => setLines((old) => old.map((line) => line.lineId === l.lineId ? { ...line, selectedQuote: index } : line))} />
+                        {" "}{boot.suppliers.find((supplier) => supplier.id === quote.supplierId)?.name ?? "Supplier"} · {quote.currency} {quote.unitPrice.toFixed(2)} / unit · USD {quoteValueUsd(quote).toFixed(2)} / unit · USD {(quoteValueUsd(quote) * l.qty).toFixed(2)} total
+                        {quote.deliveryDays == null ? "" : ` · ${quote.deliveryDays} days`}{quote.reference ? ` · ${quote.reference}` : ""}
+                      </label>)}
+                      <button type="button" className={styles.btnGhost} onClick={() => { setQuoteLine(l.lineId); setMessage(`Adding alternate supplier quotation for ${l.oem_part_number}. Select supplier and enter quote above.`); }}>Compare another supplier</button>
                     </td>
                     <td>
                       <button
@@ -374,6 +441,7 @@ export function ManualPurchaseOrderPanel() {
           </div>
         </fieldset>
 
+        </fieldset>
         <div className={styles.formActions}>
           <button
             type="button"

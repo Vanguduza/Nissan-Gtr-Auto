@@ -5,9 +5,7 @@
  * Staff finance/ops: aggregates only (no PII). CRM promo: opt-in name/vehicle/OEM only.
  */
 
-const DEFAULT_MODEL = "gemini-2.0-flash";
-const GEMINI_BASE =
-  "https://generativelanguage.googleapis.com/v1beta/models";
+import { runAi } from "./ai_provider.ts";
 
 export type GeminiNarrativeResult = {
   narrative: string | null;
@@ -22,115 +20,9 @@ export type GeminiJsonResult = {
   error: string | null;
 };
 
-export function getGeminiApiKey(): string | null {
-  const key = Deno.env.get("GEMINI_API_KEY")?.trim() ?? "";
-  return key || null;
-}
-
-async function callGemini(
-  prompt: string,
-  opts?: {
-    model?: string;
-    temperature?: number;
-    maxOutputTokens?: number;
-    json?: boolean;
-  },
-): Promise<GeminiJsonResult> {
-  const apiKey = getGeminiApiKey();
-  if (!apiKey) {
-    return {
-      data: null,
-      text: null,
-      gemini_used: false,
-      error: "gemini_unavailable",
-    };
-  }
-
-  const model =
-    opts?.model?.trim() ||
-    Deno.env.get("GEMINI_MODEL")?.trim() ||
-    DEFAULT_MODEL;
-
-  try {
-    const url =
-      `${GEMINI_BASE}/${encodeURIComponent(model)}:generateContent` +
-      `?key=${encodeURIComponent(apiKey)}`;
-    const generationConfig: Record<string, unknown> = {
-      temperature: opts?.temperature ?? 0.3,
-      maxOutputTokens: opts?.maxOutputTokens ?? 1024,
-    };
-    if (opts?.json) {
-      generationConfig.responseMimeType = "application/json";
-    }
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig,
-      }),
-    });
-    const text = await res.text();
-    let raw: unknown = text;
-    try {
-      raw = JSON.parse(text);
-    } catch {
-      /* keep text */
-    }
-    if (!res.ok) {
-      console.error(
-        "gemini: generateContent failed",
-        res.status,
-        typeof text === "string" ? text.slice(0, 200) : "",
-      );
-      return {
-        data: null,
-        text: null,
-        gemini_used: false,
-        error: `gemini_http_${res.status}`,
-      };
-    }
-    const extracted = extractGeminiText(raw);
-    if (!extracted) {
-      return {
-        data: null,
-        text: null,
-        gemini_used: false,
-        error: "gemini_empty_response",
-      };
-    }
-    if (opts?.json) {
-      try {
-        return {
-          data: JSON.parse(extracted),
-          text: extracted,
-          gemini_used: true,
-          error: null,
-        };
-      } catch {
-        return {
-          data: null,
-          text: extracted,
-          gemini_used: false,
-          error: "gemini_invalid_json",
-        };
-      }
-    }
-    return {
-      data: null,
-      text: extracted,
-      gemini_used: true,
-      error: null,
-    };
-  } catch (e) {
-    console.error("gemini: request error", String(e));
-    return {
-      data: null,
-      text: null,
-      gemini_used: false,
-      error: "gemini_request_failed",
-    };
-  }
+async function callGemini(prompt: string, opts?: { model?: string; temperature?: number; maxOutputTokens?: number; json?: boolean }): Promise<GeminiJsonResult> {
+  const result = await runAi(prompt, opts);
+  return { data: result.data, text: result.text, gemini_used: result.used, error: result.error };
 }
 
 export async function generateKpiNarrative(
@@ -273,23 +165,4 @@ function normalizeDirectives(data: unknown): StoresDirective[] {
     out.push({ action, oem, suggested_qty, rationale });
   }
   return out;
-}
-
-function extractGeminiText(raw: unknown): string | null {
-  if (!raw || typeof raw !== "object") return null;
-  const candidates = (raw as { candidates?: unknown }).candidates;
-  if (!Array.isArray(candidates) || !candidates.length) return null;
-  const content = (candidates[0] as { content?: { parts?: unknown } })
-    ?.content;
-  const parts = content?.parts;
-  if (!Array.isArray(parts)) return null;
-  const texts = parts
-    .map((p) =>
-      p && typeof p === "object" && typeof (p as { text?: unknown }).text ===
-          "string"
-        ? (p as { text: string }).text.trim()
-        : "",
-    )
-    .filter(Boolean);
-  return texts.length ? texts.join("\n").trim() : null;
 }

@@ -261,11 +261,20 @@ function OverviewSidebar({ modules, onSignOut, signingOut }: { modules: StaffNav
   );
 }
 
-export function StaffOverviewDashboard() {
+export type OverviewDetail = "payment-mix" | "top-products" | "customer-segments" | "recent-orders" | "inventory";
+const detailTitles: Record<OverviewDetail, string> = {
+  "payment-mix": "Payment Mix",
+  "top-products": "Top Products",
+  "customer-segments": "Customer Segments",
+  "recent-orders": "Recent Orders",
+  inventory: "Inventory Snapshot",
+};
+
+export function StaffOverviewDashboard({ detail, initialFrom, initialTo }: { detail?: OverviewDetail; initialFrom?: string; initialTo?: string } = {}) {
   const ctx = useStaffAuth();
   const defaults = useMemo(() => overviewDefaultDates(), []);
-  const [from, setFrom] = useState(defaults.from);
-  const [to, setTo] = useState(defaults.to);
+  const [from, setFrom] = useState(initialFrom || defaults.from);
+  const [to, setTo] = useState(initialTo || defaults.to);
   const [dashboard, setDashboard] = useState<StaffOverviewDashboard | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -426,19 +435,15 @@ export function StaffOverviewDashboard() {
 
           {dashboard ? (
             <>
-              <section className={styles.metricsGrid} aria-label="Overview KPIs">
+              <section className={styles.metricsGrid} aria-label="Overview KPIs" hidden={Boolean(detail)}>
                 {metricCards.map((card) => <MetricCard key={card.label} {...card} />)}
               </section>
 
-              <section className={styles.analyticsGrid}>
-                <article className={styles.panelCard}>
-                  <div className={styles.cardHeading}>
-                    <div><h2>Sales Trend</h2><span>USD equivalent</span></div>
-                    {dashboard.permissions.commercial ? <Link href="/staff/analytics">View analytics</Link> : null}
-                  </div>
-                  <LineChart points={dashboard.sales_trend} />
-                </article>
-                <article className={styles.panelCard}>
+{detail ? (
+                <section className={styles.detailReport}>
+                  <Link href="/staff">← Back to overview</Link>
+                  <h2>{detailTitles[detail]}</h2>
+                  {detail === "payment-mix" && dashboard.permissions.finance ? (<article className={styles.panelCard}>
                   <div className={styles.cardHeading}><div><h2>Payment Mix</h2><span>Posted payments</span></div>{dashboard.permissions.finance ? <Link href="/staff/finance?tab=payments">View all</Link> : null}</div>
                   <Donut
                     items={dashboard.payment_mix}
@@ -447,11 +452,8 @@ export function StaffOverviewDashboard() {
                     centerTop={moneyUsd(dashboard.payment_mix.reduce((s, i) => s + n(i.amount_usd), 0))}
                     centerBottom="settled"
                   />
-                </article>
-              </section>
-
-              <section className={styles.analyticsGrid}>
-                <article className={styles.panelCard}>
+                </article>) : null}
+{detail === "top-products" && dashboard.permissions.commercial ? (<article className={styles.panelCard}>
                   <div className={styles.cardHeading}><h2>Top Products</h2>{dashboard.permissions.inventory ? <Link href="/staff/warehouse/master-stock">View all</Link> : null}</div>
                   <div className={styles.productList}>
                     {dashboard.top_products.length === 0 ? <p className={styles.emptyState}>No posted product sales in this period.</p> : null}
@@ -467,8 +469,8 @@ export function StaffOverviewDashboard() {
                         : <div key={item.stock_item_id} className={styles.productRow}>{content}</div>;
                     })}
                   </div>
-                </article>
-                <article className={styles.panelCard}>
+                </article>) : null}
+{detail === "customer-segments" && dashboard.permissions.customers ? (<article className={styles.panelCard}>
                   <div className={styles.cardHeading}><h2>Customer Segments</h2>{dashboard.permissions.customers ? <Link href="/staff/crm/credit">View all</Link> : null}</div>
                   <Donut
                     items={dashboard.customer_segments}
@@ -477,11 +479,8 @@ export function StaffOverviewDashboard() {
                     centerTop={n(dashboard.summary.customers).toLocaleString()}
                     centerBottom="customers"
                   />
-                </article>
-              </section>
-
-              <section className={styles.bottomGrid}>
-                <article className={styles.panelCard}>
+                </article>) : null}
+{detail === "recent-orders" && dashboard.permissions.commercial ? (<article className={styles.panelCard}>
                   <div className={styles.cardHeading}><h2>Recent Orders</h2>{dashboard.permissions.finance ? <Link href="/staff/finance?tab=accounts">View all</Link> : null}</div>
                   <div className={styles.tableWrap}>
                     <table className={styles.orderTable}>
@@ -502,9 +501,8 @@ export function StaffOverviewDashboard() {
                       </tbody>
                     </table>
                   </div>
-                </article>
-
-                <article className={styles.panelCard}>
+                </article>) : null}
+{detail === "inventory" && dashboard.permissions.inventory ? (<article className={styles.panelCard}>
                   <div className={styles.cardHeading}><h2>Inventory Snapshot</h2>{dashboard.permissions.inventory ? <Link href="/staff/warehouse/master-stock">View all</Link> : null}</div>
                   <div className={styles.inventoryGrid}>
                     {[
@@ -519,8 +517,37 @@ export function StaffOverviewDashboard() {
                       </Link>
                     ))}
                   </div>
-                </article>
-              </section>
+                </article>) : null}
+                  {!((detail === "payment-mix" && dashboard.permissions.finance) || (detail === "top-products" && dashboard.permissions.commercial) || (detail === "customer-segments" && dashboard.permissions.customers) || (detail === "recent-orders" && dashboard.permissions.commercial) || (detail === "inventory" && dashboard.permissions.inventory)) ? <p role="alert">You do not have permission to view this report.</p> : null}
+                </section>
+              ) : (
+                <>
+                  <section className={styles.trendFull}><article className={styles.panelCard}>
+                  <div className={styles.cardHeading}>
+                    <div><h2>Sales Trend</h2><span>USD equivalent</span></div>
+                    {dashboard.permissions.commercial ? <Link href="/staff/analytics">View analytics</Link> : null}
+                  </div>
+                  <LineChart points={dashboard.sales_trend} />
+                </article></section>
+                  <section className={styles.compactGrid} aria-label="Detailed business reports">
+{dashboard.permissions.finance ? <Link href={`/staff/overview/payment-mix?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`} className={styles.compactReport}>
+                  <span>{detailTitles["payment-mix"]}</span><strong>{moneyUsd(dashboard.payment_mix.reduce((sum, item) => sum + n(item.amount_usd), 0))}</strong><small>{"Posted payments · USD equivalent"}</small><span className={styles.reportLink}>Open details →</span>
+                </Link> : null}
+{dashboard.permissions.commercial ? <Link href={`/staff/overview/top-products?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`} className={styles.compactReport}>
+                  <span>{detailTitles["top-products"]}</span><strong>{n(dashboard.top_products.length).toLocaleString()}</strong><small>{"Ranked products in period"}</small><span className={styles.reportLink}>Open details →</span>
+                </Link> : null}
+{dashboard.permissions.customers ? <Link href={`/staff/overview/customer-segments?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`} className={styles.compactReport}>
+                  <span>{detailTitles["customer-segments"]}</span><strong>{n(dashboard.summary.customers).toLocaleString()}</strong><small>{"Customers in period"}</small><span className={styles.reportLink}>Open details →</span>
+                </Link> : null}
+{dashboard.permissions.commercial ? <Link href={`/staff/overview/recent-orders?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`} className={styles.compactReport}>
+                  <span>{detailTitles["recent-orders"]}</span><strong>{n(dashboard.summary.sales?.order_count).toLocaleString()}</strong><small>{"Posted orders in period"}</small><span className={styles.reportLink}>Open details →</span>
+                </Link> : null}
+{dashboard.permissions.inventory ? <Link href={`/staff/overview/inventory?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`} className={styles.compactReport}>
+                  <span>{detailTitles["inventory"]}</span><strong>{n(dashboard.inventory.in_stock).toLocaleString() + " in stock"}</strong><small>{n(dashboard.inventory.low_stock) + " low · " + n(dashboard.inventory.out_of_stock) + " out of stock"}</small><span className={styles.reportLink}>Open details →</span>
+                </Link> : null}
+</section>
+                </>
+              )}
             </>
           ) : null}
         </div>

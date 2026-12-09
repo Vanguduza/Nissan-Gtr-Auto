@@ -457,6 +457,25 @@ export function createPreviewPosGateway(): PosGateway {
       });
       return ok(save({ ...c, lines }));
     },
+    applyFixedDiscount: (cartId, amount, g) => {
+      const c = get(cartId);
+      const total = roundMoney(c.lines.filter((l) => !l.isCoreCharge).reduce((sum, l) => sum + l.lineTotal, 0));
+      if (!Number.isFinite(amount) || amount <= 0 || amount > total || Math.abs(amount * 100 - Math.round(amount * 100)) > 0.000001) return no("Invalid fixed discount.");
+      const refused = governedRefusal("discount_percent", g, amount / total * 100);
+      if (refused) return no(refused);
+      let before = 0, allocated = 0;
+      const lines = c.lines.map((l) => {
+        if (l.isCoreCharge) return l;
+        before += l.lineTotal;
+        const cumulative = roundMoney(amount * before / total);
+        const target = roundMoney(l.lineTotal - (cumulative - allocated));
+        allocated = cumulative;
+        const unitPrice = Math.round(target / l.qty * 10000) / 10000;
+        return { ...l, unitPrice, lineTotal: roundMoney(unitPrice * l.qty) };
+      });
+      if (roundMoney(total - lines.filter((l) => !l.isCoreCharge).reduce((sum, l) => sum + l.lineTotal, 0)) !== roundMoney(amount)) return no("Amount cannot be represented exactly at the current quantity/price precision.");
+      return ok(save({ ...c, lines }));
+    },
     overrideLinePrice: (cartId, lineId, unitPrice, g) => {
       const refused = governedRefusal("price_override_delta_percent", g);
       if (refused) return no(refused);
@@ -1105,6 +1124,7 @@ export function createPreviewPosGateway(): PosGateway {
     listEpcVariants: (slug) => ok(VARIANTS[slug] ?? []),
     listEpcSections: () => ok([{ slug: "brakes", name: "Brakes", thumbnailUrl: null }, { slug: "suspension", name: "Front suspension", thumbnailUrl: null }]),
     listEpcDiagrams: () => ok([{ id: "preview-front-brake", slug: "front-brake", title: "Front brake", imageUrl: null }]),
+    getEpcThumbnail: () => ok(DIAGRAM.imageUrl),
     getEpcDiagram: () => ok(DIAGRAM),
 
     getMyTill: () => ok(openTillOf()),
@@ -1267,7 +1287,7 @@ export function createPreviewPosGateway(): PosGateway {
       const g = { reasonCode: String(a.reason_code ?? ""), notes: (a.notes as string | null) ?? null, manager: m };
       const res = await (async () => {
         switch (action) {
-          case "discount": return gateway.applyDiscount(a.cart_id, Number(a.percent), g);
+          case "discount": return a.amount == null ? gateway.applyDiscount(a.cart_id, Number(a.percent), g) : gateway.applyFixedDiscount(a.cart_id, Number(a.amount), g);
           case "price_override": return gateway.overrideLinePrice(String(a.cart_id ?? ""), a.line_id, Number(a.unit_price), g);
           case "void_sale": return gateway.voidCart(a.cart_id, g);
           case "refund": return gateway.refundInvoice(a.invoice_id, g);

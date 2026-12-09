@@ -411,6 +411,12 @@ export const STAFF_NAV_TREE: StaffNavEntry[] = [
     ],
   },
   {
+    kind: "link",
+    href: "/staff/intelligence",
+    label: "AI Intelligence",
+    roles: ["admin", "finance", "sales", "warehouse", "dispatcher", "hr"],
+  },
+  {
     kind: "module",
     id: "analytics",
     label: "Analytics",
@@ -600,6 +606,7 @@ export function pathAccessFor(pathname: string): PathAccess {
   const path = pathname.split("?")[0] || pathname;
   if (path === "/staff/forbidden") return { kind: "forbidden_page" };
   if (path === "/staff") return { kind: "any" };
+  if (path.startsWith("/staff/overview/")) return { kind: "any" };
   if (path === "/staff/change-password") return { kind: "any" };
   if (path === "/staff/account" || path.startsWith("/staff/account/")) return { kind: "any" };
   if (path === "/staff/dashboard") {
@@ -694,6 +701,8 @@ export function pathAccessFor(pathname: string): PathAccess {
   if (path.startsWith("/staff/chat")) {
     return { kind: "roles", roles: ["admin", "sales", "warehouse"] };
   }
+  if (path === "/staff/intelligence/settings") return { kind: "roles", roles: ["admin"] };
+  if (path === "/staff/intelligence") return { kind: "roles", roles: ["admin", "finance", "sales", "warehouse", "dispatcher", "hr"] };
   if (path.startsWith("/staff/analytics")) {
     return { kind: "roles", roles: ["admin", "finance", "sales"] };
   }
