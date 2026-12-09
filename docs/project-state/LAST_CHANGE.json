@@ -1,16 +1,16 @@
 {
   "actor": "chatgpt",
   "branch_at_record": "fix/ios-device-compile-20261209",
-  "change_id": "a8a9def154df4f5cef7c",
+  "change_id": "c515de1fe5ac6d11e2a9",
   "changed_files": [
     ".github/workflows/ios.yml"
   ],
-  "diff_sha256": "a8a9def154df4f5cef7c7fea28591842589c5141b791877502515ddd906349ed",
+  "diff_sha256": "c515de1fe5ac6d11e2a978eee99abab4749aa275972179dd6a63733f04289cb5",
   "domains": [
     "ci"
   ],
-  "intent": "Add unsigned physical iOS device compilation and binary identity checks alongside existing simulator CI; no signing or live configuration changes.",
-  "recorded_at_utc": "2026-12-09T05:46:37.996337+00:00",
+  "intent": "Correct failed physical-device CI to unsigned Debug compilation; retain actual Release credential validation and existing simulator Release test.",
+  "recorded_at_utc": "2026-12-09T06:09:01.494013+00:00",
   "schema_version": 1,
-  "source_parent": "edf4ed10da91ddeeae14ff4eb71872cc4fa3514c"
+  "source_parent": "65b955224a84f373dbe5205593d21b87fa6f822f"
 }

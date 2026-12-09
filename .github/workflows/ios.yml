@@ -121,23 +121,19 @@ jobs:
           GTR_PUBLIC_ANON_KEY_SHA256=de321129fbd35b1c387ff5fdd7f530efeef22d70ff69c4dc453eafb5864cd6d9
           GTR_COMPILE_FIXTURE_ONLY=1
           STOREFRONT_FORCE_FAKE=0 build
-      - name: Compile unsigned Release device app with synthetic public configuration
-        # Compile fixtures are never production credentials and make no backend calls.
-        # Device signing, real Auth/provider acceptance and distribution are separate gates.
+      - name: Compile unsigned Debug device app
+        # Native compilation only; never bypass the Release configuration guard.
+        # The Debug product is not an installable or distributable release.
         run: >-
           xcodebuild -project apps/ios/GTRCustomer.xcodeproj -scheme GTRCustomer
-          -configuration Release -sdk iphoneos
+          -configuration Debug -sdk iphoneos
           -destination 'generic/platform=iOS'
-          -derivedDataPath /tmp/gtr-ios-device-release CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
-          SUPABASE_URL=https://api.nissangtrauto.co.zw
-          SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6Imh0dHBzOi8vYXBpLm5pc3Nhbmd0cmF1dG8uY28uencvYXV0aC92MSIsInByb2plY3RfcmVmIjoiNTNkMzliNWQtYmYxOS00Y2YxLTlhNWItMDkwNDE5MmQ5MGQxIiwiYXVkIjoiYXV0aGVudGljYXRlZCIsImV4cCI6NDEwMjQ0NDgwMH0.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
-          GTR_PUBLIC_ANON_KEY_SHA256=de321129fbd35b1c387ff5fdd7f530efeef22d70ff69c4dc453eafb5864cd6d9
-          GTR_COMPILE_FIXTURE_ONLY=1
-          STOREFRONT_FORCE_FAKE=0 build
+          -derivedDataPath /tmp/gtr-ios-device-debug CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+          build
       - name: Verify unsigned physical-device build identity
         # This is compilation evidence only, never a distributable IPA.
         run: |
-          app=/tmp/gtr-ios-device-release/Build/Products/Release-iphoneos/GTRCustomer.app
+          app=/tmp/gtr-ios-device-debug/Build/Products/Debug-iphoneos/GTRCustomer.app
           test -d "$app"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = co.zw.nissangtr.customer
           executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")
