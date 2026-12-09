@@ -1,18 +1,18 @@
 {
   "actor": "chatgpt",
   "branch_at_record": "HEAD",
-  "change_id": "01754566ce11ec2d6348",
+  "change_id": "194bf7db08efe0ce7b4e",
   "changed_files": [
-    "apps/web/components/pos/PosScreens.tsx",
-    "apps/web/lib/pos/epc.ts",
-    "apps/web/tests/epc-purchasing-upgrade.test.ts"
+    "apps/web/vercel.json",
+    "docs/project-state/REPOSITORY_CONSOLIDATION_20261209.md"
   ],
-  "diff_sha256": "01754566ce11ec2d63488763fa19c8f07d39181762ebd4d865a898833dd033f0",
+  "diff_sha256": "194bf7db08efe0ce7b4e06bc0527c1e321a3922b9e6c8afd9dc059479c930d08",
   "domains": [
+    "documentation",
     "web"
   ],
-  "intent": "Resolve automatic EPC selection when sale chassis and engine have multiple published regional variants; preserve explicit selection and test exact fitment",
-  "recorded_at_utc": "2026-12-09T18:30:30.967013+00:00",
+  "intent": "Preserve current production website during source consolidation and record 77 branch tips, with verified published parent",
+  "recorded_at_utc": "2026-12-09T18:48:55.764651+00:00",
   "schema_version": 2,
-  "source_parent": "a52dbb65fa2de09a33279cab3b90108a1a72b13d"
+  "source_parent": "6e2a67e1bde5e6e15c811059fffe3c68a3939454"
 }

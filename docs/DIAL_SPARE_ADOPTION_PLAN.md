@@ -2,7 +2,7 @@
 
 **Status:** Phase A complete · Phase B · Phase C E1 + **Epics A–G verified 2026-08-12** (E-Proc/E-WH/E-Del/E3/E6/E4/E-Sec/E-POS). §H: actionable items Done (H1–H8); H9 deferred; H-ZIMRA excluded. Remaining evidence: Mac H5-iOS `xcodebuild`, PowerSync cloud E2E secrets, NUMERIC column drop deferred.  
 **Companion:** `docs/PROCUREMENT_WAREHOUSE_POS_SECURITY_PLAN.md`
-**DIAL authority:** `DIAL_Consolidated_Plan_v4.md` → Agent Pack → Blueprint / Stitch / WA / D-53–D-60 companions  
+**Historical donor-design provenance (not Nissan release or operational authority):** `DIAL_Consolidated_Plan_v4.md` → Agent Pack → Blueprint / Stitch / WA / D-53–D-60 companions. The adopted patterns are implemented locally in Nissan; this document records design lineage and does not require a donor runtime or orchestration service. Existing application security, CI and hosting controls remain applicable.
 **Nissan repo:** `nissan-gtr-auto-erp` @ `nissangtrauto.co.zw`  
 **Do not treat DIAL v7 as SoR.**
 
