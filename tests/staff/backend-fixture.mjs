@@ -137,10 +137,10 @@ const server = createServer(async (req, res) => {
   if (['/functions/v1/analytics-insights','/functions/v1/stores-insights'].includes(url.pathname)) {
     if(!user)return send({error:'authentication required'},401);
     const name=url.pathname.split('/').pop();state.get(user.email).calls.push({name,args:body});
-    if(body.followup)return send(body.followup.question==='Invalid response fixture'?{answer:null,error:'ai_answer_invalid'}:{answer:{answer:'Review the recorded figures before acting.',next_steps:['Check the source records.'],missing_information:['Confirm the latest figures.']},model:'fixture-only',error:null});
+    if(body.followup){if(body.followup.question==='Invalid response fixture')return send({answer:null,error:'ai_answer_invalid'});if(body.followup.question==='Unsupported evidence fixture')return send({answer:{answer:'The available specialist queries cannot answer that question reliably.',next_steps:[],missing_information:['More evidence is required.'],sources:[],kind:'unsupported'},error:null});if(body.followup.question.includes('FIXTURE-OEM-1'))return send({answer:{answer:'Part FIXTURE-OEM-1: 2 units currently in the selected warehouse.',next_steps:['Review the item record.'],missing_information:['Current stock snapshot.'],sources:[{title:'Exact OEM part evidence',source:'Authorized exact part-number lookup RPC'}],kind:'verified'},error:null});return send({answer:{answer:'Review the recorded figures before acting.',next_steps:['Check the source records.'],missing_information:['Confirm the latest figures.'],sources:[{title:'Recorded business figures',source:'Fixture specialist RPC'}],kind:'verified'},model:'fixture-only',error:null});}
     if(name==='stores-insights')return send({kpis:warehouseEvidence(),directives:[],narrative:'Review replenishment and promotion candidates.',gemini_used:true,error:null,directive_id:null});
     if(!reportFields[body.skill])return send({error:'unknown fixture specialist'},400);
-    return send({evidence:skillEvidence(user,body),report:Object.fromEntries(reportFields[body.skill].map(key=>[key,['Review the recorded figures.']])),narrative:null,error:null,model:'fixture-only'});
+    return send({evidence:skillEvidence(user,body),report:Object.fromEntries(reportFields[body.skill].map(key=>[key,['Review the recorded figures.']])),analysis:{version:body.skill+'-v1',scope:'Fixture specialist scope',facts:[{title:'Recorded figures',source:'Fixture specialist RPC',limit:'Selected period'}]},narrative:null,error:null,model:null});
   }
   if (url.pathname.startsWith("/rest/v1/rpc/")) {
     const fn = url.pathname.split("/").pop();
@@ -158,7 +158,7 @@ const server = createServer(async (req, res) => {
       return send(profile(user));
     }
     if (fn === "list_my_payslip_history") return send(user.name === "empty" ? [] : [{ payroll_line_id: lineId, payroll_run_id: runId, payslip_id: null, period_start: "2026-10-01", period_end: "2026-10-31", document_number: "PAY-FIXTURE-1", run_status: "submitted", currency: "USD", gross_amount: 100, deductions_amount: 20, net_amount: 80, funded: s.funded, storage_bucket: null, storage_path: null, generated_at: null }]);
-    if (fn === "get_staff_ai_skill_data") return send(skillEvidence(user,body));
+    if (fn === "get_staff_ai_skill_data" || fn === "get_staff_ai_skill_analysis_data") return send(skillEvidence(user,body));
     if (fn === "get_staff_overview_dashboard") return send(dashboard(user, body));
     if (fn === "search_staff_overview") return send([{ kind: "part", id: itemId, label: "Nissan service filter", subtitle: "FIXTURE-OEM-1", destination: "/staff/warehouse/master-stock", filter: "FIXTURE-OEM-1" }]);
     if (fn === "verify_staff_identity") return send({ employee_id: employeeId, full_name: `Fixture ${user.name}`, employee_code: "GTR-FIXTURE-1", role_title: "Staff officer", status: "active" });

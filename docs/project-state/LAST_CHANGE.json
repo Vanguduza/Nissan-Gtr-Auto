@@ -1,33 +1,18 @@
 {
   "actor": "ubuntu",
-  "branch_at_record": "feature/warehouse-demand-planning-20261210",
-  "change_id": "209e379db5ca3bc22526",
+  "branch_at_record": "feature/evidence-backed-specialist-skills-20261210",
+  "change_id": "a4f517cbff4890996ee4",
   "changed_files": [
-    "apps/web/components/warehouse-ai-report.tsx",
-    "apps/web/components/warehouse-demand-planning.tsx",
-    "apps/web/lib/warehouse-report.ts",
-    "apps/web/tests/warehouse-report.test.ts",
-    "docs/plans/2026-12-10-warehouse-demand-planning.md",
-    "scripts/tests/warehouse_planning_fixture.sql",
-    "scripts/tests/warehouse_planning_fixture_assert.sql",
-    "supabase/functions/_shared/gemini_narrative.ts",
-    "supabase/functions/_shared/specialist_followup.ts",
-    "supabase/functions/_shared/specialist_reports_test.ts",
-    "supabase/functions/_shared/warehouse_evidence.ts",
-    "supabase/functions/stores-insights/index.ts",
-    "supabase/migrations/20261210212651_warehouse_demand_planning.sql",
-    "tests/staff/backend-fixture.mjs",
-    "tests/staff/staff-reconciliation.spec.ts"
+    "supabase/functions/_shared/business_skills/finance.ts",
+    "supabase/functions/_shared/business_skills/index.ts",
+    "supabase/functions/_shared/business_skills_test.ts"
   ],
-  "diff_sha256": "209e379db5ca3bc22526743ceaa699f5c0dd62d445a21597d5cc82900f399ec1",
+  "diff_sha256": "a4f517cbff4890996ee467a6a697f4e255fd03eb187c4f976207c4359c7c67c5",
   "domains": [
-    "backend",
-    "documentation",
-    "repository",
-    "web"
+    "backend"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-10T21:36:03.808736+00:00",
+  "recorded_at_utc": "2026-12-10T22:08:56.885121+00:00",
   "schema_version": 2,
-  "source_parent": "bf21c2125c18552acc48638803d8052d15816eda"
+  "source_parent": "8c2b9fa70e191f3ac6040c834c001fe5de3edb0c"
 }

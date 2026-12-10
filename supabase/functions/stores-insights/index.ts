@@ -6,9 +6,8 @@
  */
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import {warehousePromptEvidence} from "../_shared/warehouse_evidence.ts";
-import {runAi} from "../_shared/ai_provider.ts";
-import {parseFollowup,parseFollowupAnswer,followupPrompt} from "../_shared/specialist_followup.ts";
+import {answerQuestion} from "../_shared/business_skills/index.ts";
+import {parseFollowup} from "../_shared/specialist_followup.ts";
 import { requireBearerJwt } from "../_shared/payment_edge.ts";
 import {
   generateStoresDirectives,
@@ -97,7 +96,7 @@ Deno.serve(async (req) => {
       return json({ error: kpiErr.message }, status);
     }
 
-    if(followup){const ai=await runAi(followupPrompt("warehouse",followup,warehousePromptEvidence(kpis,[followup.question,...followup.previous_questions].join(" "))),{task:"inventory",json:true,maxOutputTokens:2048});const answer=parseFollowupAnswer(ai.data);return json({answer,model:ai.model??null,error:ai.error??(answer?null:"ai_answer_invalid")});}
+    if(followup){return json(await answerQuestion("warehouse",kpis,followup,bounds,"inventory",async(oem)=>{const r=await supabase.rpc("get_staff_ai_part_evidence",{p_skill:"warehouse",p_from:bounds.from,p_to:bounds.to,p_oem:oem,p_warehouse_id:warehouseId});if(r.error)throw new Error("Part evidence unavailable");return r.data;}));}
 
     if (!includeDirectives) {
       return json({
@@ -112,7 +111,7 @@ Deno.serve(async (req) => {
 
 
     const gen = await generateStoresDirectives(kpis);
-    if (gen.error || !gen.gemini_used) {
+    if (gen.error || !gen.narrative) {
       return json(
         {
           kpis,
@@ -135,7 +134,7 @@ Deno.serve(async (req) => {
         p_kpi_json: kpis,
         p_directives: gen.directives,
         p_narrative: gen.narrative,
-        p_gemini_used: true,
+        p_gemini_used: gen.gemini_used,
         p_error: null,
       },
     );
@@ -146,7 +145,7 @@ Deno.serve(async (req) => {
           kpis,
           directives: gen.directives,
           narrative: gen.narrative,
-          gemini_used: true,
+          gemini_used: gen.gemini_used,
           error: insErr.message,
           directive_id: null,
         },
@@ -158,7 +157,7 @@ Deno.serve(async (req) => {
       kpis,
       directives: gen.directives,
       narrative: gen.narrative,
-      gemini_used: true,
+      gemini_used: gen.gemini_used,
       error: null,
       directive_id: directiveId,
     });
