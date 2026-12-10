@@ -1,18 +1,37 @@
 {
-  "actor": "ubuntu",
-  "branch_at_record": "fix/oauth-pkce-callback-20261210",
-  "change_id": "677ffbf198fc28c9863f",
+  "actor": "chatgpt",
+  "branch_at_record": "fix/storefront-public-ux-oauth-20261210",
+  "change_id": "0200a1dbdef566fe23c6",
   "changed_files": [
-    "apps/web/app/auth/callback/page.tsx",
-    "apps/web/lib/auth-oauth-callback.ts",
-    "apps/web/tests/security-contracts.test.ts"
+    "apps/web/app/(auth)/login/auth.module.css",
+    "apps/web/app/(auth)/login/page.tsx",
+    "apps/web/app/(auth)/signup/page.tsx",
+    "apps/web/components/auth-split-shell.tsx",
+    "apps/web/components/catalog-browse.tsx",
+    "apps/web/components/home-merch.tsx",
+    "apps/web/components/home-showcase-carousel.module.css",
+    "apps/web/components/home-showcase-carousel.tsx",
+    "apps/web/components/part-detail.tsx",
+    "apps/web/components/site-header.module.css",
+    "apps/web/components/site-header.tsx",
+    "apps/web/components/site-menu.module.css",
+    "apps/web/components/site-menu.tsx",
+    "apps/web/components/sticky-garage-bar.module.css",
+    "apps/web/components/sticky-garage-bar.tsx",
+    "apps/web/lib/public-storefront.ts",
+    "apps/web/public/brand/logo-transparent.png",
+    "playwright.config.ts",
+    "supabase/migrations/20261210035324_public_storefront_products.sql",
+    "tests/web/release-boundaries.spec.ts"
   ],
-  "diff_sha256": "677ffbf198fc28c9863f3c624c8e6bafb110a7f49a974074858fabf594fb81df",
+  "diff_sha256": "0200a1dbdef566fe23c605cf6d129af007b00f3dad0125ec19d5a8f2b8f90e88",
   "domains": [
+    "backend",
+    "repository",
     "web"
   ],
-  "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-10T05:35:21.342123+00:00",
+  "intent": "Integrate owner storefront redesign atop verified Google OAuth callback release",
+  "recorded_at_utc": "2026-12-10T06:11:41.267384+00:00",
   "schema_version": 2,
-  "source_parent": "df555915901a19b7c10724369cace07e0ea1955a"
+  "source_parent": "baa80171f5e382b8b56cc067cb169fc3427997ea"
 }

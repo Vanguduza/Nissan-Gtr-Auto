@@ -3,15 +3,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { ComponentType } from "react";
+import { usePathname } from "next/navigation";
 import {
   Car,
   CircleDot,
   Cog,
   Droplets,
   Filter,
-  Bell,
-  Heart,
-  iconSizeMd,
   iconSizeSm,
   iconStroke,
   LayoutGrid,
@@ -56,20 +54,21 @@ function ActionIcon({
 }) {
   return (
     <>
-      <Icon size={iconSizeMd} strokeWidth={iconStroke} aria-hidden />
+      <Icon size={26} strokeWidth={iconStroke} aria-hidden />
       <span className={styles.actionLabel}>{label}</span>
     </>
   );
 }
 
 export function SiteHeader() {
+  const pathname = usePathname();
   return (
     <header className={styles.chrome}>
       <div className={styles.main}>
         <div className={styles.mainInner}>
           <Link href="/" className={styles.logoLink} aria-label="Nissan GTR Auto home">
             <Image
-              src="/brand/logo.png"
+              src="/brand/logo-transparent.png"
               alt="Nissan GTR Auto"
               width={110}
               height={110}
@@ -84,12 +83,6 @@ export function SiteHeader() {
 
           <nav className={styles.actions} aria-label="Shop actions">
             <SiteMenu />
-            <Link href="/account/notifications" className={styles.action}>
-              <ActionIcon Icon={Bell} label="Alerts" />
-            </Link>
-            <Link href="/account/wishlist" className={styles.action}>
-              <ActionIcon Icon={Heart} label="Wishlist" />
-            </Link>
             <Link href="/account" className={styles.action}>
               <ActionIcon Icon={UserRound} label="Account" />
             </Link>
@@ -100,7 +93,7 @@ export function SiteHeader() {
         </div>
       </div>
 
-      <nav className={styles.categories} aria-label="Parts categories">
+      {pathname !== "/" ? <nav className={styles.categories} aria-label="Parts categories">
         <div className={styles.categoriesInner}>
           <Link href="/shop" className={styles.catAll}>
             <LayoutGrid size={iconSizeSm} strokeWidth={iconStroke} aria-hidden />
@@ -117,7 +110,7 @@ export function SiteHeader() {
             Search
           </Link>
         </div>
-      </nav>
+      </nav> : null}
     </header>
   );
 }

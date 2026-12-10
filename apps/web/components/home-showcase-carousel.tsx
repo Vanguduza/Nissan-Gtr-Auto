@@ -25,14 +25,12 @@ function slotFor(index: number, active: number, count: number): Slot {
 
 /**
  * Home hero: radio-driven card carousel of items picked in CRM → Product pages.
- * Centre card is the selected item; side cards step to it; the player bar shows
- * the name, caption and price with an auto-advance progress line.
+ * Centre card is the selected item; each card includes its name and price.
  */
 export function HomeShowcaseCarousel() {
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const [active, setActive] = useState(0);
   const [paused, setPaused] = useState(false);
-  const [cycle, setCycle] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -65,7 +63,6 @@ export function HomeShowcaseCarousel() {
 
   const select = useCallback((index: number) => {
     setActive(index);
-    setCycle((c) => c + 1);
   }, []);
 
   useEffect(() => {
@@ -73,10 +70,9 @@ export function HomeShowcaseCarousel() {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const timer = window.setTimeout(() => {
       setActive((a) => (a + 1) % count);
-      setCycle((c) => c + 1);
     }, INTERVAL_MS);
     return () => window.clearTimeout(timer);
-  }, [count, paused, active, cycle]);
+  }, [count, paused, active]);
 
   if (status.kind !== "ready") {
     return (
@@ -103,15 +99,12 @@ export function HomeShowcaseCarousel() {
   }
 
   const items = status.items;
-  const current = items[active] ?? items[0];
 
   return (
     <section
       className={styles.hero}
       aria-roledescription="carousel"
       aria-label="Featured parts"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
     >
       <div className={styles.container}>
         {items.map((item, i) => (
@@ -136,9 +129,9 @@ export function HomeShowcaseCarousel() {
             ) : (
               <span className={styles.fallback} aria-hidden>
                 <span className={styles.fallbackMark}>GTR</span>
-                <span className={styles.fallbackName}>{item.name}</span>
               </span>
             );
+            const copy = <span className={styles.cardCopy}><strong>{item.name}</strong><span>{item.caption ?? item.discountDescription ?? "Genuine Nissan part"}</span><span className={styles.cardPrice}>{item.usd != null ? <PriceDual usd={item.usd} zig={item.zig} /> : "Price on request"}</span></span>;
             return slot === "active" ? (
               <Link
                 key={item.id}
@@ -148,6 +141,7 @@ export function HomeShowcaseCarousel() {
                 aria-label={`${item.name}: view part`}
               >
                 {media}
+                {copy}
               </Link>
             ) : (
               <label
@@ -158,54 +152,14 @@ export function HomeShowcaseCarousel() {
                 aria-hidden={slot === "hidden"}
               >
                 {media}
+                {copy}
               </label>
             );
           })}
         </div>
 
-        <div className={styles.player}>
-          <div className={styles.upperPart}>
-            <button
-              type="button"
-              className={styles.playIcon}
-              onClick={() => setPaused((p) => !p)}
-              aria-label={paused ? "Play carousel" : "Pause carousel"}
-            >
-              {paused ? (
-                <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden>
-                  <path d="M8 5v14l11-7z" fill="currentColor" />
-                </svg>
-              ) : (
-                <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden>
-                  <path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor" />
-                </svg>
-              )}
-            </button>
-            <div className={styles.infoArea} aria-live="polite">
-              <Link href={current.href} className={styles.songInfo}>
-                <span className={styles.title}>{current.name}</span>
-                <span className={styles.subLine}>
-                  <span className={styles.subtitle}>
-                    {current.caption ?? current.discountDescription ?? "Genuine Nissan part"}
-                  </span>
-                  <span className={styles.time}>
-                    {current.usd != null ? (
-                      <PriceDual usd={current.usd} zig={current.zig} />
-                    ) : (
-                      "Price on request"
-                    )}
-                  </span>
-                </span>
-              </Link>
-            </div>
-          </div>
-          <div className={styles.progressBar} aria-hidden>
-            <span
-              key={`${active}-${cycle}`}
-              className={`${styles.progress} ${paused ? styles.progressPaused : ""}`}
-              style={{ animationDuration: `${INTERVAL_MS}ms` }}
-            />
-          </div>
+        <div className={styles.controls}>
+          <button type="button" className={styles.pause} onClick={() => setPaused((p) => !p)} aria-label={paused ? "Play carousel" : "Pause carousel"}>{paused ? "Play" : "Pause"}</button>
           <div className={styles.dots}>
             {items.map((item, i) => (
               <label

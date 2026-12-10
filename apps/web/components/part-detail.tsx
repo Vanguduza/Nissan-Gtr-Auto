@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import { loadPublicProduct } from "@/lib/public-storefront";
 import { AddToCartButton } from "@/components/add-to-cart-button";
 import { PriceDual } from "@/components/price-dual";
 import { StockBadge } from "@/components/stock-badge";
@@ -44,10 +45,9 @@ import styles from "@/app/(storefront)/parts/[oem]/pdp.module.css";
 
 type Status =
   | { kind: "loading" }
-  | { kind: "auth" }
   | { kind: "error"; message: string }
   | { kind: "missing" }
-  | { kind: "ready"; product: CatalogProduct };
+  | { kind: "ready"; product: CatalogProduct; signedIn: boolean };
 
 type VehicleFit = { label: string; fits: boolean | null } | null;
 
@@ -116,12 +116,8 @@ export function PartDetail({ oem: ref }: { oem: string }) {
       }
 
       const { data: sessionData } = await client.auth.getSession();
-      if (!sessionData.session) {
-        if (!cancelled) setStatus({ kind: "auth" });
-        return;
-      }
-
-      const result = await loadCatalogProduct(client, ref);
+      const signedIn = Boolean(sessionData.session);
+      const result = await (signedIn ? loadCatalogProduct : loadPublicProduct)(client, ref);
       if (cancelled) return;
 
       if (!result.ok) {
@@ -133,7 +129,8 @@ export function PartDetail({ oem: ref }: { oem: string }) {
         return;
       }
 
-      setStatus({ kind: "ready", product: result.data });
+      setStatus({ kind: "ready", product: result.data, signedIn });
+      if (!signedIn) return;
       setInCompare(isOemInCompare(result.data.oem));
       // Legacy part-number URLs move to the opaque id so the number never shows.
       const canonical = partHref({ id: result.data.id, oem: result.data.oem });
@@ -279,23 +276,6 @@ export function PartDetail({ oem: ref }: { oem: string }) {
     );
   }
 
-  if (status.kind === "auth") {
-    const next = `/parts/${encodeURIComponent(ref)}`;
-    return (
-      <article className={styles.wrap}>
-        <div className={styles.info}>
-          <h1 className={styles.title}>Sign in to view part</h1>
-          <p className={styles.muted}>
-            Pricing and stock details require a signed-in account.
-          </p>
-          <Link href={`/login?next=${encodeURIComponent(next)}`} className={styles.add}>
-            Sign in
-          </Link>
-        </div>
-      </article>
-    );
-  }
-
   if (status.kind === "error") {
     return (
       <article className={styles.wrap}>
@@ -335,6 +315,7 @@ export function PartDetail({ oem: ref }: { oem: string }) {
   }
 
   const p = status.product;
+  const signInHref = "/login?next=" + encodeURIComponent(partHref({ id: p.id }));
   const productPhotos = p.productImages ?? [];
   const hasProductPhotos = productPhotos.length > 0;
   const hasPhotos = hasProductPhotos || photoUrls.length > 0;
@@ -388,7 +369,7 @@ export function PartDetail({ oem: ref }: { oem: string }) {
             <p className={styles.brand}>{p.brand}</p>
             <h1 className={styles.title}>{p.name}</h1>
           </div>
-          <button
+          {status.signedIn && <button
             type="button"
             className={onWishlist ? styles.heartOn : styles.heart}
             disabled={wishBusy}
@@ -402,7 +383,7 @@ export function PartDetail({ oem: ref }: { oem: string }) {
               fill={onWishlist ? "currentColor" : "none"}
               aria-hidden
             />
-          </button>
+          </button>}
         </div>
         <div className={styles.ratingRow}>
           {ratingAvg != null ? (
@@ -457,7 +438,7 @@ export function PartDetail({ oem: ref }: { oem: string }) {
         <div className={styles.fitment}>
           {vehicleFit == null ? (
             <p className={styles.muted}>
-              <Link href="/account/garage">Add your vehicle</Link> to check
+              <Link href="/vehicle">Select your vehicle</Link> to check
               fitment before you buy.
             </p>
           ) : vehicleFit.fits === true ? (
@@ -483,6 +464,7 @@ export function PartDetail({ oem: ref }: { oem: string }) {
           </section>
         ) : null}
         <div className={styles.stickyBar}>
+          {status.signedIn ? <>
           <AddToCartButton oem={p.oem} />
           <button
             type="button"
@@ -503,6 +485,7 @@ export function PartDetail({ oem: ref }: { oem: string }) {
           <Link href="/account/compare" className={styles.wish}>
             View compare
           </Link>
+          </> : <Link href={signInHref} className={styles.add}>Sign in to add to cart or wishlist</Link>}
           <WhatsAppCta product={p.name} />
           <ChatEntryLink product={p.name} />
         </div>
@@ -552,7 +535,7 @@ export function PartDetail({ oem: ref }: { oem: string }) {
               ))}
             </ul>
           )}
-          <form
+          {status.signedIn ? <form
             onSubmit={(e) => void onSubmitReview(e, p.oem)}
             className={styles.reviewForm}
           >
@@ -593,7 +576,7 @@ export function PartDetail({ oem: ref }: { oem: string }) {
                 style={{ display: "block", marginTop: "0.25rem" }}
               />
             </label>
-          </form>
+          </form> : <p className={styles.muted}><Link href={signInHref}>Sign in to write a review</Link></p>}
           <p className={styles.muted}>
             Or manage all reviews from{" "}
             <Link href="/account/reviews">My Account</Link>.
