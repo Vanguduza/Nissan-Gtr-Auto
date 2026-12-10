@@ -1,20 +1,18 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/hybrid-waha-transport-20261210",
-  "change_id": "076f99b194e6c19458fd",
+  "change_id": "d70d608321948bd85343",
   "changed_files": [
-    "supabase/functions/_shared/waha_deadline.ts",
-    "supabase/functions/_shared/waha_ingress.ts",
-    "supabase/functions/_shared/waha_ingress_test.ts",
-    "supabase/functions/_shared/waha_transport.ts",
-    "supabase/functions/_shared/waha_transport_test.ts"
+    ".github/workflows/hybrid-native-media.yml",
+    "services/whatsapp-native-media/deno_benchmark.ts"
   ],
-  "diff_sha256": "076f99b194e6c19458fde3fdbf9975cc591eeacad0e6d1bb1ddd54cdf87f8768",
+  "diff_sha256": "d70d608321948bd85343286a929ec68d5bed1f6bd5fab8c607f28763f70a3bfb",
   "domains": [
-    "backend"
+    "ci",
+    "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-10T22:27:52.888265+00:00",
+  "recorded_at_utc": "2026-12-10T22:28:50.371369+00:00",
   "schema_version": 2,
-  "source_parent": "1258eca3c323e8ca9ca4f879d7dcbf06dcf85a92"
+  "source_parent": "a7eb22eda2afc8cdb710b8d70e46c47eba7aa7c8"
 }
