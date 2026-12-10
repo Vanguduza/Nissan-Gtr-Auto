@@ -1,16 +1,21 @@
 {
   "actor": "chatgpt",
-  "branch_at_record": "feature/storefront-content-main-20261210",
-  "change_id": "d564e13209bbc4176ed6",
+  "branch_at_record": "fix/storefront-native-alert-schedule-20261210",
+  "change_id": "1e424bb8b9cad8f7f59e",
   "changed_files": [
-    "tests/web/release-boundaries.spec.ts"
+    "infra/nissan-workers/README.md",
+    "infra/nissan-workers/nissan-gtr-storefront-alerts.service",
+    "infra/nissan-workers/nissan-gtr-storefront-alerts.timer",
+    "supabase/migrations/20261210092000_storefront_customer_alert_delivery.sql",
+    "supabase/tests/storefront_alert_delivery_smoke.sql"
   ],
-  "diff_sha256": "d564e13209bbc4176ed6708cbadda40c308b33e969440a879041e038d55be927",
+  "diff_sha256": "1e424bb8b9cad8f7f59e4cf3f9d6a3e527e902cb7592b2f5790ce30f7449ae1d",
   "domains": [
+    "backend",
     "repository"
   ],
-  "intent": "Match CORS fixture for new product content browser coverage",
-  "recorded_at_utc": "2026-12-10T09:05:46.460539+00:00",
+  "intent": "Support tenant-specific native alert scheduler without changing shared database extensions; require available stock for price alerts",
+  "recorded_at_utc": "2026-12-10T09:21:43.309908+00:00",
   "schema_version": 2,
-  "source_parent": "a953c6254fd89e1a878185b08d9bad270327b4b5"
+  "source_parent": "6610838102dfe2b224b5699fe09757aac3a521d4"
 }
