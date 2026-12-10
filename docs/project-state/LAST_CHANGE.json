@@ -1,16 +1,22 @@
 {
-  "actor": "ubuntu",
-  "branch_at_record": "fix/paynow-worker-diagnostics-20261210",
-  "change_id": "3ee1ffe770cc81f7c3d6",
+  "actor": "chatgpt",
+  "branch_at_record": "fix/storefront-alert-native-main-20261210",
+  "change_id": "bb6761351b002b514978",
   "changed_files": [
-    "infra/nissan-workers/runner.py"
+    "infra/nissan-workers/README.md",
+    "infra/nissan-workers/nissan-gtr-storefront-alerts.service",
+    "infra/nissan-workers/nissan-gtr-storefront-alerts.timer",
+    "scripts/tests/test_native_worker_scheduler.py",
+    "supabase/migrations/20261210092000_storefront_customer_alert_delivery.sql",
+    "supabase/tests/storefront_alert_delivery_smoke.sql"
   ],
-  "diff_sha256": "3ee1ffe770cc81f7c3d6edf8d3929a34f2563f392a6df1f921148ca8fd4be0ed",
+  "diff_sha256": "bb6761351b002b514978babb31bee1718bf8ff45ca7b1677224f852c0f013da0",
   "domains": [
+    "backend",
     "repository"
   ],
-  "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-10T09:28:58.794604+00:00",
+  "intent": "Integrate native storefront alert scheduler with updated main and preserve durable Paynow reconciler timer",
+  "recorded_at_utc": "2026-12-10T09:29:34.851436+00:00",
   "schema_version": 2,
-  "source_parent": "811a6510d9cb8baff803dfee07547427c236cf5d"
+  "source_parent": "3ce73413e8c80889086061830599920261ba0edd"
 }

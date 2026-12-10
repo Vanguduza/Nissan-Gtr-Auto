@@ -63,3 +63,15 @@ Offline verification:
 
 The test uses synthetic credentials and a mock transport only. No real provider
 messages, payroll funding or production configuration are tested or activated.
+
+## Storefront opt-in service and price alerts
+For the self-hosted shared database, the fixed-purpose
+nissan-gtr-storefront-alerts.timer invokes the corresponding service against
+gtr_prod only. The service uses local Docker administration, runs one fixed
+SQL statement and does not contact a message provider or access credentials.
+It queues deduplicated, explicitly subscribed alerts; actual SMS delivery
+remains the separate existing SMS outbox worker. Do not enable both pg_cron
+and the host timer. The native timer requires a successful database migration,
+a zero-due-item live sweep and installed-unit validation. The original alert
+migration was not installed on this shared tenant before this compatibility
+correction; isolated deployments with pg_cron keep their existing schedule.
