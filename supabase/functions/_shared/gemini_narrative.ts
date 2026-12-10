@@ -6,10 +6,12 @@
  */
 
 import { runAi } from "./ai_provider.ts";
+import {cleanReportText,parseSpecialist,specialistPrompt,reportText} from "./specialist_reports.ts";
 import type { AiTask } from "./openrouter_routing.ts";
 
 export type GeminiNarrativeResult = {
   narrative: string | null;
+  report?: Record<string,string[]> | null;
   gemini_used: boolean;
   error: string | null;
 };
@@ -31,31 +33,11 @@ export async function generateKpiNarrative(
   opts?: { model?: string; mode?: "ops" | "finance" },
 ): Promise<GeminiNarrativeResult> {
   const mode = opts?.mode ?? "ops";
-  const prompt = mode === "finance"
-    ? "You are a finance analyst for a Nissan spare-parts distributor (USD/ZIG, tax-agnostic). " +
-      "Write a concise staff briefing (max 250 words) from the JSON KPI aggregates only. " +
-      "Highlight net profit/margin (USD equiv), top expense accounts, sales totals by currency, and AR aging. " +
-      "Do not invent customer names, phones, emails, invoice numbers, or journal line details. " +
-      "Plain text paragraphs only.\n\n" +
-      `KPI JSON:\n${JSON.stringify(kpis)}`
-    : "You are an ops analyst for a Nissan spare-parts distributor (USD/ZIG). " +
-      "Write a concise staff briefing (max 250 words) from the JSON KPI aggregates only. " +
-      "Cover sales, returns/credit notes, top SKUs, inventory risk, AR aging, credit holds, and open deliveries. " +
-      "Do not invent customer names, phone numbers, emails, invoice numbers, or journal details. " +
-      "If a section is empty, say so briefly. Use plain text paragraphs, no markdown tables.\n\n" +
-      `KPI JSON:\n${JSON.stringify(kpis)}`;
-
-  const result = await callGemini(prompt, {
-    task: mode === "finance" ? "finance" : "operations",
-    model: opts?.model,
-    temperature: 0.3,
-    maxOutputTokens: 1024,
-  });
-  return {
-    narrative: result.text,
-    gemini_used: result.gemini_used,
-    error: result.error,
-  };
+  const skill=mode==="finance"?"finance":"operations";
+  const instruction=mode==="finance"?"Explain profit and margin, expense accounts, and outstanding balances. Distinguish currencies and current receivables from the reporting period.":"Explain sales, returns, stock risks, open balances, credit holds and delivery workload. Prioritize practical actions for the operations team.";
+  const result=await callGemini(specialistPrompt(skill,instruction,kpis),{task:mode==="finance"?"finance":"operations",model:opts?.model,json:true,maxOutputTokens:3072});
+  const report=parseSpecialist(skill,result.data);
+  return {narrative:report?reportText(report):null,report,gemini_used:result.gemini_used&&!!report,error:result.error??(report?null:"ai_report_invalid")};
 }
 
 export type PromoCopyInput = {
@@ -119,7 +101,7 @@ export async function generateStoresDirectives(
     "You are an inventory planner for a Nissan spare-parts distributor (USD/ZIG). " +
     "Given ABC tiers, on-hand, and open forecast suggestions, return JSON only with shape: " +
     '{"narrative":"string max 200 words","directives":[{"action":"restock|clearance_bundle|watch|other","oem":"OEM or null","suggested_qty":number|null,"rationale":"string"}]}. ' +
-    "Max 12 directives. Prefer restock for Tier A low on-hand; clearance_bundle for Tier C high on-hand. " +
+    "Use short sentences and everyday English. Explain ABC as sales-value groups, not sales speed. Max 8 directives. Use movement.no_sales_stock and movement.long_coverage_stock as promotion review candidates, not confirmed dead stock; sales are business-wide gross units. Prefer restock for Tier A at or below its reorder point; clearance_bundle for Tier C with stock only as a review candidate. Use an existing reorder or forecast quantity only. " +
     "Do not invent OEMs not present in the JSON. No prices, tax, or fiscal content.\n\n" +
     `KPI JSON:\n${JSON.stringify(kpis)}`;
 
@@ -131,17 +113,17 @@ export async function generateStoresDirectives(
     json: true,
   });
 
-  const directives = normalizeDirectives(result.data);
-  const narrative =
-    result.data && typeof result.data === "object" &&
-      typeof (result.data as { narrative?: unknown }).narrative === "string"
-      ? (result.data as { narrative: string }).narrative.trim()
-      : result.text;
+  const directives = normalizeDirectives(result.data, kpis);
+  const narrative = result.data && typeof result.data === "object" ? cleanReportText((result.data as {narrative?:unknown}).narrative,1200) : null;
 
-  return { ...result, directives, narrative };
+  return { ...result, gemini_used: result.gemini_used && !!narrative, error: result.error ?? (narrative ? null : "ai_report_invalid"), directives, narrative };
 }
 
-function normalizeDirectives(data: unknown): StoresDirective[] {
+export function normalizeDirectives(data: unknown,kpis:unknown): StoresDirective[] {
+  const k = kpis && typeof kpis === "object" ? kpis as Record<string,unknown> : {};
+  const known = new Set<string>();
+  const movement=k.movement && typeof k.movement==="object" ? k.movement as Record<string,unknown> : {};
+  for(const values of [k.tier_a_fast_movers,k.tier_c_slow_movers,k.open_forecast_suggestions,movement.no_sales_stock,movement.long_coverage_stock,movement.fast_unit_movers,movement.reorder_candidates]) { if(Array.isArray(values)) for(const r of values) if(typeof r?.oem==="string")known.add(r.oem.trim().toUpperCase()); }
   if (!data || typeof data !== "object") return [];
   const raw = (data as { directives?: unknown }).directives;
   if (!Array.isArray(raw)) return [];
@@ -158,14 +140,16 @@ function normalizeDirectives(data: unknown): StoresDirective[] {
     const oem = typeof oemVal === "string" && oemVal.trim()
       ? oemVal.trim()
       : undefined;
+    if(oem && !known.has(oem.toUpperCase())) continue;
+    if((action==="restock"||action==="clearance_bundle")&&!oem)continue;
     const qtyRaw = (item as { suggested_qty?: unknown }).suggested_qty;
     let suggested_qty: number | null = null;
     if (typeof qtyRaw === "number" && Number.isFinite(qtyRaw) && qtyRaw > 0) {
       suggested_qty = qtyRaw;
     }
-    const rationale = String(
-      (item as { rationale?: unknown }).rationale ?? "",
-    ).trim() || "n/a";
+    const rationale = cleanReportText((item as { rationale?: unknown }).rationale,500);
+    if(!rationale)continue;
+    // Quantities on actionable cards are calculated from source rows in the UI, not this narrative.
     out.push({ action, oem, suggested_qty, rationale });
   }
   return out;

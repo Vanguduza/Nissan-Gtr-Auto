@@ -1,0 +1,20 @@
+-- Isolated fixture only, never execute against the live business database.
+DO $$ BEGIN IF current_database()<>'gtr_warehouse_report_fixture_20261210' THEN RAISE EXCEPTION 'isolated fixture required'; END IF; END $$;
+CREATE SCHEMA auth; CREATE SCHEMA private;
+CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql AS $$ SELECT current_setting('fixture.role',true) $$;
+CREATE FUNCTION private.staff_module_allowed(text) RETURNS boolean LANGUAGE sql AS $$ SELECT current_setting('fixture.module',true)='yes' $$;
+CREATE FUNCTION public._assert_ai_stores_staff() RETURNS void LANGUAGE plpgsql AS $$ BEGIN IF coalesce(auth.role(),'') NOT IN ('service_role','warehouse') THEN RAISE EXCEPTION 'warehouse role required'; END IF; END $$;
+CREATE TABLE public.warehouses(id uuid primary key,is_active boolean,is_quarantine boolean);
+CREATE TABLE public.stock_items(id uuid primary key,oem_part_number text,description text,reorder_point numeric,reorder_qty numeric);
+CREATE TABLE public.stock_levels(stock_item_id uuid,warehouse_id uuid,quantity numeric);
+CREATE TABLE public.sales_invoices(id uuid primary key,doc_type text,status text,posted_at timestamptz);
+CREATE TABLE public.sales_invoice_lines(invoice_id uuid,stock_item_id uuid,qty_base numeric,is_core_charge boolean);
+CREATE TABLE public.inventory_abc_snapshots(as_of timestamptz,period_start timestamptz,period_end timestamptz,abc_class text,stock_item_id uuid,oem_part_number text,qty_sold numeric,revenue_usd numeric);
+CREATE TABLE public.forecast_suggestions(id uuid,stock_item_id uuid,warehouse_id uuid,suggested_qty numeric,on_hand numeric,horizon_days integer,reason text,status text,created_at timestamptz);
+CREATE FUNCTION public.run_inventory_abc_classification(timestamptz,timestamptz) RETURNS integer LANGUAGE sql AS $$ SELECT 0 $$;
+INSERT INTO public.warehouses VALUES ('00000000-0000-4000-8000-000000000001',true,false),('00000000-0000-4000-8000-000000000002',true,true);
+INSERT INTO public.stock_items VALUES ('00000000-0000-4000-8000-000000000101','FAST','Fast seller',5,10),('00000000-0000-4000-8000-000000000102','UNSOLD','No sales',null,null),('00000000-0000-4000-8000-000000000103','LONG','Long coverage',null,null),('00000000-0000-4000-8000-000000000104','OTHER','Other warehouse',null,null);
+INSERT INTO public.stock_levels VALUES ('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000001',2),('00000000-0000-4000-8000-000000000102','00000000-0000-4000-8000-000000000001',7),('00000000-0000-4000-8000-000000000103','00000000-0000-4000-8000-000000000001',12),('00000000-0000-4000-8000-000000000104','00000000-0000-4000-8000-000000000002',99);
+INSERT INTO public.sales_invoices VALUES ('00000000-0000-4000-8000-000000000201','invoice','posted','2026-11-15'),('00000000-0000-4000-8000-000000000202','invoice','draft','2026-11-15'),('00000000-0000-4000-8000-000000000203','invoice','posted','2026-09-15');
+INSERT INTO public.sales_invoice_lines VALUES ('00000000-0000-4000-8000-000000000201','00000000-0000-4000-8000-000000000101',20,false),('00000000-0000-4000-8000-000000000201','00000000-0000-4000-8000-000000000103',2,false),('00000000-0000-4000-8000-000000000202','00000000-0000-4000-8000-000000000102',30,false),('00000000-0000-4000-8000-000000000203','00000000-0000-4000-8000-000000000102',3,false),('00000000-0000-4000-8000-000000000201','00000000-0000-4000-8000-000000000102',5,true);
+INSERT INTO public.inventory_abc_snapshots VALUES ('2026-11-30','2026-10-01','2026-11-01','A','00000000-0000-4000-8000-000000000102','UNSOLD',8,80);

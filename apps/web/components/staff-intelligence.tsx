@@ -5,6 +5,7 @@ import { useStaffAuth } from "@/components/staff-auth-context";
 import { createWebClient } from "@/lib/supabase";
 import { overviewDateBounds, overviewDefaultDates } from "@/lib/staff-overview";
 import styles from "@/components/account.module.css";
+import { SpecialistAiReport } from "./specialist-ai-report";
 
 const skills = [
   ["business", "Business intelligence", "Growth, profitability and operations", ["admin","finance"], ["analytics"]],
@@ -19,7 +20,7 @@ const skills = [
   ["fleet", "Fleet", "Fleet availability and status", ["admin","warehouse","dispatcher"], ["fleet"]],
 ] as const;
 type Skill = typeof skills[number][0];
-type Result = { evidence: unknown; narrative: string | null; error: string | null };
+type Result = { evidence: unknown; narrative: string | null; report?: unknown; model?: string | null; error: string | null };
 type Rpc = { rpc(name: string, args?: Record<string,unknown>): PromiseLike<{ data: unknown; error: { message: string } | null }> };
 export function StaffIntelligence() {
   const staff = useStaffAuth();
@@ -71,9 +72,8 @@ export function StaffIntelligence() {
     </fieldset>
     {message?<p role="alert">{message}</p>:null}
     {result?<section className={styles.panel}><h2>Specialist findings</h2>
-      {result.error?<p role="status">AI analysis unavailable ({result.error}). The source evidence is still available.</p>:null}
-      {result.narrative?<div style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{result.narrative}</div>:null}
-      <details open={!result.narrative}><summary>Source aggregates and reporting period</summary><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",fontSize:12}}>{JSON.stringify(result.evidence,null,2)}</pre></details>
+      {result.error?<p role="status">AI analysis unavailable ({result.error}). The verified figures are still available.</p>:null}
+      {selected?<SpecialistAiReport skill={selected} evidence={result.evidence} report={result.report} model={result.model}/>:null}
     </section>:null}
   </div>;
 }
