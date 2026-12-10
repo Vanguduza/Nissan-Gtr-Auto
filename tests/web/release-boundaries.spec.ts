@@ -39,7 +39,7 @@ test("unauthenticated users cannot reach staff, procurement or technical catalog
   }
 });
 
-test("guest checkout cannot submit a financial mutation", async ({ page }) => {
+test("empty guest cart cannot submit a financial mutation", async ({ page }) => {
   const mutations: string[] = [];
   page.on("request", (request) => {
     if (/prepare_customer_checkout|mark_.*settled|post_payment_entry/.test(request.url())) mutations.push(request.url());
@@ -85,7 +85,8 @@ test("anonymous shoppers can search and view a priced product without login", as
   await expect(page).toHaveURL(url => url.pathname === `/parts/${itemId}`);
   await expect(page.getByRole("heading", { name: "Nissan service filter" })).toBeVisible();
   await expect(page.getByText("USD 12.50", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Sign in to add to cart or wishlist" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Sign in to add to wishlist" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add to cart", exact: true })).toBeVisible();
 });
 
 test("login defaults to sign in with POS GT-R artwork and signup link", async ({ page }) => {
@@ -95,4 +96,45 @@ test("login defaults to sign in with POS GT-R artwork and signup link", async ({
   await expect(page.getByRole("link", { name: "Create an account" })).toHaveAttribute("href", "/signup");
   await expect(page.getByRole("link", { name: "Forgot password?" })).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+});
+
+test("guest cart survives reload and submits one unpaid order without signing in", async ({ page }) => {
+  let submitted = 0;
+  const cors = {"access-control-allow-origin":"*","access-control-allow-headers":"apikey,authorization,content-type,x-client-info","access-control-allow-methods":"GET,POST,OPTIONS"};
+  let receipt: Record<string, unknown> | null = null;
+  await page.route("**/rest/v1/rpc/quote_guest_cart", async route => {
+    if(route.request().method()==="OPTIONS") return route.fulfill({status:204,headers:cors});
+    const data = route.request().postDataJSON();
+    const qty = data.p_lines[0].qty;
+    await route.fulfill({json:{lines:[{id:itemId,title:"Nissan service filter",qty,unit_price:12.5,core_charge:0,line_total:12.5*qty}],total:12.5*qty,currency:"USD"},headers:cors});
+  });
+  await page.route("**/rest/v1/rpc/guest_checkout_status", async route => route.request().method()==="OPTIONS"?route.fulfill({status:204,headers:cors}):route.fulfill({json:receipt,headers:cors}));
+  await page.route("**/rest/v1/rpc/checkout_guest_cart", async route => {
+    if(route.request().method()==="OPTIONS") return route.fulfill({status:204,headers:cors});
+    const data = route.request().postDataJSON();
+    expect(data.p_lines).toEqual([{id:itemId,qty:2}]);
+    expect(data.p_expected_total).toBe(25);
+    expect(data.p_token).toMatch(/^[a-f0-9]{64}$/);
+    expect(data.p_phone).toBe("+263700000001");
+    submitted++;
+    receipt={order_id:itemId,reference:"CART-TEST",total:25,state:"awaiting_payment",expires_at:"2099-01-01T00:00:00Z"};
+    await route.fulfill({json:receipt,headers:cors});
+  });
+  await page.goto(`/parts/${itemId}`);
+  await page.getByRole("button",{name:"Add to cart",exact:true}).click();
+  await expect(page).toHaveURL(/\/cart$/);
+  await expect(page.getByText("Nissan service filter",{exact:true})).toBeVisible();
+  await page.getByRole("spinbutton",{name:"Quantity for Nissan service filter"}).fill("2");
+  await expect(page.getByText("USD 25.00",{exact:true})).toHaveCount(2);
+  await page.reload();
+  await expect(page.getByRole("spinbutton",{name:"Quantity for Nissan service filter"})).toHaveValue("2");
+  await page.getByLabel("Full name").fill("Guest fixture");
+  await page.getByLabel("Contact phone").fill("+263700000001");
+  await page.getByRole("button",{name:"Place guest order"}).click();
+  await expect(page.getByRole("heading",{name:"Guest order"})).toBeVisible();
+  await expect(page.getByText("Order reference: CART-TEST")).toBeVisible();
+  await expect(page.getByText("Awaiting payment — not yet paid.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Order reference: CART-TEST")).toBeVisible();
+  expect(submitted).toBe(1);
 });

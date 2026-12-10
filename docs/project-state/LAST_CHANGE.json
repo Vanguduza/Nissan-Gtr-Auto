@@ -1,22 +1,27 @@
 {
   "actor": "chatgpt",
   "branch_at_record": "fix/mobile-guest-checkout-20261210",
-  "change_id": "e217de8cfc2cc031f48a",
+  "change_id": "bbbc8555cbaa6e532460",
   "changed_files": [
-    "apps/web/app/(auth)/login/auth.module.css",
-    "apps/web/app/(auth)/login/page.tsx",
-    "apps/web/components/site-header.module.css",
-    "apps/web/components/site-header.tsx",
-    "apps/web/components/site-menu.module.css",
-    "apps/web/components/site-menu.tsx",
-    "apps/web/components/sticky-garage-bar.module.css"
+    "apps/web/components/add-to-cart-button.tsx",
+    "apps/web/components/cart-checkout.tsx",
+    "apps/web/components/guest-cart-checkout.module.css",
+    "apps/web/components/guest-cart-checkout.tsx",
+    "apps/web/components/part-detail.tsx",
+    "apps/web/lib/guest-cart.ts",
+    "scripts/verify-database-baseline.py",
+    "supabase/migrations/20261210070000_guest_retail_checkout.sql",
+    "supabase/tests/guest_retail_checkout_smoke.sql",
+    "tests/web/release-boundaries.spec.ts"
   ],
-  "diff_sha256": "e217de8cfc2cc031f48a9658d1af683ea4b29992811b1fb029a469f0382a9fee",
+  "diff_sha256": "bbbc8555cbaa6e532460549d7b9117dbc8289f53ed4019078a8a9409561832a5",
   "domains": [
+    "backend",
+    "repository",
     "web"
   ],
-  "intent": "Owner mobile category navigation, compact icon-only header and centered customer/staff sign-in",
-  "recorded_at_utc": "2026-12-10T06:55:51.329392+00:00",
+  "intent": "Guest cart persistence and constrained unpaid guest collection checkout, isolated acceptance tests",
+  "recorded_at_utc": "2026-12-10T06:58:21.946449+00:00",
   "schema_version": 2,
-  "source_parent": "a51a0bfc31c90c7247ae20747dd76a7d22e06967"
+  "source_parent": "13700dd9bccd64cdf917d82c3a1309ff97246b86"
 }
