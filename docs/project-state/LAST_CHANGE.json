@@ -1,22 +1,27 @@
 {
   "actor": "chatgpt",
-  "branch_at_record": "fix/storefront-alert-native-final-20261210",
-  "change_id": "86cc197bbf705bae6efb",
+  "branch_at_record": "feature/storefront-integrated-release-20261210",
+  "change_id": "e2821334c64dc8ec6ed8",
   "changed_files": [
-    "infra/nissan-workers/README.md",
-    "infra/nissan-workers/nissan-gtr-storefront-alerts.service",
-    "infra/nissan-workers/nissan-gtr-storefront-alerts.timer",
-    "scripts/tests/test_native_worker_scheduler.py",
-    "supabase/migrations/20261210092000_storefront_customer_alert_delivery.sql",
-    "supabase/tests/storefront_alert_delivery_smoke.sql"
+    ".github/workflows/payment-security.yml",
+    "apps/web/components/guest-cart-checkout.tsx",
+    "apps/web/lib/guest-cart.ts",
+    "supabase/functions/_shared/payment_provider_simulation_test.ts",
+    "supabase/functions/paynow-initiate/handler.ts",
+    "supabase/functions/storefront-assistant/handler.ts",
+    "supabase/functions/storefront-assistant/handler_test.ts",
+    "supabase/functions/storefront-assistant/index.ts",
+    "supabase/migrations/20261210100000_guest_paynow_collection.sql",
+    "supabase/tests/guest_retail_checkout_smoke.sql"
   ],
-  "diff_sha256": "86cc197bbf705bae6efb5d4bf76c72e1eb560d658d75ab52adfeb8e517e5f258",
+  "diff_sha256": "e2821334c64dc8ec6ed88e26043a7fde03c1b93ed5f9ad6c5d8e3b816c17670c",
   "domains": [
     "backend",
-    "repository"
+    "ci",
+    "web"
   ],
-  "intent": "Preserve latest Paynow systemd ACL credential fix while integrating tested storefront alert timer",
-  "recorded_at_utc": "2026-12-10T09:35:41.351138+00:00",
+  "intent": "Integrate qualified storefront alert scheduler, guest Paynow and assistant regression tests in one release candidate; retain latest canonical payment lifecycle",
+  "recorded_at_utc": "2026-12-10T09:37:25.563450+00:00",
   "schema_version": 2,
-  "source_parent": "8741fcf8f3504d6d3ed52f11998e48b800e6f023"
+  "source_parent": "b3eebd560313e7491e8f5cc443fccdee666cd11e"
 }
