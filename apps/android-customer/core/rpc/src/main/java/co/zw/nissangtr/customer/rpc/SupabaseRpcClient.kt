@@ -11,6 +11,13 @@ import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.auth.user.UserSession
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.functions.Functions
+import io.github.jan.supabase.functions.functions
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import java.net.URI
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
@@ -453,17 +460,23 @@ class SupabaseRpcClient(
         salesInvoiceId: String,
         method: PaynowMethod,
         metadataJson: String,
+        amount: Double?,
     ): PaymentIntentResult {
-        val intentId = client.postgrest.rpc(
-            RpcNames.CREATE_CUSTOMER_PAYNOW_INTENT,
-            buildJsonObject {
-                put("p_sales_invoice_id", salesInvoiceId)
-                put("p_method", method.rpcValue)
-                put("p_metadata", parseMetadata(metadataJson))
-            },
-        ).decodeAs<String>()
-        // Intent create only — no Paynow hash / secrets in the app.
-        return PaymentIntentResult(intentId = intentId, provider = "paynow")
+        val response = client.functions.invoke("paynow-initiate") {
+            setBody(buildJsonObject {
+                put("sales_invoice_id", salesInvoiceId)
+                put("method", method.rpcValue)
+                put("metadata", parseMetadata(metadataJson))
+                amount?.let { put("amount", it) }
+                put("return_url", "https://nissangtrauto.co.zw/checkout/return?invoice=$salesInvoiceId")
+            })
+        }
+        val result=Json.parseToJsonElement(response.bodyAsText()) as? JsonObject ?: error("Invalid Paynow response")
+        val checkout=result["checkout_url"]?.jsonPrimitive?.contentOrNull ?: error("Paynow checkout could not be confirmed; reconcile before retrying")
+        val uri=URI(checkout)
+        require(uri.scheme=="https" && uri.host in listOf("www.paynow.co.zw","paynow.co.zw","staging.paynow.co.zw") && uri.userInfo==null && uri.port==-1) { "Invalid Paynow checkout URL" }
+        val intentId=result["intent_id"]?.jsonPrimitive?.contentOrNull ?: error("Invalid Paynow intent")
+        return PaymentIntentResult(intentId=intentId, provider="paynow", checkoutUrl=checkout)
     }
 
     override suspend fun createCustomerEcocashIntent(

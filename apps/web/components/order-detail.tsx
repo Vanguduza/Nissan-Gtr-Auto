@@ -66,6 +66,7 @@ export function OrderDetail({ orderRef }: { orderRef: string }) {
     void refresh();
   }, [refresh]);
 
+  const [paynowAmount,setPaynowAmount] = useState("");
   async function pay(rail: "contipay" | "paynow" | "ecocash") {
     setBusy(rail);
     setMessage(null);
@@ -76,11 +77,16 @@ export function OrderDetail({ orderRef }: { orderRef: string }) {
       return;
     }
 
+    const posted = status.kind === "ready" && status.order.invoice_id && status.order.status === "posted";
+    const amount = paynowAmount.trim() ? Number(paynowAmount) : undefined;
+    if (rail === "paynow" && amount !== undefined && (!posted || !Number.isFinite(amount) || amount<=0 || status.kind!=="ready" || amount>status.order.amount_open)) {
+      setMessage("Enter a valid amount up to the posted invoice balance."); setBusy(null); return;
+    }
     const result =
       rail === "contipay"
         ? await createCustomerContipayIntent(client, orderRef)
         : rail === "paynow"
-          ? await createCustomerPaynowIntent(client, orderRef)
+          ? await createCustomerPaynowIntent(client, posted && status.kind === "ready" ? status.order.invoice_id! : orderRef, "ecocash", undefined, amount)
           : await createCustomerEcocashIntent(client, orderRef, {
               payerMode: ecocashMode,
               payerMsisdn: ecocashMode === "other" ? ecocashOther : null,
@@ -227,6 +233,9 @@ export function OrderDetail({ orderRef }: { orderRef: string }) {
           >
             {busy === "contipay" ? "Starting…" : "Pay with ContiPay"}
           </button>
+          {order.invoice_id && order.status === "posted" ? <label>Paynow part amount ({order.currency})
+            <input type="number" min="0.01" max={order.amount_open} step="0.01" value={paynowAmount} onChange={e=>setPaynowAmount(e.target.value)} placeholder="Full balance" />
+          </label>:null}
           <button
             type="button"
             className={styles.btn}

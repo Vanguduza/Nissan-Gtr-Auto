@@ -662,6 +662,7 @@ class FakeRpcClient : RpcClient {
         salesInvoiceId: String,
         method: PaynowMethod,
         metadataJson: String,
+        amount: Double?,
     ): PaymentIntentResult {
         val inv = invoices.find { it.id == salesInvoiceId }
             ?: error("invoice required for ${RpcNames.CREATE_CUSTOMER_PAYNOW_INTENT}")

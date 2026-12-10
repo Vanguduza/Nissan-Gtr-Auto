@@ -8,6 +8,7 @@ struct PayScreen: View {
     @State private var selectedInvoiceId: UUID?
     @State private var rail: PaymentRail = .contipay
     @State private var ecocashMsisdn: String = ""
+    @State private var paynowAmount: String = ""
     @State private var useSavedEcocash = true
     @State private var result: PaymentIntentResult?
     @State private var status: String?
@@ -44,6 +45,13 @@ struct PayScreen: View {
                 .pickerStyle(.segmented)
             }
 
+            if rail == .paynow {
+                Section("Payment amount") {
+                    TextField("Leave blank for full balance", text: $paynowAmount).keyboardType(.decimalPad)
+                    Text("Enter an amount in the invoice currency to make a part payment.")
+                        .font(GTRType.body(.footnote))
+                }
+            }
             if rail == .ecocash {
                 Section("EcoCash number") {
                     Toggle("This is my saved / profile EcoCash number", isOn: $useSavedEcocash)
@@ -57,7 +65,7 @@ struct PayScreen: View {
             }
 
             Section {
-                Button("Create payment intent") { Task { await pay() } }
+                Button("Continue to payment") { Task { await pay() } }
                     .disabled(busy || selectedInvoiceId == nil)
             }
 
@@ -69,11 +77,7 @@ struct PayScreen: View {
                         .monospaced()
                         .textSelection(.enabled)
                     if let url = result.checkoutURL {
-                        Text(url.absoluteString)
-                            .font(GTRType.label(.caption2))
-                            .monospaced()
-                            .foregroundStyle(GTRColors.silverDim)
-                            .textSelection(.enabled)
+                        Link("Open secure payment checkout", destination: url)
                     }
                     Text(result.stubMessage)
                         .font(GTRType.body(.footnote))
@@ -141,11 +145,18 @@ struct PayScreen: View {
                 )
                 status = "create_customer_contipay_intent / contipay-initiate"
             case .paynow:
-                result = try await session.api.createPaynowIntent(
-                    invoiceId: invoiceId,
-                    method: .ecocash
-                )
-                status = "create_customer_paynow_intent / paynow-initiate"
+                let entered = paynowAmount.trimmingCharacters(in: .whitespacesAndNewlines)
+                let amount = entered.isEmpty ? nil : Decimal(string: entered, locale: Locale(identifier: "en_US_POSIX"))
+                if !entered.isEmpty {
+                    guard let amount, amount > 0,
+                          orders.first(where: { $0.invoiceId == invoiceId }).map({ amount <= $0.amountOpen }) ?? true else {
+                        status = "Enter a valid amount up to the invoice balance."
+                        result = nil
+                        return
+                    }
+                }
+                result = try await session.api.createPaynowIntent(invoiceId: invoiceId, method: .ecocash, amount: amount)
+                status = "Complete checkout in Paynow; payment confirmation is pending."
             case .ecocash:
                 let msisdn = ecocashMsisdn.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !msisdn.isEmpty else {

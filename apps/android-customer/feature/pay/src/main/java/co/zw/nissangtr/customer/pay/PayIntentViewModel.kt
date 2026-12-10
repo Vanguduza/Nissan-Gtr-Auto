@@ -18,6 +18,8 @@ data class PayUiState(
     val invoices: List<InvoiceSummary> = emptyList(),
     val invoiceId: String = "",
     val ecocashMsisdn: String = "",
+    val paynowAmount: String = "",
+    val paynowCheckoutUrl: String? = null,
     val lastIntentId: String? = null,
     val lastProvider: String? = null,
     val busy: Boolean = false,
@@ -37,9 +39,11 @@ class PayIntentViewModel(
 
     fun onInvoiceIdChange(v: String) = _state.update { it.copy(invoiceId = v, error = null) }
 
+    fun onPaynowAmountChange(v: String) = _state.update { it.copy(paynowAmount = v, paynowCheckoutUrl = null, error = null) }
+
     fun onEcocashMsisdnChange(v: String) = _state.update { it.copy(ecocashMsisdn = v, error = null) }
 
-    fun selectInvoice(id: String) = _state.update { it.copy(invoiceId = id, error = null) }
+    fun selectInvoice(id: String) = _state.update { it.copy(invoiceId = id, paynowAmount = "", paynowCheckoutUrl = null, error = null) }
 
     fun refresh() {
         viewModelScope.launch {
@@ -94,12 +98,20 @@ class PayIntentViewModel(
             _state.update { it.copy(error = "Invoice UUID required") }
             return
         }
+        val entered = _state.value.paynowAmount.trim()
+        val amount = entered.takeIf { it.isNotEmpty() }?.toDoubleOrNull()
+        val invoice = _state.value.invoices.find { it.id == invoiceId }
+        if (entered.isNotEmpty() && (amount == null || !amount.isFinite() || amount <= 0 || (invoice != null && amount > invoice.total-invoice.amountPaid))) {
+            _state.update { it.copy(error = "Enter a valid amount up to the invoice balance") }
+            return
+        }
         viewModelScope.launch {
-            _state.update { it.copy(busy = true, error = null, message = null) }
+            _state.update { it.copy(busy = true, error = null, message = null, paynowCheckoutUrl = null) }
             try {
                 val result = rpc.createCustomerPaynowIntent(
                     salesInvoiceId = invoiceId,
                     method = PaynowMethod.ECOCASH,
+                    amount = amount,
                     metadataJson = """{"channel":"storefront","sales_invoice_id":"$invoiceId"}""",
                 )
                 _state.update {
@@ -107,7 +119,8 @@ class PayIntentViewModel(
                         busy = false,
                         lastIntentId = result.intentId,
                         lastProvider = result.provider,
-                        message = "${RpcNames.CREATE_CUSTOMER_PAYNOW_INTENT} → ${result.intentId}",
+                        paynowCheckoutUrl = result.checkoutUrl,
+                        message = if (result.checkoutUrl != null) "Open Paynow to complete payment. Confirmation is pending." else "Payment checkout is unavailable; do not take this as confirmation.",
                     )
                 }
             } catch (e: Exception) {

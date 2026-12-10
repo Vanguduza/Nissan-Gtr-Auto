@@ -669,7 +669,7 @@ export function createPreviewPosGateway(): PosGateway {
         if (c.customerId !== "c-2") return no("insufficient available store credit after active POS holds");
       }
       const leg: SplitLeg = {
-        id: `leg-${seq++}`, sequenceNo: s.legs.length + 1, tender, amount: roundMoney(amount), status: tender === "store_credit" ? "held" : "captured",
+        id: `leg-${seq++}`, sequenceNo: s.legs.length + 1, tender, amount: roundMoney(amount), status: tender === "paynow" ? "planned" : tender === "store_credit" ? "held" : "captured",
         reference: reference?.trim() || null, providerRef: reference?.trim() || null, statusDetail: null, appliedAmount: null, refundRequired: null,
       };
       s.legs.push(leg);
@@ -677,6 +677,7 @@ export function createPreviewPosGateway(): PosGateway {
       finalizeSplit(sp);
       return ok(splitCopy(sp));
     },
+    startSplitPaynow: () => no("Real Paynow checkout is unavailable in preview."),
     acceptReducedBasket: (sessionId, items, notes) => {
       const sp = splits.get(sessionId);
       if (!sp) return no("split payment session not found");
