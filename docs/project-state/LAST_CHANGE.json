@@ -1,18 +1,27 @@
 {
   "actor": "chatgpt",
-  "branch_at_record": "fix/mobile-storefront-login-20261210",
-  "change_id": "e548e722d62270c134cb",
+  "branch_at_record": "HEAD",
+  "change_id": "7d33e2a644a4fdac706c",
   "changed_files": [
-    "apps/web/app/(auth)/login/page.tsx",
+    "apps/web/components/add-to-cart-button.tsx",
+    "apps/web/components/cart-checkout.tsx",
+    "apps/web/components/guest-cart-checkout.module.css",
+    "apps/web/components/guest-cart-checkout.tsx",
+    "apps/web/components/part-detail.tsx",
+    "apps/web/lib/guest-cart.ts",
+    "scripts/verify-database-baseline.py",
+    "supabase/migrations/20261210070000_guest_retail_checkout.sql",
+    "supabase/tests/guest_retail_checkout_smoke.sql",
     "tests/web/release-boundaries.spec.ts"
   ],
-  "diff_sha256": "e548e722d62270c134cb5bda7c85f702fe120c7a96a82743d71504b3aede5dbe",
+  "diff_sha256": "7d33e2a644a4fdac706cd81b04b6bd9a4675b2c87b6dce4fecd262d3473cfed3",
   "domains": [
+    "backend",
     "repository",
     "web"
   ],
-  "intent": "Preserve customer authorization redirect and verify compact navigation and staff selector",
-  "recorded_at_utc": "2026-12-10T07:02:24.836109+00:00",
+  "intent": "Integrate guest checkout with corrected staff login and bounded SQL smoke fixture",
+  "recorded_at_utc": "2026-12-10T07:04:53.745680+00:00",
   "schema_version": 2,
-  "source_parent": "13700dd9bccd64cdf917d82c3a1309ff97246b86"
+  "source_parent": "0bbbb188faf16ca9b00a4509a7691542f644e31d"
 }

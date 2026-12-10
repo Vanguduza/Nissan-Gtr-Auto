@@ -31,6 +31,7 @@ import {
   type CustomerRow,
   type DeliveryPaymentMethod,
 } from "@/lib/customer-storefront";
+import { GuestCartCheckout } from "@/components/guest-cart-checkout";
 import { createWebClient } from "@/lib/supabase";
 import { owedText, type Owed } from "@/lib/money-owed";
 import styles from "@/app/(storefront)/page.module.css";
@@ -401,16 +402,7 @@ export function CartCheckout() {
       </div>
     );
   }
-  if (status.kind === "auth") {
-    return (
-      <div className={styles.page}>
-        <CartTitle />
-        <p className={styles.lede}>
-          <Link href="/login">Sign in</Link> to view your cart and checkout.
-        </p>
-      </div>
-    );
-  }
+  if (status.kind === "auth") return <GuestCartCheckout />;
   if (status.kind === "error") {
     return (
       <div className={styles.page}>
