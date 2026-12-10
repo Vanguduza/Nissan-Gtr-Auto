@@ -12,7 +12,7 @@ DECLARE
  v_user uuid:='c0000000-0000-4000-8000-0000000000a1';
  v_customer uuid; v_wh uuid; v_uom uuid; v_list uuid; v_item uuid; v_cart uuid; v_invoice uuid;
  v_first uuid; v_second uuid; v_payment uuid; v_order uuid; v_session uuid; v_leg uuid; v_result jsonb;
- v_ref text; v_denied boolean;
+ v_ref text; v_denied boolean; v_till uuid;
 BEGIN
  PERFORM pg_temp.paynow_actor(v_admin);
  SELECT id INTO STRICT v_wh FROM public.warehouses WHERE code='MAIN';
@@ -50,6 +50,8 @@ BEGIN
  PERFORM pg_temp.paynow_actor(v_admin);
  v_cart:=public.create_pos_cart(v_wh,v_customer,'USD','immediate');
  PERFORM public.add_cart_line(v_cart,v_item,v_uom,1);
+ v_till:=public.open_pos_till_session(v_wh,'paynow-smoke-counter',0,'USD');
+ PERFORM public.attach_pos_cart_till_session(v_cart,v_till);
  v_order:=public.prepare_pos_commerce_checkout_v2(v_cart,gen_random_uuid(),'20 minutes',NULL,NULL,NULL);
  v_result:=public.start_pos_split_payment(v_order);
  SELECT id INTO STRICT v_session FROM public.pos_split_payment_sessions WHERE commerce_order_id=v_order;
