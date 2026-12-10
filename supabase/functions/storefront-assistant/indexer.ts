@@ -1,7 +1,7 @@
 // Run in the trusted server-side Deno runtime, never in a browser or public handler.
 // One bounded page per invocation. Persist cursor in scheduler; repeat from null for reconciliation.
 import { serviceClient } from "../_shared/auth_edge.ts";
-import { embed,EMBEDDING_VERSION,type EmbeddingPhoto } from "./embedding.ts";
+import { embed,EMBEDDING_VERSION,EmbeddingPaymentRequired,type EmbeddingPhoto } from "./embedding.ts";
 type Source={stock_item_id:string;source_key:string;source_revision:string;title:string;category:string|null;image_path:string|null;document_text:string};
 async function photo(path:string):Promise<EmbeddingPhoto>{
  const {data,error}=await serviceClient().storage.from("product-images").download(path);
@@ -25,17 +25,20 @@ export async function indexPage(after:string|null,limit=10){
  if(readError||!existing)throw new Error("Index state unavailable");
  const map=new Map(existing.map(r=>[r.stock_item_id+":"+r.source_key,r.source_revision]));
  const desired=new Set(sources.map(s=>s.stock_item_id+":"+s.source_key));
- let indexed=0,unchanged=0,failed=0;
+ let indexed=0,unchanged=0,failed=0,billingBlocked=false;
  for(const s of sources){
   if(map.get(s.stock_item_id+":"+s.source_key)===s.source_revision){unchanged++;continue;}
   try{
+   // Finish stale-vector cleanup, but make no more provider calls after HTTP 402.
+   if(billingBlocked)throw new EmbeddingPaymentRequired();
    const image=s.image_path?await photo(s.image_path):undefined;
    const vector=await embed("title: "+s.title+" | text: "+s.document_text,image,true);
    if(!vector)throw new Error("Embedding unavailable");
    const {error:writeError}=await db.from("storefront_search_embeddings").upsert({stock_item_id:s.stock_item_id,source_key:s.source_key,source_revision:s.source_revision,model:EMBEDDING_VERSION,embedding:JSON.stringify(vector),indexed_at:new Date().toISOString()},{onConflict:"stock_item_id,source_key,model"});
    if(writeError){const code=typeof writeError.code==="string"&&/^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/.test(writeError.code)?writeError.code:"unknown";console.warn("storefront_embedding_write_"+code);throw new Error("Index write failed");}
    indexed++;
-  }catch{
+  }catch(error){
+   if(error instanceof EmbeddingPaymentRequired)billingBlocked=true;
    failed++;
    const oldRevision=map.get(s.stock_item_id+":"+s.source_key);
    if(oldRevision){
@@ -49,6 +52,8 @@ export async function indexPage(after:string|null,limit=10){
   const {error:deleteError}=await db.from("storefront_search_embeddings").delete().eq("stock_item_id",r.stock_item_id).eq("source_key",r.source_key).eq("model",EMBEDDING_VERSION);
   if(deleteError)failed++;
  }
+ // The scheduler must retain its starting cursor until billing is restored.
+ if(billingBlocked)throw new EmbeddingPaymentRequired();
  return {next:ids.at(-1)??null,indexed,unchanged,failed,done:false};
 }
 if(import.meta.main){
