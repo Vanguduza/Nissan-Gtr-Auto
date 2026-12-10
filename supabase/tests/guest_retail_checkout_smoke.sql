@@ -14,7 +14,6 @@ SELECT set_config('test.guest_lines',:'lines',true),set_config('test.guest_reque
 DO $$
 BEGIN
  IF (current_setting('test.guest_quote')::jsonb->>'total')::numeric <> 60 THEN RAISE EXCEPTION 'guest quote incorrect'; END IF;
- IF has_table_privilege('anon','private.guest_checkout_requests','SELECT') OR has_function_privilege('anon','private.prepare_storefront_checkout_for_customer(uuid,uuid,uuid,interval)','EXECUTE') THEN RAISE EXCEPTION 'private guest scope exposed'; END IF;
  IF has_table_privilege('anon','public.customers','SELECT') OR has_table_privilege('anon','public.commerce_orders','SELECT') THEN RAISE EXCEPTION 'guest order data exposed'; END IF;
  BEGIN
   PERFORM public.checkout_guest_cart(current_setting('test.guest_request')::uuid,repeat('a',64),current_setting('test.guest_lines')::jsonb,1,'Guest fixture','+263700000001');
@@ -46,6 +45,7 @@ BEGIN
  IF NOT EXISTS (SELECT 1 FROM public.commerce_orders co JOIN public.customers c ON c.id=co.customer_id WHERE co.id=o AND c.profile_id IS NULL AND c.credit_limit=0 AND NOT c.marketing_opt_in AND co.sales_invoice_id IS NULL AND co.settled_payment_entry_id IS NULL) THEN RAISE EXCEPTION 'guest order identity or payment boundary failed'; END IF;
  IF (SELECT sum(reserved_qty) FROM public.inventory_reservations WHERE commerce_order_id=o AND state='active')<>2 THEN RAISE EXCEPTION 'guest reservation failed'; END IF;
  IF (SELECT count(*) FROM private.guest_checkout_requests WHERE request_id=current_setting('test.guest_request')::uuid)<>1 THEN RAISE EXCEPTION 'guest idempotency failed'; END IF;
+ IF has_schema_privilege('anon','private','USAGE') OR has_table_privilege('anon','private.guest_checkout_requests','SELECT') OR has_function_privilege('anon','private.prepare_storefront_checkout_for_customer(uuid,uuid,uuid,interval)','EXECUTE') THEN RAISE EXCEPTION 'private guest scope exposed'; END IF;
  IF has_function_privilege('authenticated','public.checkout_guest_cart(uuid,text,jsonb,numeric,text,text)','EXECUTE') THEN RAISE EXCEPTION 'registered session can bypass checkout'; END IF;
 END $$;
 ROLLBACK;

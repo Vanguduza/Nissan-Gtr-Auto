@@ -1,27 +1,16 @@
 {
   "actor": "chatgpt",
-  "branch_at_record": "HEAD",
-  "change_id": "7d33e2a644a4fdac706c",
+  "branch_at_record": "fix/mobile-guest-checkout-20261210",
+  "change_id": "d251100e5f5bcb1fdf1f",
   "changed_files": [
-    "apps/web/components/add-to-cart-button.tsx",
-    "apps/web/components/cart-checkout.tsx",
-    "apps/web/components/guest-cart-checkout.module.css",
-    "apps/web/components/guest-cart-checkout.tsx",
-    "apps/web/components/part-detail.tsx",
-    "apps/web/lib/guest-cart.ts",
-    "scripts/verify-database-baseline.py",
-    "supabase/migrations/20261210070000_guest_retail_checkout.sql",
-    "supabase/tests/guest_retail_checkout_smoke.sql",
-    "tests/web/release-boundaries.spec.ts"
+    "supabase/tests/guest_retail_checkout_smoke.sql"
   ],
-  "diff_sha256": "7d33e2a644a4fdac706cd81b04b6bd9a4675b2c87b6dce4fecd262d3473cfed3",
+  "diff_sha256": "d251100e5f5bcb1fdf1f1d11243949fe8716ff7b40ff8245942b7f5e87a2f08f",
   "domains": [
-    "backend",
-    "repository",
-    "web"
+    "backend"
   ],
-  "intent": "Integrate guest checkout with corrected staff login and bounded SQL smoke fixture",
-  "recorded_at_utc": "2026-12-10T07:04:53.745680+00:00",
+  "intent": "Correct isolated private schema privilege assertion without changing permissions",
+  "recorded_at_utc": "2026-12-10T07:09:56.799187+00:00",
   "schema_version": 2,
-  "source_parent": "0bbbb188faf16ca9b00a4509a7691542f644e31d"
+  "source_parent": "0e38278448ca049ea12e5eeabb5ad76f0504e942"
 }
