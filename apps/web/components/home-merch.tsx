@@ -19,7 +19,7 @@ import {
 } from "@/components/icons";
 import { VehicleRecommendations } from "@/components/vehicle-recommendations";
 import { DiscoveryCollections } from "@/components/discovery-collections";
-import { listPublicProducts } from "@/lib/public-storefront";
+import { loadPublicProduct,listPublicProducts } from "@/lib/public-storefront";
 import { recentProductIds,recentlyViewedProducts,clearProductHistory } from "@/lib/storefront-discovery";
 import { ProductRail } from "@/components/product-rail";
 import {
@@ -81,6 +81,8 @@ type RailStatus =
 export function HomeMerch() {
   const [history,setHistory]=useState<string[]>([]);
   const [publicStock,setPublicStock]=useState<CatalogListItem[]>([]);
+  const [recentMissing,setRecentMissing]=useState<CatalogListItem[]>([]);
+  useEffect(()=>{let active=true;const c=createWebClient();const known=new Set(publicStock.map(p=>p.id));const ids=history.filter(id=>!known.has(id)).slice(0,16);setRecentMissing([]);if(c&&ids.length)void Promise.all(ids.map(id=>loadPublicProduct(c,id))).then(rows=>{if(active)setRecentMissing(rows.flatMap(r=>r.ok&&r.data.id?[{id:r.data.id,oem:"",name:r.data.name,category:r.data.category,usd:r.data.usd,zig:null,stock:r.data.stock,imageUrls:r.data.productImages,listUsd:r.data.listUsd}]:[]))}).catch(()=>{});return()=>{active=false};},[history,publicStock]);
   useEffect(()=>{const update=()=>setHistory(recentProductIds());update();window.addEventListener("gtr:recent-products",update);return()=>window.removeEventListener("gtr:recent-products",update);},[]);
   const [rails, setRails] = useState<RailStatus>({ kind: "loading" });
 
@@ -124,7 +126,7 @@ export function HomeMerch() {
     };
   }, []);
 
-  const recent=recentlyViewedProducts(publicStock,history);
+  const recent=recentlyViewedProducts([...publicStock,...recentMissing],history);
   return (
     <>
       <section className={chipStyles.categories} aria-label="Categories">

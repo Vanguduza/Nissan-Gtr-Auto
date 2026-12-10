@@ -359,3 +359,6 @@
 .verifiedFit{background:#e1f4e9;color:#17623f;border:1px solid #8ccca9;border-radius:.5rem;padding:.55rem .7rem;}
 .related{grid-column:1/-1;min-width:0;}
 @media(max-width:800px){.stickyBar{bottom:calc(4.5rem + env(safe-area-inset-bottom));}.photoHero{max-height:14rem;}}
+
+.editorialCopy{white-space:pre-wrap;overflow-wrap:anywhere;}
+.editorialSpecs{display:grid;gap:.3rem;margin:0;}.editorialSpecs>div{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:.6rem;padding:.45rem .5rem;background:#f3f4f6;border-radius:.3rem;}.editorialSpecs dt{font-weight:650;overflow-wrap:anywhere;}.editorialSpecs dd{margin:0;overflow-wrap:anywhere;}
