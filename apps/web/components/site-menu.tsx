@@ -97,6 +97,7 @@ export function SiteMenu() {
       <button
         type="button"
         className={styles.trigger}
+        aria-label="Menu"
         aria-expanded={open}
         aria-controls={panelId}
         aria-haspopup="dialog"

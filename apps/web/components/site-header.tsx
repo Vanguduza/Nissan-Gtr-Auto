@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import type { ComponentType } from "react";
+import { useState, type ComponentType } from "react";
 import { usePathname } from "next/navigation";
 import {
   Car,
@@ -62,6 +62,7 @@ function ActionIcon({
 
 export function SiteHeader() {
   const pathname = usePathname();
+  const [categoriesOpen, setCategoriesOpen] = useState(false);
   return (
     <header className={styles.chrome}>
       <div className={styles.main}>
@@ -83,10 +84,10 @@ export function SiteHeader() {
 
           <nav className={styles.actions} aria-label="Shop actions">
             <SiteMenu />
-            <Link href="/account" className={styles.action}>
+            <Link href="/account" aria-label="Account" className={styles.action}>
               <ActionIcon Icon={UserRound} label="Account" />
             </Link>
-            <Link href="/cart" className={styles.action}>
+            <Link href="/cart" aria-label="Cart" className={styles.action}>
               <ActionIcon Icon={ShoppingCart} label="Cart" />
             </Link>
           </nav>
@@ -94,18 +95,19 @@ export function SiteHeader() {
       </div>
 
       {pathname !== "/" ? <nav className={styles.categories} aria-label="Parts categories">
-        <div className={styles.categoriesInner}>
-          <Link href="/shop" className={styles.catAll}>
+        <button type="button" className={styles.mobileCategories} aria-expanded={categoriesOpen} aria-controls="parts-category-links" onClick={() => setCategoriesOpen(v => !v)}><LayoutGrid size={19} aria-hidden /> Browse categories <span aria-hidden>{categoriesOpen ? "−" : "+"}</span></button>
+        <div id="parts-category-links" className={styles.categoriesInner} data-open={categoriesOpen}>
+          <Link href="/shop" className={styles.catAll} onClick={() => setCategoriesOpen(false)}>
             <LayoutGrid size={iconSizeSm} strokeWidth={iconStroke} aria-hidden />
             Shop stock
           </Link>
           {categories.map((c) => (
-            <Link key={c.href} href={c.href} className={styles.cat}>
+            <Link key={c.href} href={c.href} className={styles.cat} onClick={() => setCategoriesOpen(false)}>
               <c.Icon size={iconSizeSm} strokeWidth={iconStroke} aria-hidden />
               {c.label}
             </Link>
           ))}
-          <Link href="/search" className={styles.catSearch}>
+          <Link href="/search" className={styles.catSearch} onClick={() => setCategoriesOpen(false)}>
             <Search size={iconSizeSm} strokeWidth={iconStroke} aria-hidden />
             Search
           </Link>

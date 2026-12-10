@@ -39,6 +39,7 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const next = safeNext(searchParams.get("next"));
   const staffNext = Boolean(next) && (next === "/staff" || next?.startsWith("/staff/") || next === "/procurement" || next?.startsWith("/procurement/"));
+  const [staffMode, setStaffMode] = useState(staffNext);
   const [method, setMethod] = useState<LoginMethod>(staffNext ? "employee" : "email");
   const [email, setEmail] = useState("");
   const [employeeCode, setEmployeeCode] = useState("");
@@ -67,6 +68,7 @@ function LoginForm() {
       setMessage(ctx.error);
       return;
     }
+    if (staffMode && !ctx.data?.isStaff) { await client.auth.signOut(); setMessage("Use a staff account, or choose Customer login."); return; }
     // Fresh password sign-in resets idle lock so reload after login is not locked.
     clearStaffIdleLockStorage();
     const dest = postLoginPath(
@@ -119,19 +121,22 @@ function LoginForm() {
     } catch { setBusy(false); setMessage("Unable to start Google sign-in. Please try again."); }
   }
 
-  const showCustomerOAuth = method !== "employee";
+  const showCustomerOAuth = !staffMode;
+  function chooseMode(staff: boolean) { setStaffMode(staff); setMethod(staff ? "employee" : "email"); setMessage(null); setPassword(""); }
 
   return (
     <div className={styles.form}>
       <h1 className={styles.title}>Sign in</h1>
-      {method !== "employee" && <p className={styles.alt}>New customer? <Link href="/signup">Create an account</Link></p>}
-      {next ? <p className={styles.alt}>Continue to <code>{next}</code> after sign-in.</p> : null}
-      <p className={styles.alt}>Email or phone for customers. Staff may use employee #, email, or phone.</p>
+      {!staffMode && <p className={styles.alt}>New customer? <Link href="/signup">Create an account</Link></p>}
+      <div className={styles.modeSwitch} role="group" aria-label="Account type">
+        <button type="button" aria-pressed={!staffMode} className={!staffMode ? styles.tabActive : styles.tab} onClick={() => chooseMode(false)}>Customer login</button>
+        <button type="button" aria-pressed={staffMode} className={staffMode ? styles.tabActive : styles.tab} onClick={() => chooseMode(true)}>Staff login</button>
+      </div>
 
       <div className={styles.tabs} role="tablist" aria-label="Sign in with">
         <button type="button" role="tab" aria-selected={method === "email"} className={method === "email" ? styles.tabActive : styles.tab} onClick={() => { setMethod("email"); setMessage(null); }}>Email</button>
         <button type="button" role="tab" aria-selected={method === "phone"} className={method === "phone" ? styles.tabActive : styles.tab} onClick={() => { setMethod("phone"); setMessage(null); }}>Phone number</button>
-        <button type="button" role="tab" aria-selected={method === "employee"} className={method === "employee" ? styles.tabActive : styles.tab} onClick={() => { setMethod("employee"); setMessage(null); }}>Employee #</button>
+        {staffMode && <button type="button" role="tab" aria-selected={method === "employee"} className={method === "employee" ? styles.tabActive : styles.tab} onClick={() => { setMethod("employee"); setMessage(null); }}>Employee #</button>}
       </div>
 
       <form onSubmit={(e) => void onSubmit(e)}>
@@ -140,7 +145,7 @@ function LoginForm() {
         ) : method === "phone" ? (
           <label className={styles.label}>Phone number<div className={styles.phoneRow}><select className={styles.countrySelect} aria-label="Country code" value={countryOption} onChange={(e) => setCountryOption(e.target.value)}>{COUNTRY_DIAL_CODES.map((c) => <option key={countryDialOptionValue(c)} value={countryDialOptionValue(c)}>{c.name} ({c.dial})</option>)}</select><input className={styles.input} type="tel" inputMode="numeric" pattern="[0-9]*" autoComplete="tel-national" value={phoneNational} onChange={(e) => setPhoneNational(e.target.value.replace(/\D/g, ""))} placeholder="771234567" required /></div></label>
         ) : (
-          <><label className={styles.label}>Emp # / email / phone<input className={styles.input} type="text" autoComplete="username" value={employeeCode} onChange={(e) => setEmployeeCode(e.target.value)} placeholder="GTR…" required /></label><p className={styles.alt}>Staff only — resolves via secure lookup, then password.</p></>
+          <><label className={styles.label}>Emp # / email / phone<input className={styles.input} type="text" autoComplete="username" value={employeeCode} onChange={(e) => setEmployeeCode(e.target.value)} placeholder="GTR…" required /></label></>
         )}
         <label className={styles.label}>Password<input className={styles.input} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
         <button className={styles.submit} type="submit" disabled={busy || !canSubmit}>{busy ? "Signing in…" : "Sign in"}</button>
@@ -161,9 +166,7 @@ function LoginForm() {
           >
             Google
           </button>
-          <p className={styles.oauthHint}>
-            First Google sign-in creates your storefront account.
-          </p>
+
         </div>
       ) : null}
 

@@ -76,3 +76,13 @@
 .search input { min-width: 0; width: 100%; border: 0; padding: .7rem; font: inherit; color: #12151c; background: white; }
 .search button { border: 0; background: var(--gtr-red); color: white; padding: .5rem .8rem; display: grid; place-items: center; cursor: pointer; }
 @media(max-width: 520px) { .picker { flex: 1 1 50%; } .search { width: 100%; } }
+
+@media(max-width:800px) {
+ .inner { padding: .4rem .8rem; gap: .3rem .5rem; }
+ .label { font-size: .63rem; }
+ .vehicle { font-size: .83rem; padding: .35rem 0; }
+ .search { width: 100%; }
+ .search input { padding: .52rem .65rem; }
+ .search button { min-height: 44px; }
+ .dropdown { left: auto; right: 0; }
+}

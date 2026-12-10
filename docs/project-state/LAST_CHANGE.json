@@ -1,19 +1,22 @@
 {
   "actor": "chatgpt",
-  "branch_at_record": "fix/storefront-public-ux-oauth-20261210",
-  "change_id": "8c4aed6cda7b2c2f59af",
+  "branch_at_record": "fix/mobile-guest-checkout-20261210",
+  "change_id": "e217de8cfc2cc031f48a",
   "changed_files": [
-    "apps/web/components/catalog-browse.tsx",
-    "apps/web/components/plp-filters.module.css",
-    "tests/web/release-boundaries.spec.ts"
+    "apps/web/app/(auth)/login/auth.module.css",
+    "apps/web/app/(auth)/login/page.tsx",
+    "apps/web/components/site-header.module.css",
+    "apps/web/components/site-header.tsx",
+    "apps/web/components/site-menu.module.css",
+    "apps/web/components/site-menu.tsx",
+    "apps/web/components/sticky-garage-bar.module.css"
   ],
-  "diff_sha256": "8c4aed6cda7b2c2f59af7a2d19d2c7b54441136f7ac077d9861704f4bc0349ad",
+  "diff_sha256": "e217de8cfc2cc031f48a9658d1af683ea4b29992811b1fb029a469f0382a9fee",
   "domains": [
-    "repository",
     "web"
   ],
-  "intent": "Fix mobile product list intrinsic grid overflow and intercepted taps, preserve real browser acceptance",
-  "recorded_at_utc": "2026-12-10T06:17:40.359460+00:00",
+  "intent": "Owner mobile category navigation, compact icon-only header and centered customer/staff sign-in",
+  "recorded_at_utc": "2026-12-10T06:55:51.329392+00:00",
   "schema_version": 2,
-  "source_parent": "3f3658db4d678631167cf14606397bad5caa22db"
+  "source_parent": "a51a0bfc31c90c7247ae20747dd76a7d22e06967"
 }

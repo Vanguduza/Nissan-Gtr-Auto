@@ -227,3 +227,26 @@
 .authPanel .submit, .authPanel .oauthGoogle { width: 100%; }
 .backShop { font-size: .85rem; color: #ddd; margin-top: 1.25rem; text-decoration: underline; }
 @media(max-width:700px) { .split { grid-template-columns: 1fr; min-height: auto; } .visual { min-height: 11rem; } .visualCopy { padding: .8rem 1rem; } .authPanel { padding: 1.15rem; } .shell { padding: .6rem; } }
+
+.authPanel .title, .authPanel .alt { text-align: center; }
+.authPanel .brand { align-self: center; }
+.modeSwitch { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .35rem; }
+.authPanel .tabs { justify-content: center; }
+.authPanel .tabs > button { flex: 1 1 auto; }
+@media(max-width:700px) {
+ .shell { align-content: start; gap: .5rem; padding: .35rem; }
+ .split { padding: .35rem; border-radius: 1rem; }
+ .visual { min-height: 7.5rem; max-height: 9rem; border-radius: .75rem; }
+ .visualCopy { padding: .55rem .8rem; gap: .2rem; }
+ .visualCopy span { font-size: .65rem; }
+ .visualCopy strong { font-size: 1rem; }
+ .authPanel { padding: .65rem .8rem 1rem; }
+ .authPanel .brandLogo { width: 56px; height: 56px; }
+ .authPanel .form { gap: .55rem; }
+ .authPanel .title { margin: 0; font-size: 1.6rem; }
+ .authPanel .alt { font-size: .85rem; }
+ .authPanel form { gap: .5rem; }
+ .authPanel .label { gap: .2rem; }
+ .authPanel .input { min-height: 44px; }
+ .backShop { margin-top: .75rem; }
+}
