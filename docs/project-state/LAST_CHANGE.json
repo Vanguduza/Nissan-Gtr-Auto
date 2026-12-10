@@ -1,25 +1,16 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feature/storefront-unified-hero-20261210",
-  "change_id": "b4264044ab304632d1da",
+  "change_id": "23d830b6220caa83f053",
   "changed_files": [
-    ".github/workflows/payment-security.yml",
-    "infra/nissan-workers/README.md",
-    "infra/nissan-workers/nissan-gtr-storefront-retail.service",
-    "infra/nissan-workers/nissan-gtr-storefront-retail.timer",
-    "infra/nissan-workers/nissan-gtr-storefront-vector.service",
-    "infra/nissan-workers/nissan-gtr-storefront-vector.timer",
-    "supabase/functions/storefront-assistant/scheduler.ts",
-    "supabase/functions/storefront-assistant/scheduler_test.ts"
+    "scripts/tests/test_native_worker_scheduler.py"
   ],
-  "diff_sha256": "b4264044ab304632d1da813fd20e8c398dea6ef7cfb6b3ce30fcf80449dcec18",
+  "diff_sha256": "23d830b6220caa83f0532bd76ede05017afb9c34c67ef9fee42c1d664ccd926d",
   "domains": [
-    "backend",
-    "ci",
     "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-10T14:44:44.048240+00:00",
+  "recorded_at_utc": "2026-12-10T15:40:39.516610+00:00",
   "schema_version": 2,
-  "source_parent": "3614a5d25e0e0138030588f9a3476bcd31aaf6d7"
+  "source_parent": "acc13bf51433cca556cb2adc2822ed5e4699d476"
 }
