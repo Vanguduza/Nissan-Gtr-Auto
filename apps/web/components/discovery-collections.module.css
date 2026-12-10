@@ -15,3 +15,5 @@
 .ownership svg{flex-shrink:0;color:var(--gtr-red);}
 .ownership small{display:block;font-size:.72rem;font-weight:400;color:#626770;}
 @media(max-width:800px){.track a,.models a{min-height:5.2rem;padding:.55rem}.ownership a{padding:.55rem;font-size:.78rem}.ownership small{font-size:.65rem}}
+.collections{grid-template-columns:minmax(0,1fr);max-width:100%;}
+.collections>section,.collections>div,.track,.models{min-width:0;max-width:100%;}

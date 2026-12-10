@@ -166,14 +166,18 @@
 .actions .quickAdd { background:var(--gtr-red);color:#fff;border-color:transparent; }
 .actions button:disabled,.dialogAdd:disabled{opacity:.5;cursor:default;}
 .feedback{font-size:.72rem;padding:.3rem;margin:0;color:#1c6d4c;overflow-wrap:anywhere;}
-.quickDialog { max-width:min(30rem,94vw); width:100%;border:1px solid #ddd;border-radius:1rem;padding:0;color:#15181f; }
+.quickDialog { position:fixed; inset:0; margin:auto; max-height:90dvh; max-width:min(30rem,94vw); width:100%;border:1px solid #ddd;border-radius:1rem;padding:0;color:#15181f; }
 .quickDialog::backdrop{background:#0009;}
 .dialogBody{display:grid;gap:.6rem;padding:1rem;position:relative;}
 .dialogBody h2,.dialogBody p{margin:0;}
 .dialogMedia{height:12rem;background:#f3f4f6;display:grid;place-items:center;border-radius:.6rem;}
 .close{position:absolute;z-index:1;right:.7rem;top:.7rem;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:1px solid #ddd;background:white;}
 .dialogAdd{min-height:44px;background:var(--gtr-red);color:white;border:0;border-radius:.5rem;font:inherit;font-weight:700;}
-@media(max-width:800px){.thumb img{max-height:4.5rem}.quickDialog{margin:auto auto 0;max-width:100vw;border-radius:1rem 1rem 0 0;max-height:90dvh;}.actions{padding:.1rem .3rem .3rem}}
-@media(prefers-reduced-motion:no-preference){.actions button:active{transform:scale(.95)}.quickDialog[open]{animation:gtr-open .18s ease-out}@keyframes gtr-open{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}}
+@media(max-width:800px){.thumb img{max-height:4.5rem}.quickDialog{position:fixed;inset:auto 0 0; margin:0; width:100%;max-width:100vw;border-radius:1rem 1rem 0 0;max-height:90dvh;}.actions{padding:.1rem .3rem .3rem}}
+@media(prefers-reduced-motion:no-preference){.actions button:active{transform:scale(.95)}@keyframes gtr-open{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}}
 
 .newLabel{color:#7b2034;background:#fce9ec;border-radius:.25rem;padding:.15rem .35rem;font-size:.68rem;justify-self:start;font-weight:700;}
+
+.quickDialog .close{position:static;justify-self:end;margin-bottom:-.35rem;}
+.rail{grid-template-columns:minmax(0,1fr);max-width:100%;}
+.track{min-width:0;max-width:100%;}

@@ -1,6 +1,6 @@
 .nav { display:none; }
 @media(max-width:800px) {
- .nav { display:grid; position:fixed; z-index:49; inset:auto .45rem max(.4rem,env(safe-area-inset-bottom)) .45rem; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.15rem; padding:.25rem; border:1px solid #414550; border-radius:1rem; background:#15181f; color:#fff; box-shadow:0 4px 22px #0005; }
+ .nav { display:grid; position:fixed; z-index:100; top:auto; left:.45rem;right:.45rem;bottom:max(.4rem,env(safe-area-inset-bottom));pointer-events:auto; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.15rem; padding:.25rem; border:1px solid #414550; border-radius:1rem; background:#15181f; color:#fff; box-shadow:0 4px 22px #0005; }
  .nav a { min-height:49px; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:.15rem; border-radius:.65rem; font-size:.66rem; line-height:1.15; }
  .nav a[aria-current] { background:#ffffff0d; color:#ff677d; }
 }

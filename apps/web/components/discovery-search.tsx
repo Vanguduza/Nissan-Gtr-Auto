@@ -1,6 +1,5 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect,useState } from "react";
 import { Search,Package } from "@/components/icons";
 import { PriceDual } from "@/components/price-dual";
@@ -11,7 +10,6 @@ import { partHref,type CatalogListItem } from "@/lib/catalog-product";
 import styles from "./sticky-garage-bar.module.css";
 import discovery from "./discovery-search.module.css";
 export function DiscoverySearch(){
- const router=useRouter();
  const [q,setQ]=useState("");const [open,setOpen]=useState(false);const [rows,setRows]=useState<CatalogListItem[]>([]);const [state,setState]=useState("idle");
  const query=normalizeDiscoveryQuery(q);
  useEffect(()=>{
@@ -26,8 +24,8 @@ export function DiscoverySearch(){
   return()=>{active=false;window.clearTimeout(timer);};
  },[query,open]);
  return <div className={discovery.wrap} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setOpen(false);}} onKeyDown={e=>{if(e.key==="Escape")setOpen(false);}}>
- <form className={styles.search} action="/shop" method="get" role="search" onSubmit={e=>{e.preventDefault();setOpen(false);router.push("/shop?q="+encodeURIComponent(query));}}>
-  <input name="q" value={q} onChange={e=>{setQ(e.target.value);setOpen(true);}} onFocus={()=>setOpen(true)} autoComplete="off" placeholder="Search parts" aria-label="Search parts" aria-controls="live-part-suggestions" aria-expanded={open&&query.length>=2}/>
+ <form className={styles.search} action="/shop" method="get" role="search" onSubmit={()=>setOpen(false)}>
+  <input type="hidden" name="q" value={query}/><input value={q} onChange={e=>{setQ(e.target.value);setOpen(true);}} onFocus={()=>setOpen(true)} autoComplete="off" placeholder="Search parts" aria-label="Search parts" aria-controls="live-part-suggestions" aria-expanded={open&&query.length>=2}/>
   <button type="submit" aria-label="Search"><Search size={21} aria-hidden/></button>
  </form>
  {open&&query.length>=2&&<div className={discovery.suggestions} id="live-part-suggestions">

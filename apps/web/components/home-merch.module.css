@@ -66,3 +66,5 @@
 .loadingCards span{flex:1 0 25%;height:8rem;border-radius:.6rem;background:linear-gradient(110deg,#eee 20%,#fafafa 45%,#eee 70%);background-size:200% 100%;}
 .clearHistory{float:right;border:0;background:none;color:#666;font-size:.74rem;cursor:pointer;padding:.25rem;min-height:32px;}
 @media(prefers-reduced-motion:no-preference){.loadingCards span{animation:gtr-shimmer 1.3s infinite linear}@keyframes gtr-shimmer{to{background-position:-200% 0}}}
+.rails{grid-template-columns:minmax(0,1fr);}
+.rails>*{min-width:0;max-width:100%;}

@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef,useState } from "react";
+import { useEffect,useRef,useState } from "react";
+import { createPortal } from "react-dom";
 import { Heart,ShoppingCart,Images,X } from "@/components/icons";
 import { PriceDual } from "@/components/price-dual";
 import { StockBadge } from "@/components/stock-badge";
@@ -14,6 +15,7 @@ import { recordProductView } from "@/lib/storefront-discovery";
 import styles from "./product-rail.module.css";
 export function RetailCardActions({item}:{item:CatalogListItem}){
  const router=useRouter();const dialog=useRef<HTMLDialogElement>(null);
+ const [mounted,setMounted]=useState(false);useEffect(()=>setMounted(true),[]);
  const [pending,setPending]=useState(false);const [message,setMessage]=useState("");
  const {wishlist,updateWishlist}=useStorefrontCustomer();const saved=!!item.id&&wishlist.has(item.id);
  const href=partHref(item);
@@ -45,7 +47,7 @@ export function RetailCardActions({item}:{item:CatalogListItem}){
    <button type="button" className={styles.quickAdd} disabled={pending||!canAdd||!item.id} aria-label={"Add "+item.name+" to cart"} onClick={()=>void act("cart")}><ShoppingCart size={18} aria-hidden/><span>+</span></button>
   </div>
   {message&&<p className={styles.feedback} role="status">{message} {message==="Added to cart"&&<Link href="/cart">View cart</Link>}</p>}
-  <dialog ref={dialog} className={styles.quickDialog} aria-label={"Quick view "+item.name} onClick={e=>{if(e.target===e.currentTarget)e.currentTarget.close();}}>
+  {mounted&&createPortal(<dialog ref={dialog} className={styles.quickDialog} aria-label={"Quick view "+item.name} onClick={e=>{if(e.target===e.currentTarget)e.currentTarget.close();}}>
    <div className={styles.dialogBody}>
     <button type="button" className={styles.close} aria-label="Close quick view" onClick={()=>dialog.current?.close()}><X size={24} aria-hidden/></button>
     <ProductMedia item={item} large/>
@@ -56,7 +58,7 @@ export function RetailCardActions({item}:{item:CatalogListItem}){
     {message&&<p role="status">{message}</p>}
     <Link href={href} onClick={()=>dialog.current?.close()}>View full product details →</Link>
    </div>
-  </dialog>
+  </dialog>,document.body)}
  </>;
 }
 export function ProductMedia({item,large=false}:{item:CatalogListItem;large?:boolean}){

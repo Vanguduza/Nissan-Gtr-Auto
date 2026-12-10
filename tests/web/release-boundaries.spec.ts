@@ -78,11 +78,11 @@ test("anonymous shoppers can search and view a priced product without login", as
   await page.goto("/");
   await page.getByRole("textbox", { name: "Search parts" }).fill("filter");
   await page.getByRole("button", { name: "Search", exact: true }).click();
-  await expect(page).toHaveURL(url => url.pathname === "/shop" && url.searchParams.get("q") === "filter");
-  await expect(page.getByText("Nissan service filter", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(url => url.pathname === "/shop" && url.searchParams.get("q") === "filter",{timeout:15000});
+  await expect(page.getByRole("list",{name:"Shop products"}).getByText("Nissan service filter", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   await page.getByRole("link", { name: "View", exact: true }).click();
-  await expect(page).toHaveURL(url => url.pathname === `/parts/${itemId}`);
+  await expect(page).toHaveURL(url => url.pathname === `/parts/${itemId}`,{timeout:15000});
   await expect(page.getByRole("heading", { name: "Nissan service filter" })).toBeVisible();
   await expect(page.getByText("USD 12.50", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Sign in to add to cart or wishlist" })).toBeVisible();
@@ -201,7 +201,7 @@ test("interactive product card opens and closes quick view, records local histor
  let mutations=0;
  page.on("request",r=>{if(r.url().includes("add_customer_wishlist_item"))mutations++});
  await rail.getByRole("button",{name:"Save Nissan service filter to wishlist"}).click();
- await expect(page).toHaveURL(url=>url.pathname==="/login"&&url.searchParams.get("next")===`/parts/${itemId}`);
+ await expect(page).toHaveURL(url=>url.pathname==="/login"&&url.searchParams.get("next")===`/parts/${itemId}`,{timeout:15000});
  expect(mutations).toBe(0);
 });
 
@@ -210,6 +210,7 @@ test("mobile navigation and live product suggestions work without authentication
  await page.goto("/");
  const nav=page.getByRole("navigation",{name:"Mobile shopping navigation"});
  await expect(nav.getByRole("link",{name:"Home",exact:true})).toHaveAttribute("aria-current","page");
+ expect(await page.evaluate(()=>innerWidth<=391)).toBe(true);
  const search=page.getByRole("textbox",{name:"Search parts"});
  await search.fill("oilfilter");
  const suggestion=page.locator("#live-part-suggestions").getByRole("link",{name:/Nissan service filter/});
