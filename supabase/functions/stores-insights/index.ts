@@ -6,6 +6,7 @@
  */
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import {warehousePromptEvidence} from "../_shared/warehouse_evidence.ts";
 import {runAi} from "../_shared/ai_provider.ts";
 import {parseFollowup,parseFollowupAnswer,followupPrompt} from "../_shared/specialist_followup.ts";
 import { requireBearerJwt } from "../_shared/payment_edge.ts";
@@ -96,7 +97,7 @@ Deno.serve(async (req) => {
       return json({ error: kpiErr.message }, status);
     }
 
-    if(followup){const ai=await runAi(followupPrompt("warehouse",followup,kpis),{task:"inventory",json:true,maxOutputTokens:2048});const answer=parseFollowupAnswer(ai.data);return json({answer,model:ai.model??null,error:ai.error??(answer?null:"ai_answer_invalid")});}
+    if(followup){const ai=await runAi(followupPrompt("warehouse",followup,warehousePromptEvidence(kpis,[followup.question,...followup.previous_questions].join(" "))),{task:"inventory",json:true,maxOutputTokens:2048});const answer=parseFollowupAnswer(ai.data);return json({answer,model:ai.model??null,error:ai.error??(answer?null:"ai_answer_invalid")});}
 
     if (!includeDirectives) {
       return json({

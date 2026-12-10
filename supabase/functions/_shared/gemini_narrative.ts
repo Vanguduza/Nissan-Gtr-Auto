@@ -1,3 +1,4 @@
+import {warehousePromptEvidence} from "./warehouse_evidence.ts";
 /**
  * Gemini helpers for staff KPI narratives, CRM promo copy, stores directives.
  * Env: GEMINI_API_KEY — never log the key value.
@@ -99,11 +100,11 @@ export async function generateStoresDirectives(
 > {
   const prompt =
     "You are an inventory planner for a Nissan spare-parts distributor (USD/ZIG). " +
-    "Given ABC tiers, on-hand, and open forecast suggestions, return JSON only with shape: " +
+    "Given demand trends, seasonal evidence, stock cover, purchase pipeline, lead times, stock age, ABC tiers and forecasts, return JSON only with shape: " +
     '{"narrative":"string max 200 words","directives":[{"action":"restock|clearance_bundle|watch|other","oem":"OEM or null","suggested_qty":number|null,"rationale":"string"}]}. ' +
-    "Use short sentences and everyday English. Explain ABC as sales-value groups, not sales speed. Max 8 directives. Use movement.no_sales_stock and movement.long_coverage_stock as promotion review candidates, not confirmed dead stock; sales are business-wide gross units. Prefer restock for Tier A at or below its reorder point; clearance_bundle for Tier C with stock only as a review candidate. Use an existing reorder or forecast quantity only. " +
+    "Use short sentences and everyday English. Max 8 directives. Prioritize rising or slowing demand, impending seasonal change, coverage versus measured lead time, outstanding orders, stock age, regular versus intermittent demand, smaller frequent replenishments versus order-on-demand, and promotion review. Treat ABC as sales-value groups and reorder settings as secondary checks. Planning sales are warehouse-assigned gross physical units, movement sales are business-wide gross units. No-sale stock may be new. Insufficient history is not zero demand. Never invent seasonal forecasts, lead times or purchase quantities. Use only planning.review_qty when supported; otherwise set suggested_qty to null. Pending or overdue orders need review before buying. " +
     "Do not invent OEMs not present in the JSON. No prices, tax, or fiscal content.\n\n" +
-    `KPI JSON:\n${JSON.stringify(kpis)}`;
+    `KPI JSON:\n${JSON.stringify(warehousePromptEvidence(kpis))}`;
 
   const result = await callGemini(prompt, {
     task: "inventory",
@@ -123,7 +124,8 @@ export function normalizeDirectives(data: unknown,kpis:unknown): StoresDirective
   const k = kpis && typeof kpis === "object" ? kpis as Record<string,unknown> : {};
   const known = new Set<string>();
   const movement=k.movement && typeof k.movement==="object" ? k.movement as Record<string,unknown> : {};
-  for(const values of [k.tier_a_fast_movers,k.tier_c_slow_movers,k.open_forecast_suggestions,movement.no_sales_stock,movement.long_coverage_stock,movement.fast_unit_movers,movement.reorder_candidates]) { if(Array.isArray(values)) for(const r of values) if(typeof r?.oem==="string")known.add(r.oem.trim().toUpperCase()); }
+  const planning=k.planning && typeof k.planning==="object" ? k.planning as Record<string,unknown> : {};
+  for(const values of [planning.demand_growth,planning.demand_decline,planning.seasonal_watch,planning.coverage_risk,planning.purchase_pipeline,planning.aged_stock,planning.stocking_patterns,k.tier_a_fast_movers,k.tier_c_slow_movers,k.open_forecast_suggestions,movement.no_sales_stock,movement.long_coverage_stock,movement.fast_unit_movers,movement.reorder_candidates]) { if(Array.isArray(values)) for(const r of values) if(typeof r?.oem==="string")known.add(r.oem.trim().toUpperCase()); }
   if (!data || typeof data !== "object") return [];
   const raw = (data as { directives?: unknown }).directives;
   if (!Array.isArray(raw)) return [];
@@ -142,11 +144,9 @@ export function normalizeDirectives(data: unknown,kpis:unknown): StoresDirective
       : undefined;
     if(oem && !known.has(oem.toUpperCase())) continue;
     if((action==="restock"||action==="clearance_bundle")&&!oem)continue;
-    const qtyRaw = (item as { suggested_qty?: unknown }).suggested_qty;
-    let suggested_qty: number | null = null;
-    if (typeof qtyRaw === "number" && Number.isFinite(qtyRaw) && qtyRaw > 0) {
-      suggested_qty = qtyRaw;
-    }
+    const supported=Array.isArray(planning.coverage_risk)?planning.coverage_risk.find(r=>typeof r?.oem==="string"&&r.oem.toUpperCase()===oem?.toUpperCase()):null;
+    const qty=Number(supported?.review_qty);
+    const suggested_qty=action==="restock"&&Number.isFinite(qty)&&qty>0?qty:null;
     const rationale = cleanReportText((item as { rationale?: unknown }).rationale,500);
     if(!rationale)continue;
     // Quantities on actionable cards are calculated from source rows in the UI, not this narrative.
