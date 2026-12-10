@@ -1,29 +1,22 @@
 {
   "actor": "chatgpt",
   "branch_at_record": "feature/storefront-content-20261210",
-  "change_id": "3defa2af1c8c24d7a05c",
+  "change_id": "b700898c621983a9b364",
   "changed_files": [
-    "apps/web/app/(storefront)/parts/[oem]/pdp.module.css",
-    "apps/web/components/discovery-collections.module.css",
-    "apps/web/components/discovery-collections.tsx",
-    "apps/web/components/home-merch.tsx",
-    "apps/web/components/part-detail.tsx",
-    "apps/web/components/staff-product-pages-panel.tsx",
-    "apps/web/components/staff-storefront-product-content.tsx",
-    "apps/web/components/storefront-product-content.tsx",
-    "apps/web/lib/storefront-model-art.ts",
+    "apps/web/components/customer-service-alerts.tsx",
+    "apps/web/lib/storefront-growth.ts",
     "scripts/verify-database-baseline.py",
-    "supabase/migrations/20261210091000_storefront_product_content.sql",
-    "supabase/tests/storefront_product_content_smoke.sql"
+    "supabase/migrations/20261210092000_storefront_customer_alert_delivery.sql",
+    "supabase/tests/storefront_alert_delivery_smoke.sql"
   ],
-  "diff_sha256": "3defa2af1c8c24d7a05ca9892ac8b84ee13775169f1eb9e76ffbff905a354adc",
+  "diff_sha256": "b700898c621983a9b3648e9eefd4bdbfa4813f84e031b6170a5c94834eb26c44",
   "domains": [
     "backend",
     "repository",
     "web"
   ],
-  "intent": "Reuse canonical Nissan illustrations, preserve recent history outside initial stock page and add CRM-owned verified product editorial content",
-  "recorded_at_utc": "2026-12-10T08:55:25.995167+00:00",
+  "intent": "Automate explicitly opted-in maintenance and price alerts via existing durable SMS outbox and verified phones",
+  "recorded_at_utc": "2026-12-10T08:57:18.368929+00:00",
   "schema_version": 2,
-  "source_parent": "8a353f3e19b89e59ae96083fc3b578e0c95ebc24"
+  "source_parent": "0a37fb71365841de5d54ed98ec1f71e7a98f4de7"
 }
