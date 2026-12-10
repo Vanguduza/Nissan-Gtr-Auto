@@ -1,18 +1,29 @@
 {
-  "actor": "chatgpt",
-  "branch_at_record": "fix/guest-delivery-browser-acceptance-20261210",
-  "change_id": "92b2a3846f1cb6ae3016",
+  "actor": "ubuntu",
+  "branch_at_record": "fix/paynow-defects-20261210",
+  "change_id": "e0b142ea9d507252685f",
   "changed_files": [
-    "apps/web/components/storefront-referral-panel.tsx",
-    "docs/project-state/GUEST_DELIVERY_RELEASE_RECONCILIATION_20261210.md"
+    "apps/web/lib/customer-storefront.ts",
+    "apps/web/lib/pos/gateway.ts",
+    "apps/web/lib/pos/supabase-gateway.ts",
+    "apps/web/lib/pos/use-pos.ts",
+    "apps/web/tests/paynow-storefront.test.ts",
+    "packages/supabase-client/src/database.types.ts",
+    "supabase/functions/_shared/payment_edge.ts",
+    "supabase/functions/_shared/payment_provider_simulation_test.ts",
+    "supabase/functions/_shared/payment_security_test.ts",
+    "supabase/functions/paynow-initiate/handler.ts",
+    "supabase/migrations/20261210123000_paynow_pos_zig_settlement.sql",
+    "supabase/tests/paynow_partial_balance_smoke.sql"
   ],
-  "diff_sha256": "92b2a3846f1cb6ae3016ac31388ff4e65b7b44c525d8c8a3a331593d19806a96",
+  "diff_sha256": "e0b142ea9d507252685f489bdcefb8fc01232c3619a6dd27c8902c94c88b6b38",
   "domains": [
-    "documentation",
+    "backend",
+    "repository",
     "web"
   ],
-  "intent": "Avoid anonymous referral RPC and stale customer display on auth change; preserve historical merge verification failure and new source qualification requirements",
-  "recorded_at_utc": "2026-12-10T10:50:03.982913+00:00",
+  "intent": "automatic-file-level-record",
+  "recorded_at_utc": "2026-12-10T11:12:27.099768+00:00",
   "schema_version": 2,
-  "source_parent": "b6194a161fa7ee2fa04de5fe358e34b4d67d756c"
+  "source_parent": "b7e60d9b893ef733fffd0242f3b4c29bcf8367eb"
 }

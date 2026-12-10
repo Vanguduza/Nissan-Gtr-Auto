@@ -1066,7 +1066,14 @@ export function usePos(gateway: PosGateway, userId: string | null = null) {
       try {
         if (!report(await gateway.prepareCheckout(co.cartId, keys.requestId, contacts))) return;
         const returnUrl = `${window.location.origin}/staff/pos`;
-        const res = await gateway.startProvider(co.orderId, provider, { ...params, returnUrl });
+        const customerName = cartRef.current?.customerName;
+        const res = await gateway.startProvider(co.orderId, provider, {
+          ...params,
+          msisdn: params.msisdn ?? contacts.phoneE164 ?? contacts.whatsappE164 ?? undefined,
+          email: contacts.email ?? undefined,
+          name: customerName && customerName !== "POS Walk-in" ? customerName : undefined,
+          returnUrl,
+        });
         if (!res.ok) {
           setCheckout({ ...co, outcome: "error", message: res.error });
           return;
@@ -1242,17 +1249,37 @@ export function usePos(gateway: PosGateway, userId: string | null = null) {
     [gateway, guardOnline, split, applySplit],
   );
 
-  const startSplitPaynow = useCallback(async (legId: string): Promise<string | null> => {
-    if (!split || !guardOnline()) return null;
-    setBusy(true);
-    try {
-      const result = await gateway.startSplitPaynow(legId,split.orderId);
-      const next = await gateway.getSplit(split.sessionId);
-      if(next.ok) await applySplit(next.data);
-      if(!result.ok){setError(result.error);return null;}
-      return result.data;
-    } finally {setBusy(false);}
-  },[split,gateway,guardOnline,applySplit]);
+  const startSplitPaynow = useCallback(
+    async (
+      legId: string,
+      opts?: {
+        method?: PaynowMethod;
+        authemail?: string;
+        authphone?: string;
+        authname?: string;
+        settlement?: { currency: "USD" | "ZIG"; amount: number; exchangeRate: number };
+      },
+    ): Promise<string | null> => {
+      if (!split || !guardOnline()) return null;
+      setBusy(true);
+      try {
+        const customerName = cartRef.current?.customerName;
+        const defaultName = customerName && customerName !== "POS Walk-in" ? customerName : undefined;
+        const resolvedOpts = opts || defaultName ? { ...opts, authname: opts?.authname ?? defaultName } : undefined;
+        const result = await gateway.startSplitPaynow(legId, split.orderId, resolvedOpts);
+        const next = await gateway.getSplit(split.sessionId);
+        if (next.ok) await applySplit(next.data);
+        if (!result.ok) {
+          setError(result.error);
+          return null;
+        }
+        return result.data;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [split, gateway, guardOnline, applySplit],
+  );
 
   const pendingSplitId = split?.legs.some(l=>l.tender==="paynow" && ["pending","unknown"].includes(l.status)) ? split.sessionId : null;
   useEffect(()=>{

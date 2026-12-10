@@ -960,6 +960,12 @@ export async function createCustomerContipayIntent(
   return { ok: true, data: { intentId: data, checkoutUrl: null } };
 }
 
+export type PaynowPayerInput = {
+  email?: string | null;
+  phone?: string | null;
+  name?: string | null;
+};
+
 /**
  * Create Paynow intent via Edge only; a database intent is not a checkout link.
  * Browser return/cancel only — webhook result_url is edge defaultWebhookUrl.
@@ -970,6 +976,7 @@ export async function createCustomerPaynowIntent(
   method: PaynowMethod = "ecocash",
   settlement?: StorefrontSettlementInput,
   amount?: number,
+  payer?: PaynowPayerInput,
 ): Promise<StorefrontResult<PaymentIntentResult>> {
   const returnUrl = checkoutReturnUrl(orderRef);
   const cancelUrl = checkoutCancelUrl(orderRef);
@@ -982,6 +989,48 @@ export async function createCustomerPaynowIntent(
     ...(settleFields ?? {}),
   };
 
+  const clean = (value?: string | null): string | undefined => {
+    const trimmed = value?.trim();
+    return trimmed ? trimmed : undefined;
+  };
+  let customerRow: CustomerRow | null = null;
+  try {
+    const customer = await loadOwnCustomer(client);
+    if (customer.ok) customerRow = customer.data;
+  } catch {
+    customerRow = null;
+  }
+  let sessionUser: {
+    email?: string | null;
+    user_metadata?: Record<string, unknown> | null;
+  } | null = null;
+  try {
+    const session = await client.auth.getSession();
+    sessionUser = session.data?.session?.user ?? null;
+  } catch {
+    sessionUser = null;
+  }
+  const meta = sessionUser?.user_metadata;
+  const sessionName =
+    typeof meta?.full_name === "string"
+      ? meta.full_name
+      : typeof meta?.name === "string"
+        ? meta.name
+        : null;
+
+  const authemail =
+    clean(payer?.email) ??
+    clean(customerRow?.email) ??
+    clean(sessionUser?.email);
+  const authphone =
+    clean(payer?.phone) ??
+    clean(customerRow?.phone_e164) ??
+    clean(customerRow?.whatsapp_e164);
+  const authname =
+    clean(payer?.name) ??
+    clean(customerRow?.display_name) ??
+    clean(sessionName);
+
   const edge = await client.functions.invoke("paynow-initiate", {
     body: {
       commerce_order_id: orderRef,
@@ -991,6 +1040,9 @@ export async function createCustomerPaynowIntent(
       cancel_url: cancelUrl,
       metadata,
       ...(settleFields ?? {}),
+      ...(authemail ? { authemail } : {}),
+      ...(authphone ? { authphone } : {}),
+      ...(authname ? { authname } : {}),
     },
   });
 

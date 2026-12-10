@@ -66,6 +66,53 @@ BEGIN
  PERFORM pg_temp.paynow_actor(v_admin);
  v_result:=public.add_pos_split_payment_leg(v_session,'cash',25,gen_random_uuid(),NULL);
  IF NOT EXISTS(SELECT 1 FROM public.pos_split_payment_sessions WHERE id=v_session AND status='settled' AND final_invoice_id IS NOT NULL) THEN RAISE EXCEPTION 'combined payment did not finalize'; END IF;
+ -- POS full-order and split-leg ZiG settlement support (single non-overloaded RPCs, FX validation, settled payment_entries).
+ IF (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname='create_pos_paynow_intent')<>1
+    OR (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname='create_pos_split_paynow_intent')<>1 THEN
+  RAISE EXCEPTION 'POS Paynow RPC must have a single non-overloaded signature';
+ END IF;
+ IF has_function_privilege('anon','public.create_pos_paynow_intent(uuid,public.paynow_method,text,jsonb,public.currency_code,numeric,numeric)','EXECUTE')
+    OR has_function_privilege('anon','public.create_pos_split_paynow_intent(uuid,public.paynow_method,text,jsonb,public.currency_code,numeric,numeric)','EXECUTE') THEN
+  RAISE EXCEPTION 'anon must not execute POS Paynow intent RPCs';
+ END IF;
+ v_cart:=public.create_pos_cart(v_wh,v_customer,'USD','immediate');
+ PERFORM public.add_cart_line(v_cart,v_item,v_uom,1);
+ PERFORM public.attach_pos_cart_till_session(v_cart,v_till);
+ v_order:=public.prepare_pos_commerce_checkout_v2(v_cart,gen_random_uuid(),'20 minutes',NULL,NULL,NULL);
+ v_denied:=false;
+ BEGIN PERFORM public.create_pos_paynow_intent(v_order,'ecocash','PN-POS-BAD-FX-'||v_order::text,'{}'::jsonb,'ZIG',1,25);
+ EXCEPTION WHEN OTHERS THEN IF SQLERRM<>'Paynow settlement amount mismatch' THEN RAISE; END IF; v_denied:=true; END;
+ IF NOT v_denied THEN RAISE EXCEPTION 'POS full-order underpriced ZiG intent was accepted'; END IF;
+ v_ref:='PN-POS-ZIG-'||v_order::text;
+ v_first:=public.create_pos_paynow_intent(v_order,'ecocash',v_ref,'{}'::jsonb,'ZIG',1000,25);
+ PERFORM pg_temp.paynow_actor(v_admin,'service_role');
+ v_payment:=public.mark_paynow_settled(v_ref,'paynow-pos-zig-hash','provider-pos-zig',NULL);
+ IF NOT EXISTS(SELECT 1 FROM public.payment_entries WHERE id=v_payment AND amount=40 AND currency='USD' AND settlement_currency='ZIG' AND settlement_amount=1000 AND settlement_exchange_rate=25) THEN
+  RAISE EXCEPTION 'POS full-order ZiG settlement fields were not retained';
+ END IF;
+ PERFORM pg_temp.paynow_actor(v_admin);
+ v_cart:=public.create_pos_cart(v_wh,v_customer,'USD','immediate');
+ PERFORM public.add_cart_line(v_cart,v_item,v_uom,1);
+ PERFORM public.attach_pos_cart_till_session(v_cart,v_till);
+ v_order:=public.prepare_pos_commerce_checkout_v2(v_cart,gen_random_uuid(),'20 minutes',NULL,NULL,NULL);
+ v_result:=public.start_pos_split_payment(v_order);
+ SELECT id INTO STRICT v_session FROM public.pos_split_payment_sessions WHERE commerce_order_id=v_order;
+ v_result:=public.add_pos_split_payment_leg(v_session,'paynow',15,gen_random_uuid(),NULL);
+ v_leg:=(v_result->>'leg_id')::uuid;
+ v_denied:=false;
+ BEGIN PERFORM public.create_pos_split_paynow_intent(v_leg,'ecocash','PN-SPLIT-BAD-FX-'||v_leg::text,'{}'::jsonb,'ZIG',1,25);
+ EXCEPTION WHEN OTHERS THEN IF SQLERRM<>'Paynow settlement amount mismatch' THEN RAISE; END IF; v_denied:=true; END;
+ IF NOT v_denied THEN RAISE EXCEPTION 'POS split underpriced ZiG intent was accepted'; END IF;
+ v_ref:='PN-SPLIT-ZIG-'||v_leg::text;
+ v_first:=public.create_pos_split_paynow_intent(v_leg,'ecocash',v_ref,'{}'::jsonb,'ZIG',375,25);
+ PERFORM pg_temp.paynow_actor(v_admin,'service_role');
+ v_payment:=public.mark_paynow_settled(v_ref,'paynow-split-zig-hash','provider-split-zig',NULL);
+ IF NOT EXISTS(SELECT 1 FROM public.payment_entries WHERE id=v_payment AND amount=15 AND currency='USD' AND settlement_currency='ZIG' AND settlement_amount=375 AND settlement_exchange_rate=25) THEN
+  RAISE EXCEPTION 'POS split ZiG settlement fields were not retained';
+ END IF;
+ PERFORM pg_temp.paynow_actor(v_admin);
+ v_result:=public.add_pos_split_payment_leg(v_session,'cash',25,gen_random_uuid(),NULL);
+ IF NOT EXISTS(SELECT 1 FROM public.pos_split_payment_sessions WHERE id=v_session AND status='settled' AND final_invoice_id IS NOT NULL) THEN RAISE EXCEPTION 'combined ZiG split payment did not finalize'; END IF;
  IF has_table_privilege('authenticated','public.paynow_provider_sessions','SELECT') OR has_table_privilege('anon','public.paynow_provider_sessions','SELECT') THEN RAISE EXCEPTION 'private polling URLs exposed to clients'; END IF;
  RAISE NOTICE 'paynow_partial_balance_smoke: PASS';
 END $$;
