@@ -80,6 +80,7 @@ test("anonymous shoppers can search and view a priced product without login", as
   await page.getByRole("button", { name: "Search", exact: true }).click();
   await expect(page).toHaveURL(url => url.pathname === "/shop" && url.searchParams.get("q") === "filter");
   await expect(page.getByText("Nissan service filter", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   await page.getByRole("link", { name: "View", exact: true }).click();
   await expect(page).toHaveURL(url => url.pathname === `/parts/${itemId}`);
   await expect(page.getByRole("heading", { name: "Nissan service filter" })).toBeVisible();

@@ -351,7 +351,7 @@ export function CatalogBrowse({
           <Link href="/shop" className={styles.rowCta}>Clear</Link>
         </aside>
 
-        <div>
+        <div className={filterStyles.results}>
           <div className={filterStyles.toolbar}>
             <label className={filterStyles.sort}>
               Sort
@@ -362,7 +362,7 @@ export function CatalogBrowse({
             <p className={styles.muted}>{displayItems.length} part{displayItems.length === 1 ? "" : "s"}</p>
           </div>
 
-          <div className={styles.tableWrap}>
+          <div className={`${styles.tableWrap} ${filterStyles.productTableWrap}`}>
             <table className={styles.table}>
               <thead>
                 <tr>
