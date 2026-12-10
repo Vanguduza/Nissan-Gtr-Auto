@@ -298,6 +298,16 @@ Deno.test("missing callback is recovered by an authenticated polling worker",()=
   assertEquals(result.checked,1); assertEquals(result.resolved,1);
   assertEquals(f.calls.filter(c=>c.name==="mark_paynow_settled").length,1);
 }));
+Deno.test("pending recovery polls again after five minutes, not an hour",()=>withFixture(async f=>{
+  assertEquals((await paynowStart(startRequest())).status,200);
+  f.pollStatus="Sent";
+  const before=Date.now();
+  const response=await paynowHook(hookRequest(JSON.stringify({reconcile:true}),{"x-worker-secret":env.WORKER_SHARED_SECRET}));
+  assertEquals(response.status,200);assertEquals((await response.json()).pending,1);
+  const due=Date.parse(String(f.session?.next_check_at));
+  assert(due>=before+300_000 && due<=Date.now()+300_000,"pending recovery due time");
+  assertEquals(f.calls.filter(c=>c.name==="mark_paynow_settled").length,0);
+}));
 Deno.test("a paid callback cannot post when provider poll is still pending",()=>withFixture(async f=>{
   f.pollStatus="Sent";const response=await paynow("Paid");assertEquals(response.status,200);
   assertEquals((await response.json()).ignored,true);

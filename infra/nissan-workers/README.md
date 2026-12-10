@@ -87,3 +87,46 @@ When the RBZ source cannot be retrieved or validated, or its publication predate
 The dedicated retail index and vector jobs are independent oneshot services; do not enable them until the additive storefront migration, runtime connectivity and scoped credentials are qualified. Install the reviewed source under `/opt/nissan-gtr/storefront-index` with the existing worker account able to read, but not modify, that source. The lexical job uses the existing Python standard-library index reconciler, a dedicated Meili index-management key restricted to `storefront_retail`, and systemd credentials. The vector job requires Deno 2.9.6, the repository lockfile and a pre-populated dependency cache owned by the worker account. Its network access is restricted to the production API and Gemini endpoint. No credentials belong in the repository or command logs. Provision the protected environment files and credential files referenced by the units through the authorized host configuration process; use the exact production API origin, and the independently qualified Meili origin. Keep the runtime search-only Meili key separate from the scheduler's index-management key.
 
 The vector scheduler writes an atomic versioned cursor in its private state directory. Each invocation processes at most five stock IDs, records per-page counts, and advances only after a valid receipt; it restarts from the beginning after the final page. Source-level failures make the invocation fail visibly, with those sources retried on the next complete sweep. Page-level failures preserve the cursor. Systemd prevents concurrent starts of the same oneshot service. The lexical job reconciles every fifteen minutes; the vector job runs every five minutes. Verify an initial successful invocation of each service separately, confirm public-retail row coverage, vector source freshness and no private-field exposure, then enable the respective timer. Verify the next scheduled invocation, inspect index counts and record the release evidence. The templates alone do not establish live activation.
+
+### Committed notification wake-ups and receipt lifecycle
+
+The notification listener subscribes to `gtr_sms_outbox_ready` and
+`gtr_receipt_outbox_ready` on the **gtr_prod** database. Triggers send empty
+wake-up hints on commit; they do not publish recipients, tokens, or message
+contents. The durable outbox and authenticated Edge worker are authoritative.
+The existing five-minute timers remain the fallback for missed events, backlog,
+provider rejection cooldowns and recovery. Event wakes share the exact same
+per-job lock and unresolved-outcome receipt as their scheduled equivalents.
+A wake signal never bypasses provider authentication or retries an uncertain
+submission. Receipt PDFs are also discovered for posted invoices without opted-in
+channels, and are refreshed when the paid balance changes. Stable company-domain
+links point to content-addressed private storage objects.
+
+Deployment checklist:
+
+1. Qualify the migration, receipt drain and payment regression tests in an
+   isolated seeded database and pinned Deno runtime. Keep test contacts and keys
+   synthetic. Do not send from QA fixtures into live providers.
+2. Deploy `process-customer-receipts` and `paynow-webhook` with their matching
+   migration. Keep the old worker disabled while replacing the contract.
+3. Install `runner.py`, `notification_listener.py` and the systemd units from this
+   directory. The listener additionally needs the distro `python3-psycopg2`
+   package and a protected `listen-dsn` systemd credential for a dedicated
+   non-superuser, non-creating, non-bypass-RLS login. Use the direct database
+   session connection (not transaction pooling). Independently verify that the
+   login has no application-table read/write or privileged RPC access before use.
+   Do not use a production service-role or postgres login in the listener.
+4. Enable the listener, receipt recovery timer and commerce-expiry timer only
+   after verifying the deployed migration and worker contracts; retain the SMS
+   recovery timer. The expiry sweep is pinned to `gtr_prod` and excludes unresolved
+   split payments rather than destroying captured-funds/refund workflows.
+5. Confirm receipt PDFs are persisted with matching SHA-256, and channel
+   availability/attempt dispositions are reported. A provider message ID proves
+   accepted submission, not delivery to the recipient. Configure real SMS,
+   email and WhatsApp credentials separately, and use explicitly opted-in
+   management/customer recipients for controlled delivery acceptance. Never
+   fabricate credentials or opt users into notifications automatically.
+
+Legacy uncertain receipt attempts are quarantined. Exact-attempt completion
+prevents stale workers from overwriting a later disposition. Explicit rejection
+has a cooldown; missing provider configuration does not consume attempts.

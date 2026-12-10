@@ -155,7 +155,16 @@ def outcome(job, response):
         require(processed==sent+failed and stubbed==0,"Receipt channel count mismatch or stub")
         pdfs=response.get("pdfs"); errors=response.get("pdf_errors") or []
         require(isinstance(pdfs,list) and isinstance(errors,list),"Invalid receipt PDF results")
-        return {"processed":processed,"sent":sent,"failed":failed,"pdfs":len(pdfs),"pdf_errors":len(errors)},failed==0 and not errors
+        summary={"processed":processed,"sent":sent,"failed":failed,"pdfs":len(pdfs),"pdf_errors":len(errors)}
+        if "rejected" in channels or "uncertain" in channels:
+            rejected,uncertain=(count(channels.get(k)) for k in ("rejected","uncertain"))
+            available=response.get("available_channels")
+            require(failed==rejected+uncertain and isinstance(available,dict) and set(available)=={"sms","email","whatsapp"} and all(type(v) is bool for v in available.values()),"Receipt disposition or channel mismatch")
+            summary.update(rejected=rejected,uncertain=uncertain,available_channels=available)
+            # A confirmed disposition is not a delivered message. PDF errors
+            # are safe to retry; quarantined provider effects are not.
+            return summary,True
+        return summary,failed==0 and not errors
     if job=="process-payroll-schedules":
         require(response.get("ok") is True and isinstance(response.get("due"),dict),"Missing payroll receipt")
         results=response["due"].get("results")
@@ -216,10 +225,13 @@ def write_state(path,state):
     try: os.fsync(descriptor)
     finally: os.close(descriptor)
 
-def run_once(job,root,instant,transport):
+EVENT_JOBS = frozenset(("process-sms-outbox", "process-customer-receipts"))
+
+def run_once(job,root,instant,transport,*,event=False):
     require(job in JOBS,"Unknown worker")
     require(root.is_dir(),"Missing scheduler state directory")
-    slot=slot_key(JOBS[job][3],instant)
+    require(not event or job in EVENT_JOBS,"Unsupported event worker")
+    slot=instant.astimezone(ZONE).isoformat() if event else slot_key(JOBS[job][3],instant)
     path=root/(job+".json")
     with (root/(job+".lock")).open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -230,8 +242,14 @@ def run_once(job,root,instant,transport):
             require(isinstance(previous.get("slot"),str),"Invalid previous slot")
             if previous["slot"]==slot:
                 return {"job":job,"slot":slot,"status":"already_recorded"}
+            if not event and previous.get("trigger")=="event":
+                prior=dt.datetime.fromisoformat(previous["slot"])
+                require(instant>=prior,"Scheduler clock moved backwards")
+                if slot_key(JOBS[job][3],prior)==slot:
+                    return {"job":job,"slot":slot,"status":"already_recorded"}
             require(slot>previous["slot"],"Scheduler clock moved backwards")
         state={"job":job,"slot":slot,"status":"in_flight","started_at":instant.isoformat()}
+        if event: state["trigger"]="event"
         write_state(path,state)
         try:
             response=transport(job)

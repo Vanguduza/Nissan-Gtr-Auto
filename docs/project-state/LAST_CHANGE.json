@@ -1,19 +1,35 @@
 {
   "actor": "ubuntu",
-  "branch_at_record": "fix/storefront-embedding-billing-stop-20261210",
-  "change_id": "570efc28f5ffed8adb8a",
+  "branch_at_record": "fix/notification-receipt-lifecycle-20261210",
+  "change_id": "f9855cd24c9e59c4d0c3",
   "changed_files": [
-    "supabase/functions/storefront-assistant/embedding.ts",
-    "supabase/functions/storefront-assistant/handler_test.ts",
-    "supabase/functions/storefront-assistant/indexer.ts",
-    "supabase/functions/storefront-assistant/indexer_test.ts"
+    ".github/workflows/payment-security.yml",
+    "infra/nissan-workers/README.md",
+    "infra/nissan-workers/nissan-gtr-commerce-expiry.service",
+    "infra/nissan-workers/nissan-gtr-commerce-expiry.timer",
+    "infra/nissan-workers/nissan-gtr-notification-listener.service",
+    "infra/nissan-workers/notification_listener.py",
+    "infra/nissan-workers/runner.py",
+    "packages/supabase-client/src/database.types.ts",
+    "scripts/tests/test_native_worker_scheduler.py",
+    "supabase/functions/_shared/payment_provider_simulation_test.ts",
+    "supabase/functions/_shared/receipt_pdf.ts",
+    "supabase/functions/paynow-webhook/handler.ts",
+    "supabase/functions/process-customer-receipts/drain.ts",
+    "supabase/functions/process-customer-receipts/drain_test.ts",
+    "supabase/functions/process-customer-receipts/index.ts",
+    "supabase/functions/receipt-download/index.ts",
+    "supabase/migrations/20261210210000_notification_receipt_lifecycle.sql",
+    "supabase/tests/paynow_partial_balance_smoke.sql"
   ],
-  "diff_sha256": "570efc28f5ffed8adb8a27cd45ff94fe7d505b02d00fa0c72d63fe55aa120113",
+  "diff_sha256": "f9855cd24c9e59c4d0c3ae1a489ec31ff922c6f6f16aba2ed8560866e88dbbf7",
   "domains": [
-    "backend"
+    "backend",
+    "ci",
+    "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-10T17:01:21.837374+00:00",
+  "recorded_at_utc": "2026-12-10T18:42:36.862870+00:00",
   "schema_version": 2,
-  "source_parent": "1bc8875c94f0025d8db9e97f295bf19b30066ffa"
+  "source_parent": "f3bd31e573e7c74ed79a75e5a66c3be0926236a6"
 }

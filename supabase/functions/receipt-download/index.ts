@@ -72,7 +72,7 @@ Deno.serve(async (req) => {
 
   const { data: artifact, error: lookupErr } = await admin
     .from("receipt_pdf_artifacts")
-    .select("id, pdf_storage_path, download_token")
+    .select("id, pdf_storage_path, download_token, signed_url_expires_at")
     .eq("download_token", token)
     .maybeSingle();
 
@@ -85,6 +85,9 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: "receipt not found" }, 404, cors);
   }
 
+  const remaining = Math.floor((Date.parse(artifact.signed_url_expires_at ?? "") - Date.now()) / 1000);
+  if (!Number.isFinite(remaining) || remaining <= 0) return jsonResponse({ error: "receipt not found" }, 404, cors);
+  const ttl = Math.min(SIGNED_URL_TTL_SEC, remaining);
   const objectPath = storageObjectPath(artifact.pdf_storage_path);
   if (!objectPath) {
     return jsonResponse({ error: "receipt not found" }, 404, cors);
@@ -92,7 +95,7 @@ Deno.serve(async (req) => {
 
   const { data: signed, error: signErr } = await admin.storage
     .from(BUCKET)
-    .createSignedUrl(objectPath, SIGNED_URL_TTL_SEC);
+    .createSignedUrl(objectPath, ttl);
 
   if (signErr || !signed?.signedUrl) {
     console.error("receipt-download sign:", signErr?.message ?? "no url");
@@ -108,7 +111,7 @@ Deno.serve(async (req) => {
   return jsonResponse(
     {
       signed_url: publicUrl,
-      expires_in: SIGNED_URL_TTL_SEC,
+      expires_in: ttl,
     },
     200,
     cors,

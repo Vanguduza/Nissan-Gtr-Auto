@@ -47,7 +47,7 @@ async function reconcile() {
       if (!response.ok) throw new Error("Reconciliation not confirmed");
       if (body.ignored) pending++; else if (body.review) review++; else resolved++;
     } catch { failed++; }
-    const {error: updated} = await db.from("paynow_provider_sessions").update({next_check_at:new Date(now.getTime()+60*60_000).toISOString()})
+    const {error: updated} = await db.from("paynow_provider_sessions").update({next_check_at:new Date(now.getTime()+5*60_000).toISOString()})
       .eq("intent_id",session.intent_id).in("state",["ready","uncertain"]);
     if (updated) return jsonResponse({error:"Paynow recovery schedule update failed"},503);
   }

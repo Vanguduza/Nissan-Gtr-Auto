@@ -2569,6 +2569,9 @@ export type Database = {
       }
       customer_receipt_outbox: {
         Row: {
+          delivery_disposition: string | null
+          next_attempt_at: string | null
+          provider_message_id: string | null
           attempt_count: number
           channel: Database["public"]["Enums"]["receipt_channel"]
           claimed_at: string | null
@@ -2587,6 +2590,9 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          delivery_disposition?: string | null
+          next_attempt_at?: string | null
+          provider_message_id?: string | null
           attempt_count?: number
           channel: Database["public"]["Enums"]["receipt_channel"]
           claimed_at?: string | null
@@ -2604,6 +2610,9 @@ export type Database = {
           summary_body: string
         }
         Update: {
+          delivery_disposition?: string | null
+          next_attempt_at?: string | null
+          provider_message_id?: string | null
           attempt_count?: number
           channel?: Database["public"]["Enums"]["receipt_channel"]
           claimed_at?: string | null
@@ -10002,6 +10011,7 @@ export type Database = {
       }
       receipt_pdf_artifacts: {
         Row: {
+          source_amount_paid: number | null
           byte_size: number | null
           content_sha256: string | null
           document_id: string
@@ -10017,6 +10027,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          source_amount_paid?: number | null
           byte_size?: number | null
           content_sha256?: string | null
           document_id: string
@@ -10031,6 +10042,7 @@ export type Database = {
           signed_url_expires_at?: string | null
         }
         Update: {
+          source_amount_paid?: number | null
           byte_size?: number | null
           content_sha256?: string | null
           document_id?: string
@@ -13839,6 +13851,38 @@ export type Database = {
         Args: { p_limit?: number }
         Returns: {
           attempt_count: number
+          provider_message_id: string | null
+          next_attempt_at: string | null
+          delivery_disposition: string | null
+          channel: Database["public"]["Enums"]["receipt_channel"]
+          claimed_at: string | null
+          created_at: string
+          document_id: string
+          document_type: string
+          download_url: string | null
+          id: string
+          last_error: string | null
+          pdf_storage_path: string | null
+          receipt_pdf_artifact_id: string | null
+          recipient: string
+          sent_at: string | null
+          status: Database["public"]["Enums"]["receipt_outbox_status"]
+          summary_body: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "customer_receipt_outbox"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      claim_receipt_outbox_batch_v2: {
+        Args: { p_limit: number; p_sms: boolean; p_email: boolean; p_whatsapp: boolean }
+        Returns: {
+          attempt_count: number
+          provider_message_id: string | null
+          next_attempt_at: string | null
+          delivery_disposition: string | null
           channel: Database["public"]["Enums"]["receipt_channel"]
           claimed_at: string | null
           created_at: string
@@ -15762,6 +15806,14 @@ export type Database = {
       }
       mark_pos_fulfillment_ready: {
         Args: { p_notes?: string; p_request_id: string }
+        Returns: string
+      }
+      finish_receipt_outbox_attempt: {
+        Args: { p_id: string; p_attempt: number; p_disposition: string; p_provider_message_id: string | null; p_error: string | null }
+        Returns: boolean
+      }
+      mark_receipt_pdf_ready_v2: {
+        Args: { p_document_id: string; p_storage_path: string; p_amount_paid: number; p_byte_size: number; p_content_sha256: string }
         Returns: string
       }
       mark_receipt_pdf_ready: {
