@@ -7,13 +7,13 @@ export function SiteFooter() {
       <div className={styles.trust}>
         <div className={styles.trustInner}>
           <p>
-            <strong>Fitment-first</strong>
+            <strong>Nissan specialists</strong>
           </p>
           <p>
-            <strong>Dual currency</strong>
+            <strong>Precision fitment</strong>
           </p>
           <p>
-            <strong>Trade supply</strong>
+            <strong>Performance &amp; reliability</strong>
           </p>
           <p>
             <strong>Genuine quality spares</strong>

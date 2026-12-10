@@ -133,3 +133,22 @@
     transform: none;
   }
 }
+
+/* Keep multiple products in view without sacrificing legibility or touch targets. */
+.rail { min-width: 0; }
+.track > li { min-width: 0; }
+@media (max-width: 800px) {
+  .rail { gap: .45rem; }
+  .head { gap: .5rem; align-items: center; }
+  .title { font-size: 1.05rem; letter-spacing: .02em; }
+  .seeAll { font-size: .78rem; min-height: 44px; }
+  .track { gap: .45rem; padding-bottom: .25rem; }
+  .track > li { flex-basis: clamp(7.4rem, 42%, 10.5rem); }
+  .card { padding: .5rem; gap: .28rem; border-radius: .55rem; align-content: start; }
+  .thumb { min-height: 3.25rem; border-radius: .35rem; font-size: .65rem; }
+  .name { font-size: .8rem; line-height: 1.25; min-height: 2em; overflow-wrap: anywhere; }
+  .card > span { justify-self: start; font-size: .62rem; letter-spacing: 0; padding: .12rem .3rem; }
+  .price { margin-top: .1rem; }
+  .price span { font-size: .88rem; }
+  .empty { padding: .55rem .7rem; font-size: .8rem; }
+}

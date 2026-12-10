@@ -133,3 +133,51 @@ test("mobile category navigation expands without horizontal clipping", async ({p
   await expect(page).toHaveURL(url=>url.searchParams.get("cat")==="brakes");
   await expect(toggle).toHaveAttribute("aria-expanded","false");
 });
+
+test("homepage keeps categories in one compact row and shows multiple mobile products", async ({page}) => {
+  await page.route("**/rest/v1/rpc/list_storefront_home_rails", async route => {
+    const headers = {"access-control-allow-origin":"*","access-control-allow-headers":"apikey,authorization,content-type,x-client-info","access-control-allow-methods":"GET,POST,OPTIONS"};
+    if(route.request().method()==="OPTIONS") return route.fulfill({status:204,headers});
+    const rows = ["featured","newest","movers"].flatMap(rail => Array.from({length:5},(_,i)=>({
+      rail,stock_item_id:"00000000-0000-4000-8000-00000000010"+(i+1),oem_part_number:"PRIVATE-OEM-"+i,
+      catalog_title:"Nissan service part "+(i+1),qty_saleable:5,unit_price:12.5+i,currency:"USD",
+      created_at:"2026-11-01T00:00:00Z",reorder_point:1,discount_kind:"none",discount_value:0,discount_description:null
+    })));
+    await route.fulfill({json:rows,headers});
+  });
+  for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:844});
+    await page.goto("/");
+    const categories=page.getByRole("region",{name:"Categories",exact:true});
+    const row=categories.getByRole("list");
+    const links=row.getByRole("link");
+    await expect(links).toHaveCount(6);
+    const ys=await links.evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().top));
+    expect(Math.max(...ys)-Math.min(...ys)).toBeLessThan(2);
+    if(width<=800){
+      expect((await categories.boundingBox())!.height).toBeLessThan(125);
+      await row.evaluate(el=>el.scrollLeft=el.scrollWidth);
+      await expect(links.last()).toBeInViewport();
+    }
+    const rail=page.getByRole("region",{name:"Featured products",exact:true});
+    const cards=rail.getByRole("listitem");
+    await expect(cards).toHaveCount(5);
+    if(width<=800){
+      const rect=await rail.getByRole("list").boundingBox();
+      const first=await cards.nth(0).boundingBox();
+      const second=await cards.nth(1).boundingBox();
+      expect(first!.width).toBeLessThanOrEqual(169);
+      expect(second!.x+second!.width).toBeLessThanOrEqual(rect!.x+rect!.width+1);
+    }
+    await expect(rail.getByText("Highlighted stock",{exact:false})).toHaveCount(0);
+    await expect(page.getByText("Recently added stock items",{exact:false})).toHaveCount(0);
+    await expect(page.getByText("Highest on-hand qty",{exact:false})).toHaveCount(0);
+    const search=page.getByRole("search");
+    expect(await search.evaluate(el=>parseFloat(getComputedStyle(el.parentElement!).borderTopLeftRadius))).toBeGreaterThan(8);
+    await expect(page.getByText("Nissan specialists",{exact:true})).toBeVisible();
+    await expect(page.getByText("Precision fitment",{exact:true})).toBeVisible();
+    await expect(page.getByText("Performance & reliability",{exact:true})).toBeVisible();
+    await expect(page.getByText("Genuine quality spares",{exact:true})).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+  }
+});

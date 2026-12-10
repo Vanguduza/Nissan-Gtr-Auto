@@ -86,3 +86,25 @@
  .search button { min-height: 44px; }
  .dropdown { left: auto; right: 0; }
 }
+
+/* A separate rounded panel, without clipping the vehicle dropdown. */
+.bar {
+  background: transparent;
+  border: 0;
+  padding: .45rem clamp(.65rem, 2vw, 1rem);
+}
+.inner {
+  background: #fff;
+  border: 1px solid rgba(18,21,28,.1);
+  border-radius: .9rem;
+  box-shadow: 0 1px 3px rgba(18,21,28,.04);
+  padding: .4rem .8rem;
+}
+.search { border-radius: .65rem; }
+@media(max-width:800px) {
+  .bar { padding: .35rem .6rem; }
+  .inner { padding: .35rem .6rem .5rem; gap: .2rem .45rem; }
+  .vehicle { min-height: 36px; }
+  .dropdown { width: min(24rem, calc(100vw - 2.6rem)); right: 0; }
+  .search input { padding: .4rem .6rem; }
+}
