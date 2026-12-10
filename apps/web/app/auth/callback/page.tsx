@@ -8,6 +8,7 @@ import {
   ensureOwnCustomerIfNeeded,
   safeAuthNext,
 } from "@/lib/auth-oauth";
+import { completeOAuthCallbackSession } from "@/lib/auth-oauth-callback";
 import { createWebClient } from "@/lib/supabase";
 import { loadStaffContext, postLoginPath } from "@/lib/staff-auth";
 import styles from "../../(auth)/login/auth.module.css";
@@ -44,22 +45,13 @@ function AuthCallbackInner() {
         return;
       }
 
-      if (code) {
-        const { error } = await client.auth.exchangeCodeForSession(code);
-        if (error) {
-          if (!cancelled) setMessage(error.message);
-          return;
-        }
-      } else {
-        const { data } = await client.auth.getSession();
-        if (!data.session) {
-          if (!cancelled) {
-            setMessage(
-              "No auth code or session. Try signing in again from /login.",
-            );
-          }
-          return;
-        }
+      const sessionResult = await completeOAuthCallbackSession(
+        client.auth,
+        code,
+      );
+      if (!sessionResult.ok) {
+        if (!cancelled) setMessage(sessionResult.error);
+        return;
       }
 
       // Best-effort customer row (trigger may have already inserted; staff deny OK).

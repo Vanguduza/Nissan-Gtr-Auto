@@ -1,18 +1,18 @@
 {
-  "actor": "ChatGPT",
-  "branch_at_record": "fix/oauth-production-legal-20261209",
-  "change_id": "4c68f63e5fce1460afa2",
+  "actor": "ubuntu",
+  "branch_at_record": "fix/oauth-pkce-callback-20261210",
+  "change_id": "677ffbf198fc28c9863f",
   "changed_files": [
-    "apps/web/app/(storefront)/privacy-policy/page.tsx",
-    "apps/web/app/(storefront)/terms-of-service/page.tsx",
-    "apps/web/components/site-footer.tsx"
+    "apps/web/app/auth/callback/page.tsx",
+    "apps/web/lib/auth-oauth-callback.ts",
+    "apps/web/tests/security-contracts.test.ts"
   ],
-  "diff_sha256": "4c68f63e5fce1460afa2a6b10b41cf6e94ac69cc19cdc8f975db15b13e3ee3dc",
+  "diff_sha256": "677ffbf198fc28c9863f3c624c8e6bafb110a7f49a974074858fabf594fb81df",
   "domains": [
     "web"
   ],
-  "intent": "Add public legal disclosures and footer links for production Google authentication on canonical main",
-  "recorded_at_utc": "2026-12-09T20:29:43.464736+00:00",
+  "intent": "automatic-file-level-record",
+  "recorded_at_utc": "2026-12-10T05:35:21.342123+00:00",
   "schema_version": 2,
-  "source_parent": "d1c6445da34f3add6a303dcfed7894a40add68cb"
+  "source_parent": "df555915901a19b7c10724369cace07e0ea1955a"
 }
