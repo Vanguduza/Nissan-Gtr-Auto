@@ -231,3 +231,20 @@
   }
 
 }
+
+@media (max-width: 640px) {
+  .hero { padding: .65rem 0 .5rem; }
+  .cards { height: clamp(170px, 49vw, 225px); margin-bottom: .45rem; }
+  .card { width: 69%; border-radius: .65rem; }
+  .cardCopy { padding: .5rem .65rem; gap: .2rem; }
+  .cardCopy strong { font-size: .95rem; line-height: 1.25; }
+  .cardCopy > span { font-size: .72rem; }
+  .cardPrice { padding: .2rem .4rem; }
+  .cardPrice span { font-size: .88rem; }
+  .dots { margin-top: 0; }
+  .pause { min-height: 32px; font-size: .75rem; }
+  .placeholder { padding: .8rem 0; }
+  .headline { font-size: 1.35rem; }
+  .note { font-size: .85rem; margin-top: .35rem; }
+  .ctaRow { margin-top: .65rem; }
+}

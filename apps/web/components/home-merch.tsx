@@ -28,43 +28,36 @@ import chipStyles from "./home-merch.module.css";
 const categoryTiles: {
   href: string;
   label: string;
-  blurb: string;
   Icon: LucideIcon;
 }[] = [
   {
     href: "/shop?cat=brakes",
     label: "Brakes",
-    blurb: "Pads, discs, hoses",
     Icon: CircleDot,
   },
   {
     href: "/shop?cat=filters",
     label: "Filters",
-    blurb: "Oil, air, cabin, fuel",
     Icon: Filter,
   },
   {
     href: "/shop?cat=engine",
     label: "Engine",
-    blurb: "Belts, sensors, gaskets",
     Icon: Cog,
   },
   {
     href: "/shop?cat=suspension",
     label: "Suspension",
-    blurb: "Arms, bushes, shocks",
     Icon: ArrowUpDown,
   },
   {
     href: "/shop?cat=electrical",
     label: "Electrical",
-    blurb: "Batteries, lighting",
     Icon: Zap,
   },
   {
     href: "/shop?cat=cooling",
     label: "Cooling",
-    blurb: "Radiators, pumps",
     Icon: Droplets,
   },
 ];
@@ -121,7 +114,7 @@ export function HomeMerch() {
 
   return (
     <>
-      <section className={styles.section} aria-label="Categories">
+      <section className={chipStyles.categories} aria-label="Categories">
         <div className={styles.band}>
           <div className={chipStyles.catsBlock}>
             <div className={chipStyles.catsHead}>
@@ -136,23 +129,14 @@ export function HomeMerch() {
                 <ArrowRight size={iconSizeMd} strokeWidth={iconStroke} aria-hidden />
               </Link>
             </div>
-            <ul className={styles.catGrid}>
+            <ul className={chipStyles.categoryTrack}>
               {categoryTiles.map((c) => (
                 <li key={`tile-${c.href}`}>
-                  <Link href={c.href} className={styles.catTile}>
-                    <span className={styles.catIcon} aria-hidden>
-                      <c.Icon size={iconSizeLg} strokeWidth={iconStroke} />
+                  <Link href={c.href} className={chipStyles.categoryChip}>
+                    <span className={chipStyles.categoryIcon} aria-hidden>
+                      <c.Icon size={20} strokeWidth={iconStroke} />
                     </span>
-                    <span className={styles.catCopy}>
-                      <span className={styles.catLabel}>{c.label}</span>
-                      <span className={styles.catBlurb}>{c.blurb}</span>
-                    </span>
-                    <ArrowRight
-                      className={styles.catArrow}
-                      size={iconSizeMd}
-                      strokeWidth={iconStroke}
-                      aria-hidden
-                    />
+                    <span>{c.label}</span>
                   </Link>
                 </li>
               ))}
@@ -161,7 +145,7 @@ export function HomeMerch() {
         </div>
       </section>
 
-      <section className={styles.sectionAlt} aria-label="Featured parts">
+      <section className={chipStyles.discovery} aria-label="Featured parts">
         <div className={styles.band}>
           {rails.kind === "loading" ? (
             <p className={styles.muted}>Loading stock rails…</p>
@@ -175,24 +159,24 @@ export function HomeMerch() {
             <div className={chipStyles.rails}>
               <ProductRail
                 title="Featured products"
-                lede="Highlighted stock — discounted items when set, otherwise top movers."
+
                 seeAllHref="/shop"
                 items={rails.featured}
                 emptyHint="No featured stock yet."
               />
               <ProductRail
                 title="Newest arrivals"
-                lede="Recently added stock items — newest first."
+
                 seeAllHref="/shop?sort=newest"
                 items={rails.newest}
-                emptyHint="No recent stock items — reload the catalog SoR if /shop is also empty."
+                emptyHint="No recent arrivals yet."
               />
               <ProductRail
                 title="Top movers"
-                lede="Highest on-hand qty in saleable warehouses — demand proxy until sales analytics feed the storefront."
+
                 seeAllHref="/shop?sort=movers"
                 items={rails.movers}
-                emptyHint="No stock rows yet for movers."
+                emptyHint="No top movers yet."
               />
             </div>
           ) : null}

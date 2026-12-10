@@ -1,25 +1,63 @@
-.catsBlock {
-  margin-top: 1.75rem;
+/* One-row category shortcuts: preserve the discovery space above product rails. */
+.categories {
+  background: var(--gtr-chalk);
+  padding: .85rem 0;
 }
-
+.catsBlock { min-width: 0; }
 .catsHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 0.85rem;
+  gap: .6rem;
+  margin-bottom: .5rem;
 }
-
+.catsHead h2 { font-size: clamp(1.05rem, 2vw, 1.4rem); gap: .45rem; }
+.catsHead h2 > span { width: 1.75rem; height: 1.75rem; }
+.catsHead h2 svg { width: 18px; height: 18px; }
 .seeAll {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
-  font-size: 0.85rem;
+  gap: .25rem;
+  font-size: .85rem;
   font-weight: 700;
   color: var(--gtr-red);
+  flex-shrink: 0;
 }
-
-.rails {
-  display: grid;
-  gap: 2rem;
+.categoryTrack {
+  list-style: none;
+  display: flex;
+  gap: .5rem;
+  margin: 0;
+  padding: .15rem .1rem .35rem;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+}
+.categoryTrack > li { flex: 1 0 auto; scroll-snap-align: start; }
+.categoryChip {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  border: 1px solid rgba(18,21,28,.12);
+  background: #fff;
+  color: var(--gtr-steel);
+  border-radius: .65rem;
+  padding: .45rem .85rem;
+  font-size: .86rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.categoryIcon { color: var(--gtr-red); display: inline-flex; }
+.categoryChip:hover, .categoryChip:focus-visible { border-color: var(--gtr-red); }
+.discovery { background: #fff; padding: 1rem 0 1.5rem; }
+.rails { display: grid; gap: 1.5rem; min-width: 0; }
+@media (max-width:800px) {
+  .categories { padding: .55rem 0 .4rem; }
+  .categoryTrack > li { flex: 0 0 auto; }
+  .categoryChip { padding: .4rem .65rem; font-size: .8rem; gap: .35rem; }
+  .categoryIcon svg { width: 17px; height: 17px; }
+  .discovery { padding: .8rem 0 1rem; }
+  .rails { gap: .9rem; }
 }

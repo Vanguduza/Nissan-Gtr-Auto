@@ -75,3 +75,9 @@
     grid-template-columns: 1fr;
   }
 }
+
+.trustInner p { border-left: 2px solid var(--gtr-red); padding-left: .6rem; }
+@media (max-width: 800px) {
+  .trustInner { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-block: .7rem; gap: .65rem .5rem; }
+  .trustInner strong { font-size: .76rem; line-height: 1.25; letter-spacing: .02em; overflow-wrap: anywhere; }
+}
