@@ -20,12 +20,6 @@ CREATE TABLE private.guest_delivery_details(
 ALTER TABLE private.storefront_delivery_zones ENABLE ROW LEVEL SECURITY;
 ALTER TABLE private.guest_delivery_details ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON private.storefront_delivery_zones,private.guest_delivery_details FROM PUBLIC,anon,authenticated;
--- Reserved non-stock SKU has no retail price list or stock, so it is not
--- discoverable or independently purchasable through the public catalogue.
-INSERT INTO public.stock_items(oem_part_number,description,base_uom_id)
- SELECT 'GTR-DELIVERY-SERVICE','Delivery service charge',id FROM public.uoms WHERE code='EA'
- ON CONFLICT(oem_part_number) DO NOTHING;
-
 CREATE FUNCTION public.list_guest_delivery_zones() RETURNS TABLE(id uuid,city text,fee_usd numeric,min_days integer,max_days integer)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
  SELECT z.id,z.city,z.fee_usd,z.min_days,z.max_days FROM private.storefront_delivery_zones z WHERE z.enabled ORDER BY lower(z.city),z.id LIMIT 100;
@@ -127,6 +121,11 @@ BEGIN
   END LOOP;
   INSERT INTO public.customer_addresses(customer_id,label,line1,line2,city,country,is_default) VALUES(v_cust,'Guest delivery',trim(p_line1),nullif(trim(p_line2),''),v_zone.city,'Zimbabwe',true);
   IF v_zone.fee_usd>0 THEN
+    -- Create the non-stock service SKU only on actual paid-delivery checkout;
+    -- it has neither catalogue price nor inventory and is not a retail part.
+    INSERT INTO public.stock_items(oem_part_number,description,base_uom_id)
+      SELECT 'GTR-DELIVERY-SERVICE','Delivery service charge',id FROM public.uoms WHERE code='EA'
+      ON CONFLICT(oem_part_number) DO NOTHING;
     SELECT id,base_uom_id INTO STRICT v_fee_item,v_uom FROM public.stock_items WHERE oem_part_number='GTR-DELIVERY-SERVICE'
      AND NOT EXISTS(SELECT 1 FROM public.stock_levels sl WHERE sl.stock_item_id=stock_items.id)
      AND NOT EXISTS(SELECT 1 FROM public.price_list_items pli WHERE pli.stock_item_id=stock_items.id);

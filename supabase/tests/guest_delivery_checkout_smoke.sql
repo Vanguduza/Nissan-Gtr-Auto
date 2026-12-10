@@ -12,6 +12,9 @@ SELECT set_config('request.jwt.claim.sub','',true),set_config('request.jwt.claim
 INSERT INTO private.storefront_delivery_zones(id,city,fee_usd,min_days,max_days,enabled)
 VALUES (:'zone_id','Fixture City',7.5,1,3,true);
 SELECT jsonb_build_array(jsonb_build_object('id',:'item_id','qty',2)) AS lines \gset
+DO $$ BEGIN
+ IF has_table_privilege('anon','private.guest_delivery_details','SELECT') OR has_function_privilege('anon','public.save_staff_storefront_delivery_zone(uuid,text,numeric,integer,integer,boolean)','EXECUTE') THEN RAISE EXCEPTION 'guest delivery data or configuration exposed'; END IF;
+END $$;
 SET LOCAL ROLE anon;
 SELECT public.quote_guest_delivery(:'lines'::jsonb,:'zone_id') AS quote \gset
 SELECT set_config('test.delivery_lines',:'lines',true),set_config('test.delivery_request',:'request_id',true),set_config('test.delivery_quote',:'quote',true),set_config('test.delivery_zone',:'zone_id',true);
@@ -19,7 +22,6 @@ DO $$
 DECLARE q jsonb:=current_setting('test.delivery_quote')::jsonb;
 BEGIN
  IF q ? 'warehouse_id' OR q ? 'pickup_location' OR (q->>'total')::numeric<>67.5 OR (q->>'delivery_fee')::numeric<>7.5 THEN RAISE EXCEPTION 'delivery fee quote incorrect'; END IF;
- IF has_table_privilege('anon','private.guest_delivery_details','SELECT') OR has_function_privilege('anon','public.save_staff_storefront_delivery_zone(uuid,text,numeric,integer,integer,boolean)','EXECUTE') THEN RAISE EXCEPTION 'guest delivery data or configuration exposed'; END IF;
  BEGIN
   PERFORM public.checkout_guest_delivery(current_setting('test.delivery_request')::uuid,repeat('c',64),current_setting('test.delivery_lines')::jsonb,60,'Fixture Guest','+263700000003',current_setting('test.delivery_zone')::uuid,'123 Fixture Street','Fixture Suburb');
   RAISE EXCEPTION 'omitted delivery fee accepted';

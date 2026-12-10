@@ -1,17 +1,17 @@
 {
   "actor": "chatgpt",
   "branch_at_record": "feature/guest-delivery-20261210",
-  "change_id": "39d8663e5b8b4b694c0f",
+  "change_id": "b56c527968c2edcb26a0",
   "changed_files": [
     "supabase/migrations/20261210112000_guest_delivery_checkout.sql",
     "supabase/tests/guest_delivery_checkout_smoke.sql"
   ],
-  "diff_sha256": "39d8663e5b8b4b694c0f3880d4a54488f1efcfe729f9cd9fce5a373f8a80a335",
+  "diff_sha256": "b56c527968c2edcb26a03190d3547bb2fb21d21aca92a083c5ffdf8ac6a1d578",
   "domains": [
     "backend"
   ],
-  "intent": "Verify actual guest delivery settlement, invoice fee, stock allocation, picking and delivery job address in isolated SQL fixture; propagate prepaid method",
-  "recorded_at_utc": "2026-12-10T10:03:58.649491+00:00",
+  "intent": "Keep internal service SKU out of ordinary seeded retail selection and check private grants from privileged test context",
+  "recorded_at_utc": "2026-12-10T10:40:23.422357+00:00",
   "schema_version": 2,
-  "source_parent": "2d422ea3911b5f6d611acc3b2b0f027ec1f61c44"
+  "source_parent": "024a21c084d1498c3912e80ec9109fb5c3450e06"
 }
