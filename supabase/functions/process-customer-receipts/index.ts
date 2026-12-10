@@ -26,20 +26,11 @@ import {
 import {
   getWhatsAppCloudConfig,
   sendWhatsAppDocument,
-  sendWhatsAppText,
 } from "../_shared/whatsapp_cloud.ts";
 
 const BUCKET = "customer-receipts";
 
-type OutboxRow = {
-  id: string;
-  document_id: string;
-  channel: "sms" | "email" | "whatsapp";
-  recipient: string;
-  summary_body: string;
-  download_url: string | null;
-  pdf_storage_path: string | null;
-};
+import { drainReceiptChannels, ReceiptNotSubmitted, type OutboxRow } from "./drain.ts";
 
 function serviceClient(): SupabaseClient {
   return createClient(
@@ -52,7 +43,7 @@ async function loadReceiptData(supabase: SupabaseClient, documentId: string) {
   const { data: inv, error: invErr } = await supabase
     .from("sales_invoices")
     .select(
-      "id, doc_type, status, document_number, currency, exchange_rate_applied, subtotal, total, posted_at, customer_display_name, customer_business_name, customer_phone_e164, customer_email, warehouse_id, vehicle_model_name, vehicle_generation, vehicle_chassis_code, vehicle_engine_code, vehicle_contexts",
+      "id, doc_type, status, document_number, currency, exchange_rate_applied, subtotal, total, amount_paid, posted_at, customer_display_name, customer_business_name, customer_phone_e164, customer_email, warehouse_id, vehicle_model_name, vehicle_generation, vehicle_chassis_code, vehicle_engine_code, vehicle_contexts",
     )
     .eq("id", documentId)
     .maybeSingle();
@@ -63,11 +54,12 @@ async function loadReceiptData(supabase: SupabaseClient, documentId: string) {
 
   let wh: { code: string; name: string } | null = null;
   if (inv.warehouse_id) {
-    const { data: warehouse } = await supabase
+    const { data: warehouse, error: warehouseErr } = await supabase
       .from("warehouses")
       .select("code, name")
       .eq("id", inv.warehouse_id)
       .maybeSingle();
+    if (warehouseErr) throw new Error("Receipt warehouse lookup failed");
     wh = warehouse;
   }
 
@@ -86,10 +78,11 @@ async function loadReceiptData(supabase: SupabaseClient, documentId: string) {
     { oem_part_number: string; description: string | null }
   >();
   if (itemIds.length) {
-    const { data: items } = await supabase
+    const { data: items, error: itemsErr } = await supabase
       .from("stock_items")
       .select("id, oem_part_number, description")
       .in("id", itemIds);
+    if (itemsErr) throw new Error("Receipt item lookup failed");
     for (const it of items ?? []) {
       itemMap.set(it.id, {
         oem_part_number: it.oem_part_number,
@@ -98,11 +91,12 @@ async function loadReceiptData(supabase: SupabaseClient, documentId: string) {
     }
   }
 
-  const { data: allocations } = await supabase
+  const { data: allocations, error: allocationErr } = await supabase
     .from("payment_allocations")
     .select("amount, payment_entry_id")
     .eq("sales_invoice_id", documentId);
 
+  if (allocationErr) throw new Error("Receipt payment allocation lookup failed");
   const peIds = [
     ...new Set((allocations ?? []).map((a) => a.payment_entry_id).filter(Boolean)),
   ];
@@ -111,10 +105,11 @@ async function loadReceiptData(supabase: SupabaseClient, documentId: string) {
     { tender: string; currency: string; status: string }
   >();
   if (peIds.length) {
-    const { data: entries } = await supabase
+    const { data: entries, error: entriesErr } = await supabase
       .from("payment_entries")
       .select("id, tender, currency, status")
       .in("id", peIds);
+    if (entriesErr) throw new Error("Receipt payment lookup failed");
     for (const pe of entries ?? []) {
       peMap.set(pe.id, {
         tender: pe.tender,
@@ -170,6 +165,7 @@ async function generateAndStorePdf(
     postedAt: inv.posted_at,
     subtotal: Number(inv.subtotal),
     total: Number(inv.total),
+    amountPaid: Number(inv.amount_paid),
     lines: pdfLines,
     tenders,
     customerName: inv.customer_business_name || inv.customer_display_name || null,
@@ -187,7 +183,7 @@ async function generateAndStorePdf(
       : null,
   });
 
-  const storagePath = `${documentId}.pdf`;
+  const storagePath = `${documentId}/${sha256Hex}.pdf`;
   const { error: upErr } = await supabase.storage
     .from(BUCKET)
     .upload(storagePath, bytes, {
@@ -196,26 +192,25 @@ async function generateAndStorePdf(
     });
   if (upErr) throw new Error(`storage upload: ${upErr.message}`);
 
-  const expiresAt = new Date(Date.now() + 7 * 864e5).toISOString();
   const { data: art, error: artErr } = await supabase.rpc(
-    "mark_receipt_pdf_ready",
+    "mark_receipt_pdf_ready_v2",
     {
       p_document_id: documentId,
       p_storage_path: storagePath,
-      p_download_token: null,
-      p_expires_at: expiresAt,
+      p_amount_paid: Number(inv.amount_paid),
       p_byte_size: byteSize,
       p_content_sha256: sha256Hex,
     },
   );
   if (artErr) throw new Error(artErr.message);
 
-  const { data: artifact } = await supabase
+  const { data: artifact, error: readErr } = await supabase
     .from("receipt_pdf_artifacts")
     .select("download_url")
     .eq("id", art)
     .maybeSingle();
 
+  if (readErr || !artifact?.download_url) throw new Error("Receipt artifact registration not confirmed");
   return {
     artifactId: art as string,
     storagePath,
@@ -235,147 +230,36 @@ async function fetchPdfBytes(
   return new Uint8Array(await data.arrayBuffer());
 }
 
-async function sendOutboxChannel(
-  supabase: SupabaseClient,
-  row: OutboxRow,
-  localStub: boolean,
-): Promise<{ ok: boolean; error?: string; stub?: boolean }> {
-  const body = row.summary_body;
+async function sendOutboxChannel(supabase: SupabaseClient, row: OutboxRow) {
   const to = row.recipient;
-
-  try {
-    if (row.channel === "sms") {
-      const cfg = getSmsGatewayConfig();
-      if (!cfg) {
-        if (!localStub) {
-          return {
-            ok: false,
-            error: "SMS_GATEWAY_API_KEY required for receipt SMS",
-          };
-        }
-        return { ok: true, stub: true };
-      }
-      await sendSms(cfg, to, body);
-      return { ok: true };
-    }
-
-    if (row.channel === "email") {
-      const cfg = getEmailSendConfig();
-      if (!cfg) {
-        if (!localStub) {
-          return {
-            ok: false,
-            error: "EMAIL_API_KEY + EMAIL_FROM required for receipt email",
-          };
-        }
-        return { ok: true, stub: true };
-      }
-      const pdfBytes = await fetchPdfBytes(supabase, row.pdf_storage_path);
-      const attachments = pdfBytes
-        ? [
-          {
-            filename: "receipt.pdf",
-            contentBase64: bytesToBase64(pdfBytes),
-            contentType: "application/pdf",
-          },
-        ]
-        : undefined;
-      const linkLine = row.download_url
-        ? `\n\nDownload: ${row.download_url}`
-        : "";
-      await sendEmail(cfg, {
-        to,
-        subject: "Your Nissan GTR Auto receipt",
-        text: `${body}${linkLine}`,
-        attachments,
-      });
-      return { ok: true };
-    }
-
-    if (row.channel === "whatsapp") {
-      const cfg = getWhatsAppCloudConfig();
-      if (!cfg) {
-        if (!localStub) {
-          return {
-            ok: false,
-            error:
-              "WHATSAPP_ACCESS_TOKEN + WHATSAPP_PHONE_NUMBER_ID required for receipt WhatsApp",
-          };
-        }
-        return { ok: true, stub: true };
-      }
-      // Meta must fetch the document URL; prefer short-lived Storage signed URL.
-      // Caption/SMS still use company-domain download_url in summary_body.
-      let docLink: string | null = null;
-      if (row.pdf_storage_path) {
-        const { data: signed } = await supabase.storage
-          .from(BUCKET)
-          .createSignedUrl(row.pdf_storage_path, 60 * 60); // 1h — Meta fetch window
-        if (signed?.signedUrl) {
-          docLink = publicReceiptStorageUrl(signed.signedUrl, row.pdf_storage_path);
-        }
-      }
-      if (docLink) {
-        await sendWhatsAppDocument(cfg, to, {
-          link: docLink,
-          filename: "receipt.pdf",
-          caption: body.slice(0, 1024),
-        });
-      } else if (row.download_url) {
-        await sendWhatsAppDocument(cfg, to, {
-          link: row.download_url,
-          filename: "receipt.pdf",
-          caption: body.slice(0, 1024),
-        });
-      } else {
-        await sendWhatsAppText(cfg, to, body);
-      }
-      return { ok: true };
-    }
-
-    return { ok: false, error: `unknown channel ${row.channel}` };
-  } catch (e) {
-    return { ok: false, error: String(e) };
+  const body = row.summary_body;
+  if (!row.pdf_storage_path || !row.download_url) throw new ReceiptNotSubmitted("Receipt PDF not ready");
+  if (row.channel === "sms") {
+    const cfg = getSmsGatewayConfig();
+    if (!cfg) throw new ReceiptNotSubmitted("SMS gateway unavailable");
+    return await sendSms(cfg, to, body);
   }
-}
-
-async function drainChannels(
-  supabase: SupabaseClient,
-  limit: number,
-  localStub: boolean,
-): Promise<{
-  processed: number;
-  sent: number;
-  failed: number;
-  stubbed: number;
-}> {
-  const { data: rows, error } = await supabase.rpc(
-    "claim_receipt_outbox_batch",
-    { p_limit: limit },
-  );
-  if (error) throw new Error(error.message);
-
-  let sent = 0;
-  let failed = 0;
-  let stubbed = 0;
-  const list = (rows ?? []) as OutboxRow[];
-
-  for (const row of list) {
-    const result = await sendOutboxChannel(supabase, row, localStub);
-    await supabase.rpc("complete_receipt_outbox", {
-      p_id: row.id,
-      p_success: result.ok,
-      p_error: result.ok ? null : result.error ?? "send failed",
+  if (row.channel === "email") {
+    const cfg = getEmailSendConfig();
+    if (!cfg) throw new ReceiptNotSubmitted("Email gateway unavailable");
+    const pdfBytes = await fetchPdfBytes(supabase, row.pdf_storage_path);
+    if (!pdfBytes) throw new ReceiptNotSubmitted("Receipt attachment unavailable");
+    return await sendEmail(cfg, {
+      to, subject: "Your Nissan GTR Auto receipt", text: `${body}\n\nDownload: ${row.download_url}`,
+      attachments: [{filename:"receipt.pdf",contentBase64:bytesToBase64(pdfBytes),contentType:"application/pdf"}],
     });
-    if (result.ok) {
-      sent += 1;
-      if (result.stub) stubbed += 1;
-    } else {
-      failed += 1;
-    }
   }
-
-  return { processed: list.length, sent, failed, stubbed };
+  if (row.channel === "whatsapp") {
+    const cfg = getWhatsAppCloudConfig();
+    if (!cfg) throw new ReceiptNotSubmitted("WhatsApp gateway unavailable");
+    const {data:signed,error} = await supabase.storage.from(BUCKET).createSignedUrl(row.pdf_storage_path,3600);
+    if(error || !signed?.signedUrl) throw new ReceiptNotSubmitted("Receipt document unavailable");
+    let link:string;
+    try { link=publicReceiptStorageUrl(signed.signedUrl,row.pdf_storage_path); }
+    catch { throw new ReceiptNotSubmitted("Receipt document URL unavailable"); }
+    return await sendWhatsAppDocument(cfg,to,{link,filename:"receipt.pdf",caption:body.slice(0,1024)});
+  }
+  throw new ReceiptNotSubmitted("Unsupported receipt channel");
 }
 
 Deno.serve(async (req) => {
@@ -389,10 +273,8 @@ Deno.serve(async (req) => {
     const localStub = allowLocalChannelStub();
     const supabase = serviceClient();
 
-    const hasAnyChannelSecret =
-      !!getSmsGatewayConfig() ||
-      !!getEmailSendConfig() ||
-      !!getWhatsAppCloudConfig();
+    const available = {sms:!!getSmsGatewayConfig(),email:!!getEmailSendConfig(),whatsapp:!!getWhatsAppCloudConfig()};
+    const hasAnyChannelSecret = Object.values(available).some(Boolean);
 
     const pdfResults: {
       document_id: string;
@@ -446,27 +328,16 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Non-local without secrets: PDF ok; refuse channel drain (no fake success).
-    if (!hasAnyChannelSecret && !localStub) {
-      return jsonOk(
-        {
-          pdfs: pdfResults,
-          pdf_errors: pdfErrors.length ? pdfErrors : undefined,
-          channels: null,
-          stub: false,
-          fiscal: false,
-          error:
-            "SMS/EMAIL/WhatsApp secrets unset — channel drain refused (set WORKER_ALLOW_UNVERIFIED_LOCAL=1 with WORKER_SHARED_SECRET unset for local stub only)",
-        },
-        pdfResults.length ? 200 : 503,
-      );
-    }
-
-    const channels = await drainChannels(supabase, limit, false);
+    // PDF generation is independent of channel availability. Unconfigured
+    // channels stay queued; no fake submission and no attempt is consumed.
+    const channels = await drainReceiptChannels(
+      (name,args)=>supabase.rpc(name,args),available,row=>sendOutboxChannel(supabase,row),limit,
+    );
     return jsonOk({
       pdfs: pdfResults,
       pdf_errors: pdfErrors.length ? pdfErrors : undefined,
       channels,
+      available_channels: available,
       stub: false,
       fiscal: false,
     });

@@ -1,0 +1,13 @@
+[Unit]
+Description=Nissan GTR expired commerce reservation cleanup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker exec supabase-db psql -U postgres -d gtr_prod -X -v ON_ERROR_STOP=1 -At -c "SELECT private.expire_commerce_checkouts_internal()"
+TimeoutStartSec=90
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict

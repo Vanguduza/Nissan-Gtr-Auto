@@ -12,13 +12,15 @@ DECLARE
  v_user uuid:='c0000000-0000-4000-8000-0000000000a1';
  v_customer uuid; v_wh uuid; v_uom uuid; v_list uuid; v_item uuid; v_cart uuid; v_invoice uuid;
  v_first uuid; v_second uuid; v_payment uuid; v_order uuid; v_session uuid; v_leg uuid; v_result jsonb;
- v_ref text; v_denied boolean; v_till uuid;
+ v_ref text; v_denied boolean; v_till uuid; v_art uuid; v_url text; v_outbox uuid; v_hash text:=repeat('a',64); v_path text;
 BEGIN
  PERFORM pg_temp.paynow_actor(v_admin);
  SELECT id INTO STRICT v_wh FROM public.warehouses WHERE code='MAIN';
  SELECT id INTO STRICT v_uom FROM public.uoms WHERE code='EA';
  SELECT id INTO STRICT v_list FROM public.price_lists WHERE code='RETAIL';
  SELECT id INTO STRICT v_customer FROM public.customers WHERE profile_id=v_user;
+ -- These are local, rollback-only fixtures, never production contacts.
+ UPDATE public.customers SET sms_receipts=false,email_receipts=false,whatsapp_receipts=false WHERE id=v_customer;
  INSERT INTO public.stock_items(oem_part_number,description,base_uom_id,reorder_point,reorder_qty)
  VALUES('PAYNOW-PARTIAL-FIXTURE','Paynow partial fixture',v_uom,0,1) RETURNING id INTO v_item;
  INSERT INTO public.price_list_items(price_list_id,stock_item_id,unit_price,core_charge) VALUES(v_list,v_item,40,0);
@@ -46,6 +48,28 @@ BEGIN
  v_payment:=public.mark_paynow_settled('PN-PART-TWO','paynow-part-two-hash','provider-two',NULL);
  IF (SELECT amount_paid FROM public.sales_invoices WHERE id=v_invoice)<>40 THEN RAISE EXCEPTION 'second part did not clear balance'; END IF;
  IF NOT EXISTS(SELECT 1 FROM public.payment_entries WHERE id=v_payment AND amount=25 AND currency='USD' AND settlement_currency='ZIG' AND settlement_amount=625) THEN RAISE EXCEPTION 'settlement currency/amount was not retained'; END IF;
+ -- The PDF pipeline must work even with every delivery channel opted out.
+ IF NOT EXISTS(SELECT 1 FROM public.list_receipt_documents_needing_pdf(100) d WHERE d.document_id=v_invoice) THEN RAISE EXCEPTION 'opted-out invoice missing from PDF queue'; END IF;
+ IF EXISTS(SELECT 1 FROM public.customer_receipt_outbox WHERE document_id=v_invoice) THEN RAISE EXCEPTION 'customer opt-out ignored'; END IF;
+ v_path:=v_invoice::text||'/'||v_hash||'.pdf';
+ v_denied:=false;
+ BEGIN PERFORM public.mark_receipt_pdf_ready_v2(v_invoice,v_path,15,100,v_hash);
+ EXCEPTION WHEN OTHERS THEN IF SQLERRM<>'Receipt balance changed during rendering' THEN RAISE; END IF; v_denied:=true; END;
+ IF NOT v_denied THEN RAISE EXCEPTION 'stale receipt balance registered'; END IF;
+ v_art:=public.mark_receipt_pdf_ready_v2(v_invoice,v_path,40,100,v_hash);
+ SELECT download_url INTO STRICT v_url FROM public.receipt_pdf_artifacts WHERE id=v_art;
+ IF EXISTS(SELECT 1 FROM public.list_receipt_documents_needing_pdf(100) d WHERE d.document_id=v_invoice) THEN RAISE EXCEPTION 'completed PDF not removed from queue'; END IF;
+ IF public.mark_receipt_pdf_ready_v2(v_invoice,v_path,40,100,v_hash)<>v_art OR (SELECT download_url FROM public.receipt_pdf_artifacts WHERE id=v_art)<>v_url THEN RAISE EXCEPTION 'receipt registration rotated issued link'; END IF;
+ -- Exercise channel claims using a synthetic, non-deliverable email row only.
+ INSERT INTO public.customer_receipt_outbox(document_type,document_id,channel,recipient,summary_body,pdf_storage_path,download_url,receipt_pdf_artifact_id)
+ VALUES('sales_invoice',v_invoice,'email','fixture@example.invalid','fixture only',v_path,v_url,v_art) RETURNING id INTO v_outbox;
+ IF EXISTS(SELECT 1 FROM public.claim_receipt_outbox_batch_v2(100,false,false,false)) THEN RAISE EXCEPTION 'unconfigured channel claimed'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.claim_receipt_outbox_batch_v2(100,false,true,false) o WHERE o.id=v_outbox AND o.attempt_count=1) THEN RAISE EXCEPTION 'configured receipt not claimed'; END IF;
+ IF public.finish_receipt_outbox_attempt(v_outbox,2,'submitted','fixture-provider',NULL) THEN RAISE EXCEPTION 'wrong receipt attempt accepted'; END IF;
+ IF NOT public.finish_receipt_outbox_attempt(v_outbox,1,'uncertain',NULL,'fixture timeout') THEN RAISE EXCEPTION 'uncertain receipt not persisted'; END IF;
+ IF EXISTS(SELECT 1 FROM public.claim_receipt_outbox_batch_v2(100,false,true,false) o WHERE o.id=v_outbox) THEN RAISE EXCEPTION 'uncertain receipt reclaimed'; END IF;
+ IF has_function_privilege('authenticated','public.finish_receipt_outbox_attempt(uuid,integer,text,text,text)','EXECUTE') THEN RAISE EXCEPTION 'unprivileged receipt completion'; END IF;
+
  -- Counter sale: a real Paynow leg plus a cash leg completes exactly once.
  PERFORM pg_temp.paynow_actor(v_admin);
  v_cart:=public.create_pos_cart(v_wh,v_customer,'USD','immediate');
@@ -113,6 +137,18 @@ BEGIN
  PERFORM pg_temp.paynow_actor(v_admin);
  v_result:=public.add_pos_split_payment_leg(v_session,'cash',25,gen_random_uuid(),NULL);
  IF NOT EXISTS(SELECT 1 FROM public.pos_split_payment_sessions WHERE id=v_session AND status='settled' AND final_invoice_id IS NOT NULL) THEN RAISE EXCEPTION 'combined ZiG split payment did not finalize'; END IF;
+ -- Verified failure releases single-tender stock, without posting a sale.
+ v_cart:=public.create_pos_cart(v_wh,v_customer,'USD','immediate');
+ PERFORM public.add_cart_line(v_cart,v_item,v_uom,1);
+ PERFORM public.attach_pos_cart_till_session(v_cart,v_till);
+ v_order:=public.prepare_pos_commerce_checkout_v2(v_cart,gen_random_uuid(),'20 minutes',NULL,NULL,NULL);
+ v_ref:='PN-FAIL-LOCAL-'||v_order::text;
+ v_first:=public.create_pos_paynow_intent(v_order,'ecocash',v_ref);
+ PERFORM pg_temp.paynow_actor(v_admin,'service_role');
+ PERFORM public.mark_paynow_settled(v_ref,'paynow-fail-local-hash','provider-fail-local',NULL,NULL,NULL,NULL,false,'fixture terminal decline');
+ IF NOT EXISTS(SELECT 1 FROM public.paynow_payment_intents WHERE id=v_first AND status='failed' AND payment_entry_id IS NULL) THEN RAISE EXCEPTION 'failure incorrectly settled'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.commerce_orders WHERE id=v_order AND state='payment_failed' AND sales_invoice_id IS NULL) THEN RAISE EXCEPTION 'failed checkout posted sale'; END IF;
+ IF EXISTS(SELECT 1 FROM public.inventory_reservations WHERE commerce_order_id=v_order AND state='active') THEN RAISE EXCEPTION 'failed checkout stock not released'; END IF;
  IF has_table_privilege('authenticated','public.paynow_provider_sessions','SELECT') OR has_table_privilege('anon','public.paynow_provider_sessions','SELECT') THEN RAISE EXCEPTION 'private polling URLs exposed to clients'; END IF;
  RAISE NOTICE 'paynow_partial_balance_smoke: PASS';
 END $$;

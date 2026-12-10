@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 import stat
+import sys
 from types import SimpleNamespace
 from unittest.mock import patch
 from pathlib import Path
@@ -77,7 +78,7 @@ class WorkerTests(unittest.TestCase):
 
     def test_static_timers_match_reviewed_jobs(self):
         base=ROOT/"infra/nissan-workers"
-        self.assertEqual({x.name for x in base.glob("*.timer")},{"nissan-gtr-worker-"+job+".timer" for job in M.JOBS}|{"nissan-gtr-storefront-alerts.timer","nissan-gtr-storefront-vector.timer","nissan-gtr-storefront-retail.timer"})
+        self.assertEqual({x.name for x in base.glob("*.timer")},{"nissan-gtr-worker-"+job+".timer" for job in M.JOBS}|{"nissan-gtr-storefront-alerts.timer","nissan-gtr-storefront-vector.timer","nissan-gtr-storefront-retail.timer","nissan-gtr-commerce-expiry.timer"})
         for job,(_,body,calendar,_) in M.JOBS.items():
             text=(base/("nissan-gtr-worker-"+job+".timer")).read_text()
             self.assertIn("OnCalendar="+calendar+"\n",text)
@@ -127,6 +128,43 @@ class WorkerTests(unittest.TestCase):
             with self.assertRaises(M.WorkerError):
                 M.run_once(SMS,root,NOW-dt.timedelta(minutes=10),transport)
             self.assertEqual(called,[SMS])
+
+    def test_listener_only_routes_fixed_channels_and_coalesces_hints(self):
+        spec=importlib.util.spec_from_file_location("notification_listener",ROOT/"infra/nissan-workers/notification_listener.py")
+        listener=importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules,{"runner":M}):spec.loader.exec_module(listener)
+        hints=[SimpleNamespace(channel="gtr_sms_outbox_ready",payload="ignored"),SimpleNamespace(channel="gtr_sms_outbox_ready",payload="another"),SimpleNamespace(channel="gtr_receipt_outbox_ready",payload=""),SimpleNamespace(channel="unknown",payload="ignored")]
+        self.assertEqual(listener.jobs_for_notifications(hints),["process-customer-receipts",SMS])
+        unit=(ROOT/"infra/nissan-workers/nissan-gtr-notification-listener.service").read_text()
+        self.assertIn("User=nissan-gtr-worker",unit);self.assertIn("LoadCredential=listen-dsn:",unit);self.assertIn("ProtectSystem=strict",unit)
+
+    def test_event_wakes_share_scheduled_state_and_do_not_wait_for_next_slot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); calls=[]
+            def transport(job):
+                calls.append(job);return GOOD
+            M.run_once(SMS,root,NOW,transport)
+            self.assertEqual(M.run_once(SMS,root,NOW+dt.timedelta(seconds=1),transport,event=True)["trigger"],"event")
+            self.assertEqual(M.run_once(SMS,root,NOW+dt.timedelta(seconds=2),transport,event=True)["status"],"response_received")
+            self.assertEqual(M.run_once(SMS,root,NOW+dt.timedelta(seconds=3),transport)["status"],"already_recorded")
+            self.assertEqual(len(calls),3)
+            self.assertEqual(M.run_once(SMS,root,NOW+dt.timedelta(minutes=5),transport)["status"],"response_received")
+            with self.assertRaises(M.WorkerError):M.run_once("reconcile-paynow",root,NOW,transport,event=True)
+
+    def test_uncertain_event_blocks_both_event_and_timer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            def broken(job):raise TimeoutError()
+            with self.assertRaises(M.WorkerError):M.run_once(SMS,root,NOW,broken,event=True)
+            for event in (False,True):
+                with self.assertRaises(M.WorkerError):M.run_once(SMS,root,NOW+dt.timedelta(minutes=5),lambda _:GOOD,event=event)
+
+    def test_receipt_committed_dispositions_and_missing_channel_are_not_fake_delivery(self):
+        receipt={"stub":False,"pdfs":[{}],"pdf_errors":[{}],"channels":{"processed":2,"sent":1,"failed":1,"stubbed":0,"rejected":0,"uncertain":1},"available_channels":{"sms":True,"email":False,"whatsapp":False}}
+        summary,confirmed=M.outcome("process-customer-receipts",receipt)
+        self.assertTrue(confirmed);self.assertEqual(summary["sent"],1);self.assertEqual(summary["uncertain"],1);self.assertFalse(summary["available_channels"]["email"])
+        receipt["channels"]["uncertain"]=0
+        with self.assertRaises(M.WorkerError):M.outcome("process-customer-receipts",receipt)
 
     def test_transport_uncertainty_blocks_new_calls_until_reconciled(self):
         with tempfile.TemporaryDirectory() as tmp:
