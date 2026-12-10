@@ -1,3 +1,4 @@
+import { StaffStorefrontDeliveryZones } from "@/components/staff-storefront-delivery-zones";
 import { StaffStorefrontReferralPanel } from "@/components/storefront-referral-panel";
 import { StaffFinancePanel } from "@/components/staff-finance-panel";
 import { StaffNav } from "@/components/staff-nav";
@@ -25,6 +26,7 @@ export default function StaffFinancePage() {
         <div className={styles.pageBody}>
           <StaffFinancePanel />
           <StaffStorefrontReferralPanel />
+          <StaffStorefrontDeliveryZones />
         </div>
       </div>
     </div>

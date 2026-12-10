@@ -1,23 +1,17 @@
 {
   "actor": "chatgpt",
-  "branch_at_record": "feature/storefront-referrals-20261210",
-  "change_id": "1f39ebe5009cd8e22f6c",
+  "branch_at_record": "feature/guest-delivery-20261210",
+  "change_id": "b56c527968c2edcb26a0",
   "changed_files": [
-    "apps/web/app/(account)/account/loyalty/page.tsx",
-    "apps/web/app/(staff)/staff/finance/page.tsx",
-    "apps/web/components/storefront-referral-panel.tsx",
-    "scripts/verify-database-baseline.py",
-    "supabase/migrations/20261210110000_storefront_referrals.sql",
-    "supabase/tests/storefront_referrals_smoke.sql"
+    "supabase/migrations/20261210112000_guest_delivery_checkout.sql",
+    "supabase/tests/guest_delivery_checkout_smoke.sql"
   ],
-  "diff_sha256": "1f39ebe5009cd8e22f6c8ed872fcf1406a7fb30891f9edbc73fb2d29062dfc08",
+  "diff_sha256": "b56c527968c2edcb26a03190d3547bb2fb21d21aca92a083c5ffdf8ac6a1d578",
   "domains": [
-    "backend",
-    "repository",
-    "web"
+    "backend"
   ],
-  "intent": "Implement opt-in referral programme with finance-configured reward policy, customer-owned code/claim, first paid invoice verification and idempotent loyalty-ledger awards",
-  "recorded_at_utc": "2026-12-10T09:54:32.196762+00:00",
+  "intent": "Keep internal service SKU out of ordinary seeded retail selection and check private grants from privileged test context",
+  "recorded_at_utc": "2026-12-10T10:40:23.422357+00:00",
   "schema_version": 2,
-  "source_parent": "147ef126751e40c07d12e0df80c2ff4ac99c6ac4"
+  "source_parent": "024a21c084d1498c3912e80ec9109fb5c3450e06"
 }

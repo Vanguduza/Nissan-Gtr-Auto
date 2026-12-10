@@ -43,6 +43,7 @@ CRITICAL_SMOKES = (
     "storefront_alert_delivery_smoke.sql",
     "storefront_referrals_smoke.sql",
     "guest_retail_checkout_smoke.sql",
+    "guest_delivery_checkout_smoke.sql",
     "payment_settlement_reconciliation_smoke.sql",
     "paynow_partial_balance_smoke.sql",
     "sms_outbox_receipt_integrity_smoke.sql",

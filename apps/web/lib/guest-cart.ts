@@ -1,8 +1,8 @@
 import type { SupabaseClient } from "@gtr/supabase-client";
 
 export type GuestLine = { id: string; qty: number };
-export type GuestQuote = { lines: {id: string; title: string; qty: number; unit_price: number; core_charge: number; line_total: number}[]; total: number; currency: "USD"; pickup_location?: string };
-export type GuestReceipt = { order_id: string; reference: string; state: string; total: number; expires_at: string | null; pickup_location?: string };
+export type GuestQuote = { lines: {id: string; title: string; qty: number; unit_price: number; core_charge: number; line_total: number}[]; total: number; currency: "USD"; pickup_location?: string; delivery_city?:string; delivery_fee?:number; parts_total?:number; min_days?:number; max_days?:number };
+export type GuestReceipt = { order_id: string; reference: string; state: string; total: number; expires_at: string | null; pickup_location?: string; fulfillment_mode?:string; paid?:boolean; invoice_created?:boolean; delivery_city?:string; delivery_fee?:number; min_days?:number; max_days?:number; delivery_status?:string; delivery_eta?:string };
 type Request = { id: string; token: string };
 const CART = "gtr.guest.cart.v1";
 const REQUEST = "gtr.guest.request.v1";
@@ -77,3 +77,9 @@ export async function initiateGuestPaynow(client:SupabaseClient,req:Request){
  if(url.protocol!=="https:"||url.username||url.password||url.port||!["www.paynow.co.zw","paynow.co.zw"].includes(url.hostname))throw new Error("Invalid payment redirect.");
  return url.href;
 }
+
+
+export type GuestDeliveryZone={id:string;city:string;fee_usd:number;min_days:number;max_days:number};
+export function listGuestDeliveryZones(client:SupabaseClient){return rpc<GuestDeliveryZone[]>(client,"list_guest_delivery_zones",{});}
+export function quoteGuestDelivery(client:SupabaseClient,lines:GuestLine[],zone:string){return rpc<GuestQuote>(client,"quote_guest_delivery",{p_lines:lines,p_zone_id:zone});}
+export function checkoutGuestDelivery(client:SupabaseClient,req:Request,lines:GuestLine[],total:number,name:string,phone:string,zone:string,line1:string,line2:string){return rpc<GuestReceipt>(client,"checkout_guest_delivery",{p_request_id:req.id,p_token:req.token,p_lines:lines,p_expected_total:total,p_name:name,p_phone:phone,p_zone_id:zone,p_line1:line1,p_line2:line2});}
