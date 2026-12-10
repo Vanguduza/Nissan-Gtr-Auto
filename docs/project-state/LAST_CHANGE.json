@@ -1,19 +1,18 @@
 {
   "actor": "chatgpt",
-  "branch_at_record": "fix/storefront-public-ux-oauth-20261210",
-  "change_id": "8c4aed6cda7b2c2f59af",
+  "branch_at_record": "fix/mobile-storefront-login-20261210",
+  "change_id": "e548e722d62270c134cb",
   "changed_files": [
-    "apps/web/components/catalog-browse.tsx",
-    "apps/web/components/plp-filters.module.css",
+    "apps/web/app/(auth)/login/page.tsx",
     "tests/web/release-boundaries.spec.ts"
   ],
-  "diff_sha256": "8c4aed6cda7b2c2f59af7a2d19d2c7b54441136f7ac077d9861704f4bc0349ad",
+  "diff_sha256": "e548e722d62270c134cb5bda7c85f702fe120c7a96a82743d71504b3aede5dbe",
   "domains": [
     "repository",
     "web"
   ],
-  "intent": "Fix mobile product list intrinsic grid overflow and intercepted taps, preserve real browser acceptance",
-  "recorded_at_utc": "2026-12-10T06:17:40.359460+00:00",
+  "intent": "Preserve customer authorization redirect and verify compact navigation and staff selector",
+  "recorded_at_utc": "2026-12-10T07:02:24.836109+00:00",
   "schema_version": 2,
-  "source_parent": "3f3658db4d678631167cf14606397bad5caa22db"
+  "source_parent": "13700dd9bccd64cdf917d82c3a1309ff97246b86"
 }

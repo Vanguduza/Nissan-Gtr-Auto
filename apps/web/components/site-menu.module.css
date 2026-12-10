@@ -151,3 +151,8 @@
     font-size: 0.8rem;
   }
 }
+
+@media (max-width: 800px) {
+  .triggerLabel { display: none; }
+  .trigger { width: 44px; min-height: 44px; padding: 0; }
+}

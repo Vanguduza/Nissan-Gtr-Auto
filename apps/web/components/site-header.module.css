@@ -167,3 +167,18 @@
     min-width: 0;
   }
 }
+
+.mobileCategories { display: none; }
+@media (max-width: 800px) {
+  .chrome { position: relative; }
+  .mainInner { padding-block: .25rem; gap: .5rem; }
+  .logo { width: 66px; height: 66px; }
+  .logoWord, .actionLabel { display: none; }
+  .actions { gap: .25rem; }
+  .action { width: 44px; min-height: 44px; padding: 0; }
+  .mobileCategories { display: flex; width: 100%; align-items: center; gap: .65rem; padding: .65rem 1rem; min-height: 44px; background: transparent; color: white; border: 0; font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
+  .mobileCategories span { margin-left: auto; }
+  .categoriesInner { display: none; }
+  .categoriesInner[data-open="true"] { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .3rem; padding: .35rem .8rem .8rem; overflow: visible; }
+  .catAll,.cat,.catSearch { min-height: 44px; white-space: normal; padding: .55rem; margin: 0; }
+}
