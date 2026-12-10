@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import {StaffStorefrontProductContent} from "./staff-storefront-product-content";
 import {StaffStorefrontCampaigns} from "./staff-storefront-campaigns";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import styles from "@/components/account.module.css";
@@ -324,6 +325,7 @@ export function StaffProductPagesPanel() {
       </p>
       {message ? <p className={styles.formStatus}>{message}</p> : null}
       <StaffStorefrontCampaigns stockId={selectedId}/>
+      {selectedId&&<StaffStorefrontProductContent key={selectedId} stockId={selectedId}/>}
 
       <form
         className={styles.form}

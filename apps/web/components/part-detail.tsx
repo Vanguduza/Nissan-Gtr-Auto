@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import {StorefrontProductContent} from "./storefront-product-content";
 import {StorefrontGrowthRails} from "./storefront-growth-rails";
 import {PriceWatchForm} from "./customer-service-alerts";
 import { useRouter } from "next/navigation";
@@ -485,6 +486,7 @@ export function PartDetail({ oem: ref }: { oem: string }) {
             {actionMsg}
           </p>
         ) : null}
+        {p.id&&<StorefrontProductContent itemId={p.id}/>}
         <section className={styles.block}>
           <h2>Alternatives</h2>
           {p.alternatives.length ? (

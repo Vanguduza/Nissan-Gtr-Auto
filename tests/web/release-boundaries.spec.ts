@@ -13,7 +13,7 @@ test.beforeEach(async ({ page }) => {
       catalog_title: "Nissan service filter", qty_saleable: 5, unit_price: 12.5,
       currency: "USD", created_at: "2026-11-01T00:00:00Z", reorder_point: 1,
       discount_kind: "none", discount_value: 0, discount_description: null,
-    }] : url.pathname.endsWith("/list_public_storefront_products") ? [{ stock_item_id: itemId, title: "Nissan service filter", qty_saleable: 5, unit_price: 12.5, currency: "USD", created_at: "2026-11-01T00:00:00Z", reorder_point: 1, category: "Filters", discount_kind: "none", discount_value: 0, discount_description: null, image_paths: [] }] : [];
+    }] : url.pathname.endsWith("/list_public_storefront_products") ? [{ stock_item_id: itemId, title: "Nissan service filter", qty_saleable: 5, unit_price: 12.5, currency: "USD", created_at: "2026-11-01T00:00:00Z", reorder_point: 1, category: "Filters", discount_kind: "none", discount_value: 0, discount_description: null, image_paths: [] }] : url.pathname.endsWith("/get_storefront_product_content") ? null : [];
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(data), headers });
   });
 });
@@ -296,4 +296,17 @@ test("guest quick-add keeps wishlist authentication separate",async({page})=>{
  expect(cart).toEqual([{id:itemId,qty:1}]);
  await rail.getByRole("button",{name:"Save Nissan service filter to wishlist"}).click();
  await expect(page).toHaveURL(url=>url.pathname==="/login");
+});
+
+test("published product content renders verified fields and safely ignores malformed responses", async ({page}) => {
+  await page.route("**/rpc/get_storefront_product_content",route=>route.fulfill({status:200,contentType:"application/json",headers:{"access-control-allow-origin":"*","access-control-allow-headers":"apikey,authorization,content-type,x-client-info","access-control-allow-methods":"POST,OPTIONS"},body:JSON.stringify({description:"Published filter details",specifications:[{label:"Material",value:"Paper"}],installation_notes:"Confirm fitment before service.",video_url:null})}));
+  await page.goto("/parts/"+itemId);
+  await expect(page.getByRole("heading",{name:"Product overview"})).toBeVisible();
+  await expect(page.getByText("Published filter details")).toBeVisible();
+  await expect(page.getByText("Paper",{exact:true})).toBeVisible();
+  await page.unroute("**/rpc/get_storefront_product_content");
+  await page.route("**/rpc/get_storefront_product_content",route=>route.fulfill({status:200,contentType:"application/json",headers:{"access-control-allow-origin":"*","access-control-allow-headers":"apikey,authorization,content-type,x-client-info","access-control-allow-methods":"POST,OPTIONS"},body:"[]"}));
+  await page.reload();
+  await expect(page.getByRole("heading",{name:"Nissan service filter"})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Product overview"})).toHaveCount(0);
 });

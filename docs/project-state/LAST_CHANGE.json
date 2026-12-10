@@ -1,20 +1,16 @@
 {
   "actor": "chatgpt",
-  "branch_at_record": "fix/guest-saleable-warehouse-20261210",
-  "change_id": "34aa22164651a86155cd",
+  "branch_at_record": "feature/storefront-content-main-20261210",
+  "change_id": "d564e13209bbc4176ed6",
   "changed_files": [
-    "apps/web/components/guest-cart-checkout.tsx",
-    "apps/web/lib/guest-cart.ts",
-    "supabase/migrations/20261210090000_guest_saleable_warehouse.sql",
-    "supabase/tests/guest_retail_checkout_smoke.sql"
+    "tests/web/release-boundaries.spec.ts"
   ],
-  "diff_sha256": "34aa22164651a86155cde2c2b37d548582d627078b01fe47e44b6d52a982435d",
+  "diff_sha256": "d564e13209bbc4176ed6708cbadda40c308b33e969440a879041e038d55be927",
   "domains": [
-    "backend",
-    "web"
+    "repository"
   ],
-  "intent": "Correct actual production stock warehouse mismatch; choose a single saleable collection location, preserve token and stock protections",
-  "recorded_at_utc": "2026-12-10T08:53:09.357901+00:00",
+  "intent": "Match CORS fixture for new product content browser coverage",
+  "recorded_at_utc": "2026-12-10T09:05:46.460539+00:00",
   "schema_version": 2,
-  "source_parent": "98bd0b543c2dda057f6855f6c10f51415b72dcf6"
+  "source_parent": "a953c6254fd89e1a878185b08d9bad270327b4b5"
 }
