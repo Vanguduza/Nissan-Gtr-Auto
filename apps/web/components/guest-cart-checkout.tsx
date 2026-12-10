@@ -65,7 +65,7 @@ export function GuestCartCheckout(){
     finally{setBusy(false);}
   }
   if(loading)return <div className={styles.page}><h1 className={styles.title}>Cart</h1><p>Loading cart…</p></div>;
-  if(receipt)return <div className={styles.page}><h1 className={styles.title}>Guest order</h1><section className={guest.panel}><h2>Order reference: {receipt.reference}</h2><p>Total: <strong>{money(receipt.total)}</strong></p><p role="status">{receipt.state==="awaiting_payment"?"Awaiting payment — not yet paid.":receipt.state.replaceAll("_"," ")}</p>{receipt.expires_at&&<p>Stock held until {new Date(receipt.expires_at).toLocaleString()}. Pay at the Harare counter before the reservation expires.</p>}<p>Keep this reference for collection. No account is required.</p><button className={styles.rowCta} type="button" onClick={()=>setRevision(v=>v+1)}>Refresh status</button><button className={guest.secondary} type="button" onClick={()=>{clearGuestReceipt();setReceipt(null);setRevision(v=>v+1);}}>Continue shopping</button><Link href="/shop">Browse parts</Link></section></div>;
+  if(receipt)return <div className={styles.page}><h1 className={styles.title}>Guest order</h1><section className={guest.panel}><h2>Order reference: {receipt.reference}</h2><p>Total: <strong>{money(receipt.total)}</strong></p><p role="status">{receipt.state==="awaiting_payment"?"Awaiting payment — not yet paid.":receipt.state.replaceAll("_"," ")}</p>{receipt.expires_at&&<p>Stock held until {new Date(receipt.expires_at).toLocaleString()}. Pay at the parts counter before the reservation expires.</p>}{receipt.pickup_location&&<p>Collection stock location: <strong>{receipt.pickup_location}</strong></p>}<p>Keep this reference for collection. Confirm pickup details with the parts counter. No account is required.</p><button className={styles.rowCta} type="button" onClick={()=>setRevision(v=>v+1)}>Refresh status</button><button className={guest.secondary} type="button" onClick={()=>{clearGuestReceipt();setReceipt(null);setRevision(v=>v+1);}}>Continue shopping</button><Link href="/shop">Browse parts</Link></section></div>;
   return <div className={styles.page}>
     <h1 className={styles.title}>Cart</h1>
     <p className={styles.lede}>Checkout as a guest, or <Link href="/login?next=/cart">sign in</Link> for your account.</p>
@@ -75,7 +75,8 @@ export function GuestCartCheckout(){
         <p className={guest.total}>Total <strong>{quote?money(quote.total):"Checking price…"}</strong></p>
       </section>
       <form className={guest.panel} onSubmit={e=>void place(e)}>
-        <h2>Guest checkout</h2><p>Click &amp; collect · Pay at the Harare counter. Stock is reserved for 20 minutes. Online payment and delivery require a signed-in account for now.</p>
+        <h2>Guest checkout</h2><p>Click &amp; collect · Pay at the parts counter. Stock is reserved for 20 minutes. Online payment and delivery require a signed-in account for now.</p>
+        {quote?.pickup_location&&<p>Collection stock location: <strong>{quote.pickup_location}</strong></p>}
         <label>Full name<input autoComplete="name" value={name} onChange={e=>setName(e.target.value)} required minLength={2} maxLength={100}/></label>
         <label>Contact phone<input type="tel" autoComplete="tel" placeholder="+263771234567" value={phone} onChange={e=>setPhone(e.target.value)} required pattern="[+][1-9][0-9]{7,14}"/></label>
         <button type="submit" className={styles.button} disabled={busy||!quote}>{busy?"Placing order…":"Place guest order"}</button>

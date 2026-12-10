@@ -1,8 +1,8 @@
 import type { SupabaseClient } from "@gtr/supabase-client";
 
 export type GuestLine = { id: string; qty: number };
-export type GuestQuote = { lines: {id: string; title: string; qty: number; unit_price: number; core_charge: number; line_total: number}[]; total: number; currency: "USD" };
-export type GuestReceipt = { order_id: string; reference: string; state: string; total: number; expires_at: string | null };
+export type GuestQuote = { lines: {id: string; title: string; qty: number; unit_price: number; core_charge: number; line_total: number}[]; total: number; currency: "USD"; pickup_location?: string };
+export type GuestReceipt = { order_id: string; reference: string; state: string; total: number; expires_at: string | null; pickup_location?: string };
 type Request = { id: string; token: string };
 const CART = "gtr.guest.cart.v1";
 const REQUEST = "gtr.guest.request.v1";
