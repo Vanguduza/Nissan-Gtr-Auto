@@ -193,3 +193,6 @@ verify_jwt = true
 
 [functions.render-payment-resolution-letter]
 verify_jwt = true
+
+[functions.storefront-assistant]
+verify_jwt = true
