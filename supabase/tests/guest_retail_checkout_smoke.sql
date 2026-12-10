@@ -1,18 +1,20 @@
 -- Isolated local fixture: no production data, payment providers or messages.
 BEGIN;
-SELECT gen_random_uuid() AS request_id, gen_random_uuid() AS item_id \gset
+SELECT gen_random_uuid() AS request_id, gen_random_uuid() AS item_id, gen_random_uuid() AS warehouse_id \gset
+INSERT INTO public.warehouses(id,code,name,is_active,is_quarantine) VALUES (:'warehouse_id','GUEST-SMOKE','Guest fixture storefloor',true,false);
 INSERT INTO public.stock_items(id,oem_part_number,description,base_uom_id)
 VALUES (:'item_id','GUEST-TEST-'||left(:'item_id',20),'Guest smoke filter',(SELECT id FROM public.uoms WHERE code='EA'));
 INSERT INTO public.price_list_items(price_list_id,stock_item_id,unit_price,core_charge)
 VALUES ((SELECT id FROM public.price_lists WHERE code='RETAIL'),:'item_id',25,5);
 INSERT INTO public.stock_levels(stock_item_id,warehouse_id,quantity,unit_cost)
-VALUES (:'item_id',(SELECT id FROM public.warehouses WHERE code='MAIN'),10,8);
+VALUES (:'item_id',:'warehouse_id',10,8);
 SELECT jsonb_build_array(jsonb_build_object('id',:'item_id','qty',2)) AS lines \gset
 SET LOCAL ROLE anon;
 SELECT public.quote_guest_cart(:'lines'::jsonb) AS quote \gset
 SELECT set_config('test.guest_lines',:'lines',true),set_config('test.guest_request',:'request_id',true),set_config('test.guest_quote',:'quote',true);
 DO $$
 BEGIN
+ IF current_setting('test.guest_quote')::jsonb ? 'warehouse_id' OR current_setting('test.guest_quote')::jsonb->>'pickup_location' IS DISTINCT FROM 'Guest fixture storefloor' THEN RAISE EXCEPTION 'guest warehouse projection incorrect'; END IF;
  IF (current_setting('test.guest_quote')::jsonb->>'total')::numeric <> 60 THEN RAISE EXCEPTION 'guest quote incorrect'; END IF;
  IF has_table_privilege('anon','public.customers','SELECT') OR has_table_privilege('anon','public.commerce_orders','SELECT') THEN RAISE EXCEPTION 'guest order data exposed'; END IF;
  BEGIN
@@ -27,6 +29,7 @@ SELECT set_config('test.guest_receipt',:'receipt',true);
 DO $$
 DECLARE r jsonb:=current_setting('test.guest_receipt')::jsonb;
 BEGIN
+ IF r->>'pickup_location' IS DISTINCT FROM 'Guest fixture storefloor' THEN RAISE EXCEPTION 'guest pickup location incorrect'; END IF;
  IF r->>'state'<>'awaiting_payment' OR (r->>'total')::numeric<>60 THEN RAISE EXCEPTION 'guest order not reserved'; END IF;
  IF public.checkout_guest_cart(current_setting('test.guest_request')::uuid,repeat('a',64),current_setting('test.guest_lines')::jsonb,60,'Guest fixture','+263700000001') IS DISTINCT FROM r THEN RAISE EXCEPTION 'checkout retry duplicated order'; END IF;
  IF public.guest_checkout_status(current_setting('test.guest_request')::uuid,repeat('b',64)) IS NOT NULL THEN RAISE EXCEPTION 'wrong receipt token accepted'; END IF;
