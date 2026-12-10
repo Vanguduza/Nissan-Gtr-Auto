@@ -6,6 +6,7 @@
  */
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { guestPaynow } from "./guest.ts";
 import {
   corsHeaders,
   defaultWebhookUrl,
@@ -56,6 +57,7 @@ export async function handle(req: Request): Promise<Response> {
     }
 
     const body = await req.json();
+    if(body && typeof body==="object" && ("guest_request_id" in body || "guest_token" in body))return guestPaynow(req,body,integrationId,integrationKey,cors);
     const {
       external_ref,
       method,

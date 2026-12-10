@@ -24,6 +24,7 @@ const env: Record<string,string> = {
   PAYNOW_INTEGRATION_ID:"fixture-integration-id",
   PAYNOW_INTEGRATION_KEY:KEY,
   PAYNOW_ALLOW_UNVERIFIED_LOCAL:"0",
+  GUEST_PAYNOW_ENABLED:"1",
   ECOCASH_API_KEY:"fixture-ecocash-api-key",
   ECOCASH_ENVIRONMENT:"sandbox",
   ECOCASH_API_BASE_URL:"https://ecocash-fixture.invalid",
@@ -57,12 +58,12 @@ async function contipaySignature(body:string){
 }
 
 type Call={name:string,body:Record<string,unknown>,authorization:string|null};
-type Fixture={calls:Call[],providerCalls:string[],pollStatus:string,pollRef:string,pollAmount:string,pollFail:boolean,providerFail:boolean,badHash:boolean,dbAmount:number};
+type Fixture={calls:Call[],providerCalls:string[],pollStatus:string,pollRef:string,pollAmount:string,pollFail:boolean,providerFail:boolean,badHash:boolean,dbAmount:number,guestClaimed:boolean,guestRedirect:string|null};
 async function withFixture(test:(f:Fixture)=>Promise<void>){
   const restore=new Map(Object.keys(env).map(k=>[k,Deno.env.get(k)]));
   for(const [k,v] of Object.entries(env))Deno.env.set(k,v);
   const realFetch=globalThis.fetch;
-  const f:Fixture={calls:[],providerCalls:[],pollStatus:"Paid",pollRef:REF,pollAmount:"40.00",pollFail:false,providerFail:false,badHash:false,dbAmount:40};
+  const f:Fixture={calls:[],providerCalls:[],pollStatus:"Paid",pollRef:REF,pollAmount:"40.00",pollFail:false,providerFail:false,badHash:false,dbAmount:40,guestClaimed:false,guestRedirect:null};
   globalThis.fetch=async (input:RequestInfo|URL,init?:RequestInit)=>{
     const req=new Request(input,init);
     const url=new URL(req.url);
@@ -73,6 +74,18 @@ async function withFixture(test:(f:Fixture)=>Promise<void>){
         const body=await req.json();
         const auth=req.headers.get("authorization");
         f.calls.push({name,body,authorization:auth});
+        if(name==="claim_guest_paynow_checkout"){
+          assertEquals(auth,"Bearer "+ROLE);
+          assertEquals(body.p_request_id,FIXTURE);
+          if(body.p_token!=="a".repeat(64))return json({message:"Guest order unavailable"},400);
+          if(f.guestRedirect)return json({state:"redirect",checkout_url:f.guestRedirect});
+          if(f.guestClaimed)return json({state:"pending_review"});
+          f.guestClaimed=true;return json({state:"claimed",intent_id:FIXTURE,reference:REF,amount:40});
+        }
+        if(name==="record_guest_paynow_checkout"){
+          assertEquals(auth,"Bearer "+ROLE);assertEquals(body.p_intent_id,FIXTURE);
+          f.guestRedirect=String(body.p_checkout_url);return json(true);
+        }
         if(name.startsWith("create_customer_")){
           assertEquals(auth,BEARER); assertEquals(body.p_sales_invoice_id,FIXTURE);
           return json(FIXTURE);
@@ -101,6 +114,7 @@ async function withFixture(test:(f:Fixture)=>Promise<void>){
       assertEquals(p.get("id"),env.PAYNOW_INTEGRATION_ID);
       assertEquals(p.get("reference"),REF);assertEquals(p.get("amount"),"40.00");
       assertEquals(p.get("resulturl"),env.SUPABASE_PUBLIC_URL+"/functions/v1/paynow-webhook");
+      if(f.guestClaimed)assertEquals(p.get("returnurl"),"https://www.nissangtrauto.co.zw/cart");
       if(f.providerFail)return new Response("status=Error&error=fixture", {status:503});
       const raw=await paynowForm({Status:"Ok",BrowserUrl:"https://www.paynow.co.zw/Payment/ConfirmPayment/fixture",PollUrl:POLL});
       return new Response(f.badHash?raw.replace("Status=Ok","Status=Bad"):raw);
@@ -209,3 +223,24 @@ Deno.test("missing configured credentials cannot trigger unverified production s
   assertEquals(f.calls.length,0);
 }));
 
+
+
+const guestRequest=(token="a".repeat(64),origin="https://www.nissangtrauto.co.zw")=>new Request("http://fixture.invalid/initiate",{method:"POST",headers:{Authorization:"Bearer "+ANON,Origin:origin,"Content-Type":"application/json"},body:JSON.stringify({guest_request_id:FIXTURE,guest_token:token,amount:0.01,return_url:"https://attacker.invalid/"})});
+Deno.test("guest Paynow starts one server-priced provider attempt; repeat returns stored redirect",()=>withFixture(async f=>{
+ const first=await paynowStart(guestRequest());assertEquals(first.status,200);assertEquals((await first.json()).checkout_url,"https://www.paynow.co.zw/Payment/ConfirmPayment/fixture");
+ const repeat=await paynowStart(guestRequest());assertEquals(repeat.status,200);assertEquals(f.providerCalls.length,1);
+ assertEquals(f.calls.filter(x=>x.name==="record_guest_paynow_checkout").length,1);
+ assertEquals(f.calls.filter(x=>x.name.startsWith("mark_")).length,0);
+}));
+Deno.test("guest Paynow rejects wrong tokens, foreign origins and disabled configuration",()=>withFixture(async f=>{
+ assertEquals((await paynowStart(guestRequest("b".repeat(64)))).status,400);
+ assertEquals((await paynowStart(guestRequest("bad"))).status,400);
+ assertEquals((await paynowStart(guestRequest("a".repeat(64),"https://attacker.invalid"))).status,403);
+ Deno.env.set("GUEST_PAYNOW_ENABLED","0");
+ assertEquals((await paynowStart(guestRequest())).status,503);assertEquals(f.providerCalls.length,0);
+}));
+Deno.test("guest Paynow ambiguous initiation never automatically repeats",()=>withFixture(async f=>{
+ f.providerFail=true;assertEquals((await paynowStart(guestRequest())).status,502);
+ f.providerFail=false;assertEquals((await paynowStart(guestRequest())).status,409);
+ assertEquals(f.providerCalls.length,1);assertEquals(f.guestRedirect,null);
+}));

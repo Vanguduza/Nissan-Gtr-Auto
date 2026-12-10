@@ -51,4 +51,45 @@ BEGIN
  IF has_schema_privilege('anon','private','USAGE') OR has_table_privilege('anon','private.guest_checkout_requests','SELECT') OR has_function_privilege('anon','private.prepare_storefront_checkout_for_customer(uuid,uuid,uuid,interval)','EXECUTE') THEN RAISE EXCEPTION 'private guest scope exposed'; END IF;
  IF has_function_privilege('authenticated','public.checkout_guest_cart(uuid,text,jsonb,numeric,text,text)','EXECUTE') THEN RAISE EXCEPTION 'registered session can bypass checkout'; END IF;
 END $$;
+-- A guest checkout capability cannot directly create or record payment intents.
+DO $$ BEGIN
+ IF has_function_privilege('anon','public.claim_guest_paynow_checkout(uuid,text)','EXECUTE')
+ OR has_function_privilege('authenticated','public.claim_guest_paynow_checkout(uuid,text)','EXECUTE')
+ OR has_function_privilege('anon','public.record_guest_paynow_checkout(uuid,text)','EXECUTE')
+ OR has_function_privilege('authenticated','public.record_guest_paynow_checkout(uuid,text)','EXECUTE') THEN RAISE EXCEPTION 'guest payment runtime RPC exposed'; END IF;
+END $$;
+SET LOCAL ROLE service_role;
+SELECT set_config('request.jwt.claim.role','service_role',true);
+SELECT set_config('request.jwt.claims','{"role":"service_role"}',true);
+DO $$
+DECLARE r jsonb; request uuid:=current_setting('test.guest_request')::uuid; i uuid;
+BEGIN
+ BEGIN
+  PERFORM public.claim_guest_paynow_checkout(request,repeat('b',64));
+  RAISE EXCEPTION 'wrong guest payment token accepted';
+ EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM<>'Guest order unavailable' THEN RAISE; END IF;
+ END;
+ r:=public.claim_guest_paynow_checkout(request,repeat('a',64));
+ IF r->>'state'<>'claimed' OR (r->>'amount')::numeric<>60 THEN RAISE EXCEPTION 'guest payment did not use exact server quote'; END IF;
+ i:=(r->>'intent_id')::uuid;
+ IF public.claim_guest_paynow_checkout(request,repeat('a',64))->>'state'<>'pending_review' THEN RAISE EXCEPTION 'duplicate guest payment claim'; END IF;
+ BEGIN
+  PERFORM public.record_guest_paynow_checkout(i,'https://paynow.co.zw.attacker.invalid/payment');
+  RAISE EXCEPTION 'untrusted payment redirect accepted';
+ EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM<>'Invalid payment redirect' THEN RAISE; END IF;
+ END;
+ IF NOT public.record_guest_paynow_checkout(i,'https://www.paynow.co.zw/Payment/ConfirmPayment/fixture') THEN RAISE EXCEPTION 'redirect not recorded'; END IF;
+ IF public.record_guest_paynow_checkout(i,'https://www.paynow.co.zw/Payment/ConfirmPayment/second') THEN RAISE EXCEPTION 'redirect overwritten'; END IF;
+ IF public.claim_guest_paynow_checkout(request,repeat('a',64))->>'checkout_url'<>'https://www.paynow.co.zw/Payment/ConfirmPayment/fixture' THEN RAISE EXCEPTION 'stored redirect not reused'; END IF;
+ PERFORM set_config('test.guest_intent',i::text,true);
+END $$;
+RESET ROLE;
+DO $$
+DECLARE o uuid:=(current_setting('test.guest_receipt')::jsonb->>'order_id')::uuid;
+BEGIN
+ IF (SELECT count(*) FROM public.paynow_payment_intents WHERE commerce_order_id=o)<>1 THEN RAISE EXCEPTION 'duplicate payment intent'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.commerce_orders WHERE id=o AND state='payment_processing' AND total=60 AND settled_payment_entry_id IS NULL AND sales_invoice_id IS NULL) THEN RAISE EXCEPTION 'unverified payment was settled'; END IF;
+END $$;
 ROLLBACK;

@@ -1,16 +1,23 @@
 {
   "actor": "chatgpt",
-  "branch_at_record": "feature/storefront-content-main-20261210",
-  "change_id": "d564e13209bbc4176ed6",
+  "branch_at_record": "feature/guest-paynow-20261210",
+  "change_id": "7dd99b8be7ef6f7e445a",
   "changed_files": [
-    "tests/web/release-boundaries.spec.ts"
+    "apps/web/components/guest-cart-checkout.tsx",
+    "apps/web/lib/guest-cart.ts",
+    "supabase/functions/_shared/payment_provider_simulation_test.ts",
+    "supabase/functions/paynow-initiate/guest.ts",
+    "supabase/functions/paynow-initiate/handler.ts",
+    "supabase/migrations/20261210100000_guest_paynow_collection.sql",
+    "supabase/tests/guest_retail_checkout_smoke.sql"
   ],
-  "diff_sha256": "d564e13209bbc4176ed6708cbadda40c308b33e969440a879041e038d55be927",
+  "diff_sha256": "7dd99b8be7ef6f7e445ab94f4a571e0ef24b9e50605904974ff448592c948554",
   "domains": [
-    "repository"
+    "backend",
+    "web"
   ],
-  "intent": "Match CORS fixture for new product content browser coverage",
-  "recorded_at_utc": "2026-12-10T09:05:46.460539+00:00",
+  "intent": "Add guest hosted Paynow checkout using token-scoped server-priced reservation, durable initiation claim and existing verified webhook; keep provider activation opt-in",
+  "recorded_at_utc": "2026-12-10T09:26:05.582990+00:00",
   "schema_version": 2,
-  "source_parent": "a953c6254fd89e1a878185b08d9bad270327b4b5"
+  "source_parent": "6610838102dfe2b224b5699fe09757aac3a521d4"
 }
