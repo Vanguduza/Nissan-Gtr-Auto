@@ -1,0 +1,11 @@
+# GOWS release baseline (offline only)
+
+Candidate WAHA release 2026.11.1 resolves to source commit `985aa2de9cadd2eb9320418b669da98ed69fba30`. Its `waha.config.json` pins `devlikeapro/gows-plus` v1.0.50; that tag resolves to `b4ef66df58ab5454151b662d81c3f31174e22491`. GitHub's licence endpoint at that exact revision reports Apache-2.0 (LICENSE blob `261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64`). The public release lists SHA-256 digests for both binaries and the protocol file. The workflow pins those binary digests. This identifies the released artifacts but is not a reproducible build, complete dependency review, or deployment approval.
+
+Source review of `src/main.go` and `src/wrpc/capped_buffer_pool.go` at the pinned GOWS revision confirms existing 1 MiB retained-buffer cap, 128 MiB RPC message ceiling, a unary timeout, and optional pprof bound to localhost by default. These capabilities are already upstream; do not claim them as new optimisations. The application-side 2 MiB receipt limit remains independent of the upstream RPC ceiling.
+
+The profiling fixture starts only the exact digest-verified public GOWS binary in a disposable, network-none, read-only, unprivileged container. It uses a temporary Unix socket and loopback-only pprof, never creates a session, never reads production credentials or customer records, and never contacts WhatsApp. The Python sampler observes only aggregate CPU ticks, RSS, thread/descriptor counts and first-line pprof summaries. It does not read process environment or command line and does not expose a profiling port. Sample duration is bounded and the process is stopped on completion. pprof is enabled for this fixture only.
+
+Measurements describe an idle standalone engine with pprof enabled, not WAHA's Node process, active session cost, delivery performance, or overall production resource consumption. Test image packages are not a production-qualified image. Compare same architecture, limits, source/digests and sampling procedure when changing the engine; do not infer session load savings from idle measurements. No live deployment is performed.
+
+Sources: https://github.com/devlikeapro/waha/tree/985aa2de9cadd2eb9320418b669da98ed69fba30 ; https://github.com/devlikeapro/gows-plus/tree/b4ef66df58ab5454151b662d81c3f31174e22491 ; https://github.com/devlikeapro/gows-plus/releases/tag/v1.0.50
