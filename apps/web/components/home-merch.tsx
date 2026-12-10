@@ -1,23 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import {StorefrontGrowthRails} from "./storefront-growth-rails";
 import { useEffect, useState } from "react";
 import {
   ArrowRight,
   ArrowUpDown,
   CircleDot,
+  Car,
+  Wrench,
   Cog,
   Droplets,
   Filter,
-  iconSizeLg,
   iconSizeMd,
   iconStroke,
-  LayoutGrid,
+  Package,
   Zap,
   type LucideIcon,
 } from "@/components/icons";
-import { VehicleRecommendations } from "@/components/vehicle-recommendations";
 import { DiscoveryCollections } from "@/components/discovery-collections";
 import { loadPublicProduct,listPublicProducts } from "@/lib/public-storefront";
 import { recentProductIds,recentlyViewedProducts,clearProductHistory } from "@/lib/storefront-discovery";
@@ -65,6 +64,9 @@ const categoryTiles: {
     label: "Cooling",
     Icon: Droplets,
   },
+  {href:"/shop?cat=body",label:"Body",Icon:Car},
+  {href:"/shop?cat=transmission",label:"Drivetrain",Icon:Wrench},
+  {href:"/kits", label:"Service kits", Icon:Package},
 ];
 
 type RailStatus =
@@ -133,12 +135,6 @@ export function HomeMerch() {
         <div className={styles.band}>
           <div className={chipStyles.catsBlock}>
             <div className={chipStyles.catsHead}>
-              <h2 className={styles.sectionTitle}>
-                <span className={styles.sectionIcon} aria-hidden>
-                  <LayoutGrid size={iconSizeLg} strokeWidth={iconStroke} />
-                </span>
-                Categories
-              </h2>
               <Link href="/shop" className={chipStyles.seeAll}>
                 See all
                 <ArrowRight size={iconSizeMd} strokeWidth={iconStroke} aria-hidden />
@@ -172,32 +168,11 @@ export function HomeMerch() {
           ) : null}
           {rails.kind === "ready" ? (
             <div className={chipStyles.rails}>
-              <VehicleRecommendations publicStock={publicStock}/>
-              <ProductRail
-                title="Featured products"
-
-                seeAllHref="/shop"
-                items={rails.featured}
-                emptyHint="No featured stock yet."
-              />
-              {recent.length>0&&<div><button className={chipStyles.clearHistory} type="button" onClick={clearProductHistory}>Clear browsing history</button><ProductRail title="Recently viewed" seeAllHref="/shop" items={recent}/></div>}
-              {publicStock.some(p=>p.usd!=null&&p.listUsd!=null&&p.listUsd>p.usd)&&<ProductRail title="Special offers" seeAllHref="/shop" items={publicStock.filter(p=>p.usd!=null&&p.listUsd!=null&&p.listUsd>p.usd)}/>}
+              <ProductRail title="Featured products" seeAllHref="/shop" items={rails.featured} emptyHint="No featured stock yet." />
+              <ProductRail title="Top movers" seeAllHref="/shop?sort=movers" items={rails.movers} emptyHint="No top movers yet." />
               <DiscoveryCollections />
-              <StorefrontGrowthRails />
-              <ProductRail
-                title="Newest arrivals"
-
-                seeAllHref="/shop?sort=newest"
-                items={rails.newest}
-                emptyHint="No recent arrivals yet."
-              />
-              <ProductRail
-                title="Top movers"
-
-                seeAllHref="/shop?sort=movers"
-                items={rails.movers}
-                emptyHint="No top movers yet."
-              />
+              <ProductRail title="Newest arrivals" seeAllHref="/shop?sort=newest" items={rails.newest} emptyHint="No recent arrivals yet." />
+              {recent.length>0&&<div><button className={chipStyles.clearHistory} type="button" onClick={clearProductHistory}>Clear browsing history</button><ProductRail title="Recently viewed" seeAllHref="/shop" items={recent}/></div>}
             </div>
           ) : null}
         </div>

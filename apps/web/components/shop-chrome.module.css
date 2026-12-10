@@ -13,3 +13,6 @@
 }
 
 @media(max-width:800px){.shell{padding-bottom:calc(4.5rem + env(safe-area-inset-bottom));}}
+
+.hero { background: radial-gradient(ellipse 70% 90% at 85% 20%, rgba(200,16,46,.28), transparent 55%), linear-gradient(120deg,#0a0c11 0%,var(--gtr-steel-lift) 52%,var(--gtr-steel) 100%); }
+@media(max-width:800px){.homeFooter{display:none}}

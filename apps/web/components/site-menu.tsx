@@ -24,12 +24,15 @@ import styles from "./site-menu.module.css";
 const primaryLinks = [
   { href: "/", label: "Home", Icon: LayoutGrid },
   { href: "/shop", label: "Shop stock", Icon: LayoutGrid },
+  { href: "/discover", label: "Offers and recommendations", Icon: Package },
   { href: "/search", label: "Search parts", Icon: Search },
   { href: "/kits", label: "Service kits", Icon: Package },
   { href: "/vehicle", label: "Select vehicle", Icon: Car },
   { href: "/account/garage", label: "My Garage", Icon: Car },
   { href: "/contact", label: "Contact us", Icon: MessageCircle },
   { href: "/b2b", label: "Trade account", Icon: Building2 },
+  { href: "/privacy-policy", label: "Privacy policy", Icon: Package },
+  { href: "/terms-of-service", label: "Terms of service", Icon: Package },
 ] as const;
 
 const signedOutAuthLinks: { href: string; label: string; Icon: LucideIcon }[] =

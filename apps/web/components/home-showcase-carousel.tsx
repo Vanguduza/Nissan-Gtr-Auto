@@ -7,7 +7,7 @@ import { listHomeCarousel, type HomeCarouselItem } from "@/lib/catalog-product";
 import { createWebClient } from "@/lib/supabase";
 import styles from "./home-showcase-carousel.module.css";
 
-const INTERVAL_MS = 6000;
+const INTERVAL_MS = 5000;
 
 type Status =
   | { kind: "loading" }
@@ -25,7 +25,7 @@ function slotFor(index: number, active: number, count: number): Slot {
 
 /**
  * Home hero: radio-driven card carousel of items picked in CRM → Product pages.
- * Centre card is the selected item; each card includes its name and price.
+ * Only the focused centre card includes its name and price.
  */
 export function HomeShowcaseCarousel() {
   const [status, setStatus] = useState<Status>({ kind: "loading" });
@@ -105,6 +105,8 @@ export function HomeShowcaseCarousel() {
       className={styles.hero}
       aria-roledescription="carousel"
       aria-label="Featured parts"
+      onFocusCapture={() => setPaused(true)}
+      onBlurCapture={e => { if (!e.currentTarget.contains(e.relatedTarget)) setPaused(false); }}
     >
       <div className={styles.container}>
         {items.map((item, i) => (
@@ -152,14 +154,12 @@ export function HomeShowcaseCarousel() {
                 aria-hidden={slot === "hidden"}
               >
                 {media}
-                {copy}
               </label>
             );
           })}
         </div>
 
         <div className={styles.controls}>
-          <button type="button" className={styles.pause} onClick={() => setPaused((p) => !p)} aria-label={paused ? "Play carousel" : "Pause carousel"}>{paused ? "Play" : "Pause"}</button>
           <div className={styles.dots}>
             {items.map((item, i) => (
               <label

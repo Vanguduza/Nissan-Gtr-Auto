@@ -250,3 +250,5 @@
  .authPanel .input { min-height: 44px; }
  .backShop { margin-top: .75rem; }
 }
+
+.modeLink{display:block;margin:.8rem auto 0;background:none;border:0;color:#ddd;font:inherit;font-size:.85rem;text-decoration:underline;cursor:pointer;min-height:32px;}

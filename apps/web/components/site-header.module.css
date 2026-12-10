@@ -182,3 +182,7 @@
   .categoriesInner[data-open="true"] { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .3rem; padding: .35rem .8rem .8rem; overflow: visible; }
   .catAll,.cat,.catSearch { min-height: 44px; white-space: normal; padding: .55rem; margin: 0; }
 }
+
+.chrome[data-home=true], .chrome[data-home=true] .main {background:transparent;box-shadow:none;border:0;}
+.chrome[data-home=true] .categories {display:none;}
+@media(max-width:800px){.chrome[data-home=true] .categories{display:block;background:transparent;border:0}.mobileCategories span{font-size:1.3rem;line-height:1;}}
