@@ -1,17 +1,18 @@
 {
   "actor": "chatgpt",
-  "branch_at_record": "feature/guest-delivery-20261210",
-  "change_id": "b56c527968c2edcb26a0",
+  "branch_at_record": "fix/guest-delivery-browser-acceptance-20261210",
+  "change_id": "92b2a3846f1cb6ae3016",
   "changed_files": [
-    "supabase/migrations/20261210112000_guest_delivery_checkout.sql",
-    "supabase/tests/guest_delivery_checkout_smoke.sql"
+    "apps/web/components/storefront-referral-panel.tsx",
+    "docs/project-state/GUEST_DELIVERY_RELEASE_RECONCILIATION_20261210.md"
   ],
-  "diff_sha256": "b56c527968c2edcb26a03190d3547bb2fb21d21aca92a083c5ffdf8ac6a1d578",
+  "diff_sha256": "92b2a3846f1cb6ae3016ac31388ff4e65b7b44c525d8c8a3a331593d19806a96",
   "domains": [
-    "backend"
+    "documentation",
+    "web"
   ],
-  "intent": "Keep internal service SKU out of ordinary seeded retail selection and check private grants from privileged test context",
-  "recorded_at_utc": "2026-12-10T10:40:23.422357+00:00",
+  "intent": "Avoid anonymous referral RPC and stale customer display on auth change; preserve historical merge verification failure and new source qualification requirements",
+  "recorded_at_utc": "2026-12-10T10:50:03.982913+00:00",
   "schema_version": 2,
-  "source_parent": "024a21c084d1498c3912e80ec9109fb5c3450e06"
+  "source_parent": "b6194a161fa7ee2fa04de5fe358e34b4d67d756c"
 }

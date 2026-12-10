@@ -310,3 +310,56 @@ test("published product content renders verified fields and safely ignores malfo
   await expect(page.getByRole("heading",{name:"Nissan service filter"})).toBeVisible();
   await expect(page.getByRole("heading",{name:"Product overview"})).toHaveCount(0);
 });
+
+
+test("guest loyalty is private and Finance redirects to sign-in",async({page})=>{
+ await page.goto("/account/loyalty");
+ await expect(page.getByText("Sign in to see your points balance.",{exact:true})).toBeVisible();
+ await expect(page.getByRole("region",{name:"Referral rewards"})).toHaveCount(0);
+ await page.goto("/staff/finance");
+ await expect(page).toHaveURL(url=>url.pathname==="/login"&&url.searchParams.get("next")==="/staff/finance");
+});
+
+test("guest delivery requotes fee, preserves address and restores token-scoped receipt",async({page})=>{
+ const zoneId="00000000-0000-4000-8000-000000000201";
+ const headers={"access-control-allow-origin":"*","access-control-allow-headers":"apikey,authorization,content-type,x-client-info","access-control-allow-methods":"GET,POST,OPTIONS"};
+ let receipt:Record<string,unknown>|null=null;
+ let writes=0;
+ const lines=[{id:itemId,title:"Nissan service filter",qty:1,unit_price:12.5,core_charge:0,line_total:12.5}];
+ const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
+ await page.route("**/rest/v1/rpc/list_guest_delivery_zones",route=>route.request().method()==="OPTIONS"?route.fulfill({status:204,headers}):route.fulfill({headers,json:[{id:zoneId,city:"Fixture City",fee_usd:7.5,min_days:1,max_days:3}]}));
+ await page.route("**/rest/v1/rpc/quote_guest_cart",route=>route.request().method()==="OPTIONS"?route.fulfill({status:204,headers}):route.fulfill({headers,json:{lines,total:12.5,currency:"USD",pickup_location:"Fixture warehouse"}}));
+ await page.route("**/rest/v1/rpc/quote_guest_delivery",route=>{
+  if(route.request().method()==="OPTIONS")return route.fulfill({status:204,headers});
+  expect(route.request().postDataJSON().p_zone_id).toBe(zoneId);
+  return route.fulfill({headers,json:{lines,total:20,currency:"USD",delivery_fee:7.5,delivery_city:"Fixture City",min_days:1,max_days:3}});
+ });
+ await page.route("**/rest/v1/rpc/guest_checkout_status",route=>route.request().method()==="OPTIONS"?route.fulfill({status:204,headers}):route.fulfill({headers,json:receipt}));
+ await page.route("**/rest/v1/rpc/checkout_guest_delivery",route=>{
+  if(route.request().method()==="OPTIONS")return route.fulfill({status:204,headers});
+  const v=route.request().postDataJSON();
+  expect(v.p_expected_total).toBe(20);expect(v.p_zone_id).toBe(zoneId);
+  expect(v.p_line1).toBe("123 Fixture Street");expect(v.p_line2).toBe("Fixture Suburb");
+  expect(v.p_token).toMatch(/^[a-f0-9]{64}$/);writes++;
+  receipt={order_id:itemId,reference:"DELIVERY-FIXTURE",state:"awaiting_payment",total:20,expires_at:"2099-01-01T00:00:00Z",paid:false,fulfillment_mode:"dispatch",delivery_city:"Fixture City",delivery_fee:7.5,min_days:1,max_days:3};
+  return route.fulfill({headers,json:receipt});
+ });
+ await page.goto("/parts/"+itemId);
+ await page.getByRole("button",{name:"Add to cart",exact:true}).click();
+ await expect(page.getByText("Collection stock location:")).toBeVisible();
+ await page.getByLabel("Fulfilment").selectOption(zoneId);
+ await expect(page.getByText("USD 20.00",{exact:true})).toBeVisible();
+ await expect(page.getByText(/estimated dispatch 1–3 days after payment/i)).toBeVisible();
+ await page.getByLabel("Street address").fill("123 Fixture Street");
+ await page.getByLabel("Suburb / additional details").fill("Fixture Suburb");
+ await page.getByLabel("Full name").fill("Fixture customer");
+ await page.getByLabel("Contact phone").fill("+263700000001");
+ await page.getByRole("button",{name:"Place guest order"}).click();
+ await expect(page.getByText("Order reference: DELIVERY-FIXTURE")).toBeVisible();
+ await expect(page.getByRole("button",{name:"Pay online with Paynow"})).toBeVisible();
+ await page.reload();
+ await expect(page.getByText("Order reference: DELIVERY-FIXTURE")).toBeVisible();
+ expect(writes).toBe(1);
+ expect(errors).toEqual([]);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+});
