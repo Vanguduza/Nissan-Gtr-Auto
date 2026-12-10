@@ -1,18 +1,16 @@
 {
   "actor": "chatgpt",
   "branch_at_record": "feature/storefront-experience-20261210",
-  "change_id": "1fb650759aeb7f820b54",
+  "change_id": "17b691904658a8d3804b",
   "changed_files": [
-    "apps/web/next.config.ts",
-    "tests/web/release-boundaries.spec.ts"
+    "playwright.config.ts"
   ],
-  "diff_sha256": "1fb650759aeb7f820b54842d05f8cbc432612ce67272929fcf33b6760fd62cb2",
+  "diff_sha256": "17b691904658a8d3804bafc35df82cdaa9bd7f162515fc1f5ff64d37c75cda80",
   "domains": [
-    "repository",
-    "web"
+    "repository"
   ],
-  "intent": "Remove dev-only indicator overlay from mobile acceptance; retain explicit runtime error checks",
-  "recorded_at_utc": "2026-12-10T08:12:21.519101+00:00",
+  "intent": "Run browser acceptance against built app in CI rather than Next development overlay",
+  "recorded_at_utc": "2026-12-10T08:14:55.668471+00:00",
   "schema_version": 2,
-  "source_parent": "ffa1046b13ac3c9a3de160516142584494e60ba1"
+  "source_parent": "00eae69f3741959f7c29f012a8cc25868a5e8e78"
 }

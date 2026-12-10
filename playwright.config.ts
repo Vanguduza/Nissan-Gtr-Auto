@@ -2,6 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 const port = Number(process.env.GTR_WEB_TEST_PORT ?? 3000);
 if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("Invalid GTR_WEB_TEST_PORT");
+const production = process.env.GTR_WEB_TEST_PRODUCTION === "1" || process.env.CI === "true";
 const origin = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
@@ -17,7 +18,7 @@ export default defineConfig({
     { name: "phone", use: { ...devices["Desktop Chrome"], viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
   ],
   webServer: {
-    command: `corepack pnpm --filter @gtr/web exec next dev --webpack --hostname 127.0.0.1 --port ${port}`,
+    command: `corepack pnpm --filter @gtr/web exec next ${production ? "start" : "dev --webpack"} --hostname 127.0.0.1 --port ${port}`,
     url: origin,
     timeout: 120_000,
     reuseExistingServer: false,
