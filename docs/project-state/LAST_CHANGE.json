@@ -1,23 +1,24 @@
 {
   "actor": "chatgpt",
-  "branch_at_record": "feature/storefront-referrals-20261210",
-  "change_id": "1f39ebe5009cd8e22f6c",
+  "branch_at_record": "feature/guest-delivery-20261210",
+  "change_id": "5cc750fcf7136901699e",
   "changed_files": [
-    "apps/web/app/(account)/account/loyalty/page.tsx",
     "apps/web/app/(staff)/staff/finance/page.tsx",
-    "apps/web/components/storefront-referral-panel.tsx",
+    "apps/web/components/guest-cart-checkout.tsx",
+    "apps/web/components/staff-storefront-delivery-zones.tsx",
+    "apps/web/lib/guest-cart.ts",
     "scripts/verify-database-baseline.py",
-    "supabase/migrations/20261210110000_storefront_referrals.sql",
-    "supabase/tests/storefront_referrals_smoke.sql"
+    "supabase/migrations/20261210112000_guest_delivery_checkout.sql",
+    "supabase/tests/guest_delivery_checkout_smoke.sql"
   ],
-  "diff_sha256": "1f39ebe5009cd8e22f6c8ed872fcf1406a7fb30891f9edbc73fb2d29062dfc08",
+  "diff_sha256": "5cc750fcf7136901699e88624617595291a417ead21554267527cd8a6f8e1f7a",
   "domains": [
     "backend",
     "repository",
     "web"
   ],
-  "intent": "Implement opt-in referral programme with finance-configured reward policy, customer-owned code/claim, first paid invoice verification and idempotent loyalty-ledger awards",
-  "recorded_at_utc": "2026-12-10T09:54:32.196762+00:00",
+  "intent": "Add guest dispatch with configured fee and estimate, immutable delivery address, prepay accounting and token-scoped status",
+  "recorded_at_utc": "2026-12-10T10:02:04.467937+00:00",
   "schema_version": 2,
-  "source_parent": "147ef126751e40c07d12e0df80c2ff4ac99c6ac4"
+  "source_parent": "4879f3c5741124c51cbd4def675f2171b2b62fd9"
 }
