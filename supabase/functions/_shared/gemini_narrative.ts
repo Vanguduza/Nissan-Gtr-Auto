@@ -1,4 +1,4 @@
-import {warehousePromptEvidence} from "./warehouse_evidence.ts";
+import {buildReport,factsFor} from "./business_skills/index.ts";
 /**
  * Gemini helpers for staff KPI narratives, CRM promo copy, stores directives.
  * Env: GEMINI_API_KEY — never log the key value.
@@ -7,7 +7,7 @@ import {warehousePromptEvidence} from "./warehouse_evidence.ts";
  */
 
 import { runAi } from "./ai_provider.ts";
-import {cleanReportText,parseSpecialist,specialistPrompt,reportText} from "./specialist_reports.ts";
+import {cleanReportText,reportText} from "./specialist_reports.ts";
 import type { AiTask } from "./openrouter_routing.ts";
 
 export type GeminiNarrativeResult = {
@@ -35,10 +35,8 @@ export async function generateKpiNarrative(
 ): Promise<GeminiNarrativeResult> {
   const mode = opts?.mode ?? "ops";
   const skill=mode==="finance"?"finance":"operations";
-  const instruction=mode==="finance"?"Explain profit and margin, expense accounts, and outstanding balances. Distinguish currencies and current receivables from the reporting period.":"Explain sales, returns, stock risks, open balances, credit holds and delivery workload. Prioritize practical actions for the operations team.";
-  const result=await callGemini(specialistPrompt(skill,instruction,kpis),{task:mode==="finance"?"finance":"operations",model:opts?.model,json:true,maxOutputTokens:3072});
-  const report=parseSpecialist(skill,result.data);
-  return {narrative:report?reportText(report):null,report,gemini_used:result.gemini_used&&!!report,error:result.error??(report?null:"ai_report_invalid")};
+  const {report}=buildReport(skill,kpis);
+  return {narrative:reportText(report),report,gemini_used:false,error:null};
 }
 
 export type PromoCopyInput = {
@@ -98,26 +96,14 @@ export async function generateStoresDirectives(
 ): Promise<
   GeminiJsonResult & { directives: StoresDirective[]; narrative: string | null }
 > {
-  const prompt =
-    "You are an inventory planner for a Nissan spare-parts distributor (USD/ZIG). " +
-    "Given demand trends, seasonal evidence, stock cover, purchase pipeline, lead times, stock age, ABC tiers and forecasts, return JSON only with shape: " +
-    '{"narrative":"string max 200 words","directives":[{"action":"restock|clearance_bundle|watch|other","oem":"OEM or null","suggested_qty":number|null,"rationale":"string"}]}. ' +
-    "Use short sentences and everyday English. Max 8 directives. Prioritize rising or slowing demand, impending seasonal change, coverage versus measured lead time, outstanding orders, stock age, regular versus intermittent demand, smaller frequent replenishments versus order-on-demand, and promotion review. Treat ABC as sales-value groups and reorder settings as secondary checks. Planning sales are warehouse-assigned gross physical units, movement sales are business-wide gross units. No-sale stock may be new. Insufficient history is not zero demand. Never invent seasonal forecasts, lead times or purchase quantities. Use only planning.review_qty when supported; otherwise set suggested_qty to null. Pending or overdue orders need review before buying. " +
-    "Do not invent OEMs not present in the JSON. No prices, tax, or fiscal content.\n\n" +
-    `KPI JSON:\n${JSON.stringify(warehousePromptEvidence(kpis))}`;
-
-  const result = await callGemini(prompt, {
-    task: "inventory",
-    model: opts?.model,
-    temperature: 0.2,
-    maxOutputTokens: 1536,
-    json: true,
-  });
-
-  const directives = normalizeDirectives(result.data, kpis);
-  const narrative = result.data && typeof result.data === "object" ? cleanReportText((result.data as {narrative?:unknown}).narrative,1200) : null;
-
-  return { ...result, gemini_used: result.gemini_used && !!narrative, error: result.error ?? (narrative ? null : "ai_report_invalid"), directives, narrative };
+  const facts=factsFor("warehouse",kpis);
+  const narrative=facts.filter(f=>["warehouse.history","warehouse.coverage","warehouse.season","warehouse.age"].includes(f.id)).map(f=>f.text).join("\n\n").slice(0,1200);
+  // Only SQL-qualified quantities become suggestions; other observations are review-only.
+  const k=kpis&&typeof kpis==="object"?kpis as Record<string,unknown>:{};
+  const p=k.planning&&typeof k.planning==="object"?k.planning as Record<string,unknown>:{};
+  const candidates=Array.isArray(p.coverage_risk)?p.coverage_risk.slice(0,8):[];
+  const directives=normalizeDirectives({directives:candidates.map(r=>({action:typeof r?.review_qty==="number"&&r.review_qty>0?"restock":"watch",oem:r.oem,rationale:"Review measured stock coverage, demand and incoming orders before purchasing."}))},kpis);
+  return {data:null,text:null,gemini_used:false,error:null,directives,narrative};
 }
 
 export function normalizeDirectives(data: unknown,kpis:unknown): StoresDirective[] {

@@ -6,9 +6,8 @@
  */
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { parseFollowup, parseFollowupAnswer, followupPrompt } from "../_shared/specialist_followup.ts";
-import { runAi } from "../_shared/ai_provider.ts";
-import { specialistPrompt, parseSpecialist, type Specialist } from "../_shared/specialist_reports.ts";
+import { parseFollowup } from "../_shared/specialist_followup.ts";
+import { answerQuestion, buildReport, modules, type Scope } from "../_shared/business_skills/index.ts";
 import { requireBearerJwt } from "../_shared/payment_edge.ts";
 import {
   generateKpiNarrative,
@@ -73,33 +72,17 @@ Deno.serve(async (req) => {
       { global: { headers: { Authorization: authHeader } }, auth: { persistSession: false, autoRefreshToken: false } },
     );
     if (body?.skill != null) {
-      const instructions: Record<string,string> = {
-        business: "Assess business health, growth, profitability and operational risks.",
-        marketing: "Assess customer segments, acquisition and retention opportunities. No individual targeting or personal details.",
-        finance: "Assess margins, expense categories, receivables and financial performance. Separate currencies.",
-        hr: "Assess staffing and recorded attendance at workforce level. Do not evaluate or recommend action against individuals.",
-        sales: "Assess sales trends, order volume, revenue and product mix.",
-        items: "Assess the reported top items and their sales performance. Do not infer dead stock or profit without the required data.",
-        stock: "Assess stockout, low-stock, quarantine and inventory risks. Do not invent item-level forecasts.",
-        procurement: "Assess the order and quotation pipeline, supplier coverage and purchasing bottlenecks.",
-        logistics: "Assess delivery pipeline, completion, failures and bottlenecks. Do not invent delivery costs.",
-        fleet: "Assess the active fleet and vehicle status. Do not infer usage, costs or maintenance without evidence.",
-      };
       const skill = typeof body.skill === "string" ? body.skill : "";
-      if (!Object.hasOwn(instructions, skill)) return json({ error: "unknown specialist" }, 400);
-      const { data: evidence, error } = await supabase.rpc("get_staff_ai_skill_data", { p_skill: skill, p_from: bounds.from, p_to: bounds.to });
+      if (!Object.hasOwn(modules,skill)||skill==="warehouse"||skill==="operations") return json({error:"unknown specialist"},400);
+      const scope=skill as Exclude<Scope,"warehouse"|"operations">;
+      const { data: evidence, error } = await supabase.rpc("get_staff_ai_skill_analysis_data", { p_skill: skill, p_from: bounds.from, p_to: bounds.to });
       if (error) return json({ error: "Specialist data access refused or unavailable." }, 403);
       const task = skill === "finance" ? "finance" : skill === "business" ? "business" : ["stock", "procurement", "items"].includes(skill) ? "inventory" : skill === "marketing" ? "marketing" : "operations";
       if (followup) {
-        const ai=await runAi(followupPrompt(skill as Specialist,followup,evidence),{task,json:true,maxOutputTokens:2048});
-        const answer=parseFollowupAnswer(ai.data);
-        return json({answer,model:ai.model??null,error:ai.error??(answer?null:"ai_answer_invalid")});
+        return json(await answerQuestion(scope,evidence?.data,followup,bounds,task,async(oem)=>{const r=await supabase.rpc("get_staff_ai_part_evidence",{p_skill:scope,p_from:bounds.from,p_to:bounds.to,p_oem:oem});if(r.error)throw new Error("Part evidence unavailable");return r.data;}));
       }
-      if (!includeNarrative) return json({ evidence, narrative: null, error: null });
-      const prompt = specialistPrompt(skill as Specialist,instructions[skill],evidence);
-      const ai = await runAi(prompt, { task, json:true, maxOutputTokens:3072 });
-      const report = parseSpecialist(skill as Specialist, ai.data);
-      return json({ evidence, report, narrative: null, error: ai.error ?? (report ? null : "ai_report_invalid"), model: ai.model ?? null });
+      if (!includeNarrative) return json({ evidence, narrative:null,error:null });
+      return json({evidence,...buildReport(scope,evidence?.data),narrative:null,error:null,model:null});
     }
     if (kpiSet !== "ops_sales_v1" && kpiSet !== "finance_performance_v1") return json({ error: "unsupported kpi_set" }, 400);
 
@@ -124,9 +107,7 @@ Deno.serve(async (req) => {
 
     if (followup) {
       const scope=kpiSet === "finance_performance_v1" ? "finance" : "operations";
-      const ai=await runAi(followupPrompt(scope,followup,kpis),{task:scope === "finance" ? "finance" : "operations",json:true,maxOutputTokens:2048});
-      const answer=parseFollowupAnswer(ai.data);
-      return json({answer,model:ai.model??null,error:ai.error??(answer?null:"ai_answer_invalid")});
+      return json(await answerQuestion(scope,kpis,followup,bounds,scope,async()=>null));
     }
 
     if (!includeNarrative) {
@@ -158,7 +139,7 @@ Deno.serve(async (req) => {
       kpis,
       narrative: narrativeResult.narrative,
       report: narrativeResult.report,
-      gemini_used: true,
+      gemini_used: narrativeResult.gemini_used,
       error: null,
     });
   } catch (e) {

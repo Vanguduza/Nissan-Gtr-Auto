@@ -22,7 +22,7 @@ const skills = [
   ["fleet", "Fleet", "Fleet availability and status", ["admin","warehouse","dispatcher"], ["fleet"]],
 ] as const;
 type Skill = typeof skills[number][0];
-type Result = { evidence: unknown; narrative: string | null; report?: unknown; model?: string | null; error: string | null };
+type Result = { evidence: unknown; narrative: string | null; report?: unknown; analysis?: unknown; model?: string | null; error: string | null };
 type Rpc = { rpc(name: string, args?: Record<string,unknown>): PromiseLike<{ data: unknown; error: { message: string } | null }> };
 export function StaffIntelligence() {
   const staff = useStaffAuth();
@@ -43,7 +43,7 @@ export function StaffIntelligence() {
       const client = createWebClient();
       if (!client) throw new Error("Not connected.");
       if (!includeNarrative) {
-        const { data, error } = await (client as unknown as Rpc).rpc("get_staff_ai_skill_data", { p_skill: selected, p_from: range.data.from, p_to: range.data.to });
+        const { data, error } = await (client as unknown as Rpc).rpc("get_staff_ai_skill_analysis_data", { p_skill: selected, p_from: range.data.from, p_to: range.data.to });
         if (error) throw new Error(error.message);
         setResult({ evidence: data, narrative: null, error: null }); return;
       }
@@ -56,7 +56,7 @@ export function StaffIntelligence() {
     finally { setBusy(false); }
   }
   return <div className={styles.pageBody}>
-    <p className={styles.lede}>Choose a specialist and reporting period. Recommendations are read-only and based on permitted business aggregates. Review missing evidence before acting.</p>
+    <p className={styles.lede}>Choose a specialist and reporting period. Each specialist runs its own verified calculations on permitted business data. Custom questions select supported evidence queries; review evidence limits before acting.</p>
     {admin ? <p><Link href="/staff/intelligence/settings">AI provider settings</Link></p> : null}
     <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(min(210px,100%),1fr))", gap:12 }}>
       {visible.map(([id,label,description]) => <button type="button" key={id} disabled={busy} aria-pressed={selected===id} onClick={() => {setSelected(id);setResult(null);setMessage(null);}} className={styles.btnGhost} style={{display:"grid",gap:8,textAlign:"left",padding:16,borderColor:selected===id?"#bc1636":undefined}}><strong>{label}</strong><span>{description}</span></button>)}
@@ -75,7 +75,7 @@ export function StaffIntelligence() {
     {message?<p role="alert">{message}</p>:null}
     {result?<section className={styles.panel}><h2>Specialist findings</h2>
       {result.error?<p role="status">AI analysis unavailable ({result.error}). The verified figures are still available.</p>:null}
-      {selected?<SpecialistAiReport skill={selected} evidence={result.evidence} report={result.report} model={result.model}/>:null}
+      {selected?<SpecialistAiReport skill={selected} evidence={result.evidence} report={result.report} analysis={result.analysis} model={result.model}/>:null}
       {selected&&typeof record(result.evidence).from==="string"&&typeof record(result.evidence).to==="string"?<SpecialistFollowup key={`${selected}-${from}-${to}`} scope={selected} from={String(record(result.evidence).from)} to={String(record(result.evidence).to)}/>:null}
     </section>:null}
   </div>;
@@ -108,7 +108,7 @@ export function AiProviderSettings() {
       const client=createWebClient();if(!client)throw new Error("Not connected.");
       const {data,error}=await (client as unknown as Rpc).rpc("configure_ai_provider",{p_provider:provider,p_model:model.trim(),p_api_key:key.trim()||null});
       if(error)throw new Error("Provider configuration was not saved. Check the selected provider, model and key.");
-      setStatus(data as Status);setMessage("Configuration saved. Run a specialist analysis to verify provider access.");
+      setStatus(data as Status);setMessage("Configuration saved. Ask a custom specialist question to verify language-model routing.");
     }catch(e){setMessage(e instanceof Error?e.message:"Unable to save.");}
     finally{setKey("");setBusy(false);}
   }
