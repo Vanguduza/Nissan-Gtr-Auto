@@ -1,4 +1,4 @@
-import {finance} from './finance.ts';
+import {finance,expenseAccountFact} from './finance.ts';
 import {sales,items} from './sales.ts';
 import {marketing} from './marketing.ts';
 import {hr} from './hr.ts';
@@ -55,7 +55,7 @@ export function partAnswer(scope:Scope,oem:string,data:unknown):EvidenceAnswer{
  return {answer:answer.length<=700?answer:answer.slice(0,700),next_steps:['Review the item record before changing stock or price.'],missing_information:[limit],sources:[{title:'Exact OEM part evidence',source:'Authorized exact part-number lookup RPC'}],kind:'verified'};
 }
 export async function answerQuestion(scope:Scope,data:unknown,input:FollowupInput,period:{from:string;to:string},task:AiTask,lookup:(oem:string)=>Promise<unknown>):Promise<{answer:EvidenceAnswer;model:string|null;error:null}> {
- const facts=factsFor(scope,data);let plan=directPlan(scope,input,facts);let model:string|null=null;
+ const facts=factsFor(scope,data);const account=scope==='finance'?expenseAccountFact(rec(data),input.question):null;if(account)return {answer:answerFromFacts(scope,{kind:'facts',ids:[account.id]},[account]),model:null,error:null};let plan=directPlan(scope,input,facts);let model:string|null=null;
  if(!plan){try{const r=await runAi(routingPrompt(scope,input,facts,period),{task,json:true,maxOutputTokens:1024});model=r.model??null;plan=validatePlan(scope,input,facts,r.data);}catch{plan=null;}}
  if(!plan||plan.kind==='unsupported')return {answer:unsupportedAnswer(scope),model,error:null};
  if(plan.kind==='part'){try{return {answer:partAnswer(scope,plan.oem,await lookup(plan.oem)),model,error:null};}catch{return {answer:unsupportedAnswer(scope),model,error:null};}}
