@@ -1,18 +1,32 @@
 {
   "actor": "chatgpt",
-  "branch_at_record": "feature/storefront-intelligence-main-20261210",
-  "change_id": "7d0d3dc9af9d92468b37",
+  "branch_at_record": "feature/storefront-retention-main-20261210",
+  "change_id": "0ab1a0c6a3d73484ab55",
   "changed_files": [
-    ".github/workflows/payment-security.yml",
-    "apps/web/components/discovery-collections.tsx"
+    "apps/web/app/(account)/account/garage/page.tsx",
+    "apps/web/app/(account)/account/notifications/page.tsx",
+    "apps/web/components/customer-service-alerts.tsx",
+    "apps/web/components/home-merch.tsx",
+    "apps/web/components/order-buy-again.tsx",
+    "apps/web/components/order-detail.tsx",
+    "apps/web/components/part-detail.tsx",
+    "apps/web/components/staff-product-pages-panel.tsx",
+    "apps/web/components/staff-storefront-campaigns.tsx",
+    "apps/web/components/storefront-growth-rails.tsx",
+    "apps/web/components/storefront-growth.module.css",
+    "apps/web/lib/storefront-growth.ts",
+    "scripts/verify-database-baseline.py",
+    "supabase/migrations/20261210081615_storefront_campaigns_and_customer_discovery.sql",
+    "supabase/tests/storefront_growth_smoke.sql"
   ],
-  "diff_sha256": "7d0d3dc9af9d92468b37f7112cec82dac0d12a2b450f0c128bc0c5d6493b79d7",
+  "diff_sha256": "0ab1a0c6a3d73484ab55a34188b875f839bbba9d75af848e79451eeca4fb53c0",
   "domains": [
-    "ci",
+    "backend",
+    "repository",
     "web"
   ],
-  "intent": "Qualify assistant contract and gate homepage discovery until provider activation",
-  "recorded_at_utc": "2026-12-10T08:27:06.525709+00:00",
+  "intent": "Integrate qualified retention features on current canonical main, retaining AI quota and growth SQL tests",
+  "recorded_at_utc": "2026-12-10T08:39:41.582218+00:00",
   "schema_version": 2,
-  "source_parent": "01f3a7ef140e2a461f60c48a709b226356989e43"
+  "source_parent": "b7180abc494fbe6247fa0c711b98c94e6d81816f"
 }
