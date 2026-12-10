@@ -1,16 +1,22 @@
 {
-  "actor": "ubuntu",
-  "branch_at_record": "fix/paynow-worker-diagnostics-20261210",
-  "change_id": "3ee1ffe770cc81f7c3d6",
+  "actor": "chatgpt",
+  "branch_at_record": "feature/guest-paynow-canonical-20261210",
+  "change_id": "3446c0e5179355847c80",
   "changed_files": [
-    "infra/nissan-workers/runner.py"
+    "apps/web/components/guest-cart-checkout.tsx",
+    "apps/web/lib/guest-cart.ts",
+    "supabase/functions/_shared/payment_provider_simulation_test.ts",
+    "supabase/functions/paynow-initiate/handler.ts",
+    "supabase/migrations/20261210100000_guest_paynow_collection.sql",
+    "supabase/tests/guest_retail_checkout_smoke.sql"
   ],
-  "diff_sha256": "3ee1ffe770cc81f7c3d6edf8d3929a34f2563f392a6df1f921148ca8fd4be0ed",
+  "diff_sha256": "3446c0e5179355847c807808180019274b58630c79254f70fb72f1bc0d0b3810",
   "domains": [
-    "repository"
+    "backend",
+    "web"
   ],
-  "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-10T09:28:58.794604+00:00",
+  "intent": "Integrate guest payment with canonical dual-currency Paynow lifecycle and durable provider reconciliation, preserve all 18 provider regression tests",
+  "recorded_at_utc": "2026-12-10T09:35:22.460693+00:00",
   "schema_version": 2,
-  "source_parent": "811a6510d9cb8baff803dfee07547427c236cf5d"
+  "source_parent": "3ce73413e8c80889086061830599920261ba0edd"
 }
