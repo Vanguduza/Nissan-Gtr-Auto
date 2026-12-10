@@ -8,6 +8,8 @@ import {
   contipayWebhookContract,
   isEcocashSuccessStatus,
   isLocalUnverifiedAllowed,
+  isPaynowFailureStatus,
+  isPaynowSuccessStatus,
   timingSafeEqualStr,
 } from "./payment_edge.ts";
 import { assertWorkerSecret } from "./worker_auth.ts";
@@ -211,4 +213,19 @@ Deno.test("ContiPay requires an explicit supported contract and exact configured
   );
   Deno.env.set("CONTIPAY_WEBHOOK_CONTRACT", "unknown-provider-format");
   assertEquals(contipayWebhookContract(), null);
+});
+
+Deno.test("Paynow status helpers distinguish success, terminal failure, and pending states", () => {
+  for (const status of ["Paid", "awaiting delivery", " Delivered "]) {
+    assertEquals(isPaynowSuccessStatus(status), true, status);
+    assertEquals(isPaynowFailureStatus(status), false, status);
+  }
+  for (const status of ["Failed", " failed ", "Cancelled", "Refunded", "Disputed"]) {
+    assertEquals(isPaynowFailureStatus(status), true, status);
+    assertEquals(isPaynowSuccessStatus(status), false, status);
+  }
+  for (const status of [undefined, null, "", "Created", "Sent", "pending", "unpaid"]) {
+    assertEquals(isPaynowSuccessStatus(status), false, String(status));
+    assertEquals(isPaynowFailureStatus(status), false, String(status));
+  }
 });

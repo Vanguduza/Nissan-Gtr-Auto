@@ -14390,6 +14390,9 @@ export type Database = {
           p_metadata?: Json
           p_method: Database["public"]["Enums"]["paynow_method"]
           p_order_id: string
+          p_settlement_amount?: number
+          p_settlement_currency?: Database["public"]["Enums"]["currency_code"]
+          p_settlement_exchange_rate?: number
         }
         Returns: string
       }
@@ -14441,6 +14444,9 @@ export type Database = {
           p_leg_id: string
           p_metadata?: Json
           p_method: Database["public"]["Enums"]["paynow_method"]
+          p_settlement_amount?: number
+          p_settlement_currency?: Database["public"]["Enums"]["currency_code"]
+          p_settlement_exchange_rate?: number
         }
         Returns: string
       }

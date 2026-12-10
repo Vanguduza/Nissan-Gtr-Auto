@@ -62,12 +62,12 @@ async function contipaySignature(body:string){
 }
 
 type Call={name:string,body:Record<string,unknown>,authorization:string|null};
-type Fixture={calls:Call[],providerCalls:string[],pollStatus:string,pollRef:string,pollAmount:string,pollFail:boolean,providerFail:boolean,providerRejected:boolean,badHash:boolean,dbAmount:number,settlementCurrency:"USD"|"ZIG"|null,settlementAmount:number|null,session:Record<string,unknown>|null;guest:boolean};
+type Fixture={calls:Call[],providerCalls:string[],lastInitiateFields:Record<string,string>|null,pollStatus:string,pollRef:string,pollAmount:string,pollFail:boolean,providerFail:boolean,providerRejected:boolean,badHash:boolean,dbAmount:number,settlementCurrency:"USD"|"ZIG"|null,settlementAmount:number|null,session:Record<string,unknown>|null;guest:boolean};
 async function withFixture(test:(f:Fixture)=>Promise<void>){
   const restore=new Map(Object.keys(env).map(k=>[k,Deno.env.get(k)]));
   for(const [k,v] of Object.entries(env))Deno.env.set(k,v);
   const realFetch=globalThis.fetch;
-  const f:Fixture={calls:[],providerCalls:[],pollStatus:"Paid",pollRef:REF,pollAmount:"40.00",pollFail:false,providerFail:false,providerRejected:false,badHash:false,dbAmount:40,settlementCurrency:null,settlementAmount:null,session:null,guest:false};
+  const f:Fixture={calls:[],providerCalls:[],lastInitiateFields:null,pollStatus:"Paid",pollRef:REF,pollAmount:"40.00",pollFail:false,providerFail:false,providerRejected:false,badHash:false,dbAmount:40,settlementCurrency:null,settlementAmount:null,session:null,guest:false};
   globalThis.fetch=async (input:RequestInfo|URL,init?:RequestInit)=>{
     const req=new Request(input,init);
     const url=new URL(req.url);
@@ -86,6 +86,14 @@ async function withFixture(test:(f:Fixture)=>Promise<void>){
         }
         if(name.startsWith("create_customer_")){
           assertEquals(auth,BEARER); assertEquals(body.p_sales_invoice_id,FIXTURE);
+          return json(FIXTURE);
+        }
+        if(name==="create_pos_paynow_intent"){
+          assertEquals(auth,BEARER); assertEquals(body.p_order_id,FIXTURE);
+          return json(FIXTURE);
+        }
+        if(name==="create_pos_split_paynow_intent"){
+          assertEquals(auth,BEARER); assertEquals(body.p_leg_id,FIXTURE);
           return json(FIXTURE);
         }
         if(name.startsWith("mark_")&&name.endsWith("_settled")){
@@ -122,6 +130,7 @@ async function withFixture(test:(f:Fixture)=>Promise<void>){
     f.providerCalls.push(url.hostname+url.pathname);
     if(url.href==="https://www.paynow.co.zw/interface/initiatetransaction"){
       assertEquals(req.method,"POST");const p=new URLSearchParams(await req.text());
+      f.lastInitiateFields=Object.fromEntries(p.entries());
       const signature=p.get("hash");p.delete("hash");
       const zig=f.settlementCurrency==="ZIG";
       assertEquals(signature,await paynowSignature([...p.values()],zig?ZIG_KEY:KEY));
@@ -311,4 +320,84 @@ Deno.test("guest Paynow ambiguous initiation is quarantined by shared lifecycle"
  f.providerFail=true;assertEquals((await paynowStart(guestRequest())).status,502);
  f.providerFail=false;assertEquals((await paynowStart(guestRequest())).status,409);
  assertEquals(f.providerCalls.length,1);assertEquals(f.session?.state,"uncertain");
+}));
+Deno.test("Paynow Failed callback marks intent failed and terminal without settling",()=>withFixture(async f=>{
+  f.pollStatus="Failed";
+  const hookRes=await paynow("Failed");
+  assertEquals(hookRes.status,200);
+  assertEquals(f.session?.state,"terminal");
+  assertEquals(f.calls.filter(c=>c.name==="mark_paynow_settled").map(c=>[c.body.p_success,c.body.p_failure_reason]),[[false,"Paynow status: Failed"]]);
+}));
+Deno.test("Paynow Failed reconcile polling marks intent failed and terminal without settling",()=>withFixture(async f=>{
+  f.pollStatus="Failed";
+  assertEquals((await paynowStart(startRequest())).status,200);
+  const reconcileRes=await paynowHook(hookRequest(JSON.stringify({reconcile:true}),{"x-worker-secret":env.WORKER_SHARED_SECRET}));
+  assertEquals(reconcileRes.status,200);
+  const result=await reconcileRes.json();
+  assertEquals(result.checked,1);assertEquals(result.resolved,1);
+  assertEquals(f.session?.state,"terminal");
+  assertEquals(f.calls.filter(c=>c.name==="mark_paynow_settled").map(c=>[c.body.p_success,c.body.p_failure_reason]),[[false,"Paynow status: Failed"]]);
+}));
+Deno.test("POS full-order ZiG Paynow initiation forwards settlement fields to RPC and uses ZiG merchant",()=>withFixture(async f=>{
+  f.settlementCurrency="ZIG"; f.settlementAmount=1080;
+  const posRes=await paynowStart(new Request("http://fixture.invalid/initiate",{
+    method:"POST",
+    headers:{Authorization:BEARER,"Content-Type":"application/json"},
+    body:JSON.stringify({
+      pos_commerce_order_id:FIXTURE,
+      method:"ecocash",
+      external_ref:REF,
+      settlement_currency:"ZIG",
+      settlement_amount:1080,
+      settlement_exchange_rate:27,
+      return_url:"https://nissangtrauto.co.zw/checkout/return?order="+FIXTURE,
+    }),
+  }));
+  assertEquals(posRes.status,200);
+  const posRpc=f.calls.find(c=>c.name==="create_pos_paynow_intent");
+  assert(posRpc,"create_pos_paynow_intent should be called");
+  assertEquals(posRpc.body.p_settlement_currency,"ZIG");
+  assertEquals(posRpc.body.p_settlement_amount,1080);
+  assertEquals(posRpc.body.p_settlement_exchange_rate,27);
+}));
+Deno.test("POS split-leg ZiG Paynow initiation forwards settlement fields to RPC and uses ZiG merchant",()=>withFixture(async f=>{
+  f.settlementCurrency="ZIG"; f.settlementAmount=1080;
+  const splitRes=await paynowStart(new Request("http://fixture.invalid/initiate",{
+    method:"POST",
+    headers:{Authorization:BEARER,"Content-Type":"application/json"},
+    body:JSON.stringify({
+      pos_split_leg_id:FIXTURE,
+      method:"ecocash",
+      settlement_currency:"ZIG",
+      settlement_amount:1080,
+      settlement_exchange_rate:27,
+      return_url:"https://nissangtrauto.co.zw/checkout/return?order="+FIXTURE,
+    }),
+  }));
+  assertEquals(splitRes.status,200);
+  const splitRpc=f.calls.find(c=>c.name==="create_pos_split_paynow_intent");
+  assert(splitRpc,"create_pos_split_paynow_intent should be called");
+  assertEquals(splitRpc.body.p_settlement_currency,"ZIG");
+  assertEquals(splitRpc.body.p_settlement_amount,1080);
+  assertEquals(splitRpc.body.p_settlement_exchange_rate,27);
+}));
+Deno.test("paynowStart forwards trimmed payer authemail, authphone and authname into signed Paynow form body",()=>withFixture(async f=>{
+  const res=await paynowStart(new Request("http://fixture.invalid/initiate",{
+    method:"POST",
+    headers:{Authorization:BEARER,"Content-Type":"application/json"},
+    body:JSON.stringify({
+      commerce_order_id:FIXTURE,
+      method:"ecocash",
+      external_ref:REF,
+      amount:40,
+      authemail:" buyer@example.co.zw ",
+      authphone:" +263771234567 ",
+      authname:" Farai Dube ",
+      return_url:"https://nissangtrauto.co.zw/checkout/return",
+    }),
+  }));
+  assertEquals(res.status,200);
+  assertEquals(f.lastInitiateFields?.authemail,"buyer@example.co.zw");
+  assertEquals(f.lastInitiateFields?.authphone,"+263771234567");
+  assertEquals(f.lastInitiateFields?.authname,"Farai Dube");
 }));

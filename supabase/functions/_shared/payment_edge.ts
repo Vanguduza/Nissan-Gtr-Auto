@@ -320,7 +320,12 @@ export function isPaynowFailureStatus(
   status: string | undefined | null,
 ): boolean {
   const value = (status ?? "").trim().toLowerCase();
-  return value === "cancelled" || value === "refunded" || value === "disputed";
+  return (
+    value === "failed" ||
+    value === "cancelled" ||
+    value === "refunded" ||
+    value === "disputed"
+  );
 }
 
 /**

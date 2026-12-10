@@ -136,12 +136,20 @@ export async function handle(req: Request): Promise<Response> {
     const { data, error } = guestIntent ? {data:guestIntent,error:null} : pos_split_leg_id
       ? await supabase.rpc("create_pos_split_paynow_intent", {
         p_leg_id: pos_split_leg_id, p_method: method,
-        p_external_ref: `PN-SPLIT-${pos_split_leg_id}`, p_metadata: pMetadata,
+        p_external_ref: `PN-SPLIT-${pos_split_leg_id}`,
+        p_settlement_currency: settlement_currency ?? null,
+        p_settlement_amount: settlement_amount ?? null,
+        p_settlement_exchange_rate: settlement_exchange_rate ?? null,
+        p_metadata: pMetadata,
       })
       : pos_commerce_order_id
       ? await supabase.rpc("create_pos_paynow_intent", {
         p_order_id: pos_commerce_order_id, p_method: method,
-        p_external_ref: external_ref ?? `PN-POS-${crypto.randomUUID()}`, p_metadata: pMetadata,
+        p_external_ref: external_ref ?? `PN-POS-${crypto.randomUUID()}`,
+        p_settlement_currency: settlement_currency ?? null,
+        p_settlement_amount: settlement_amount ?? null,
+        p_settlement_exchange_rate: settlement_exchange_rate ?? null,
+        p_metadata: pMetadata,
       })
       : customerOrderRef
       ? await supabase.rpc("create_customer_paynow_intent", {

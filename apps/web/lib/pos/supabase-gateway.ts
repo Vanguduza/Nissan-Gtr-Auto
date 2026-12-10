@@ -1081,6 +1081,19 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
           body.phone = params.msisdn;
           body.authphone = params.msisdn;
         }
+        if (provider === "paynow") {
+          const email = params.email?.trim();
+          const name = params.name?.trim();
+          const phone = params.msisdn?.trim();
+          if (email) body.authemail = email;
+          if (name) body.authname = name;
+          if (phone) body.authphone = phone;
+          if (params.settlement) {
+            body.settlement_currency = params.settlement.currency;
+            body.settlement_amount = roundMoney(params.settlement.amount);
+            body.settlement_exchange_rate = params.settlement.exchangeRate;
+          }
+        }
       }
       const { data, error } = await client.functions.invoke(`${provider}-initiate`, { body });
       let payload = data as Record<string, unknown> | null;
@@ -1176,12 +1189,28 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
       return { ok: true, data: splitFromRow((data as Record<string, unknown>).session as Record<string, unknown>) };
     },
 
-    async startSplitPaynow(legId, orderId) {
-      const { data, error } = await client.functions.invoke("paynow-initiate", {body:{
-        pos_split_leg_id:legId,method:"ecocash",return_url:`https://nissangtrauto.co.zw/checkout/return?order=${encodeURIComponent(orderId)}`,
-      }});
-      if(error || typeof data?.checkout_url!=="string") return fail(error,"Paynow part not confirmed. Reopen the same part or reconcile before taking another payment.");
-      return {ok:true,data:data.checkout_url};
+    async startSplitPaynow(legId, orderId, opts) {
+      const body: Record<string, unknown> = {
+        pos_split_leg_id: legId,
+        method: opts?.method ?? "ecocash",
+        return_url: `https://nissangtrauto.co.zw/checkout/return?order=${encodeURIComponent(orderId)}`,
+      };
+      const email = opts?.authemail?.trim();
+      const phone = opts?.authphone?.trim();
+      const name = opts?.authname?.trim();
+      if (email) body.authemail = email;
+      if (phone) body.authphone = phone;
+      if (name) body.authname = name;
+      if (opts?.settlement) {
+        body.settlement_currency = opts.settlement.currency;
+        body.settlement_amount = roundMoney(opts.settlement.amount);
+        body.settlement_exchange_rate = opts.settlement.exchangeRate;
+      }
+      const { data, error } = await client.functions.invoke("paynow-initiate", { body });
+      if (error || typeof data?.checkout_url !== "string") {
+        return fail(error, "Paynow part not confirmed. Reopen the same part or reconcile before taking another payment.");
+      }
+      return { ok: true, data: data.checkout_url };
     },
 
     async acceptReducedBasket(sessionId, items, notes) {
