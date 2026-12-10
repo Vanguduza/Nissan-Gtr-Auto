@@ -71,6 +71,10 @@ jobs:
         run: deno check --config supabase/functions/deno.json --frozen supabase/functions/process-sms-outbox/index.ts
       - name: Verify durable dispatch Edge typecheck
         run: deno check --config supabase/functions/deno.json --frozen supabase/functions/delivery-dispatch-cycle/index.ts
+      - name: Qualify storefront assistant request contract
+        run: |
+          deno check --config supabase/functions/deno.json --frozen supabase/functions/storefront-assistant/index.ts
+          deno test --config supabase/functions/deno.json --frozen supabase/functions/storefront-assistant/contract_test.ts
       - name: Compile checksum-bound Edge release candidate
         shell: bash
         run: |

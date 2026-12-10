@@ -1,0 +1,7 @@
+.shell{width:min(100% - 2rem,44rem);margin:1.5rem auto 3rem;padding:1.25rem;border:1px solid #ddd;border-radius:1rem;background:#fff;}
+.shell h1{margin:.3rem 0}.kicker{font-size:.75rem;letter-spacing:.1em;color:#c8102e;font-weight:700;}
+.shell form,.shell label{display:grid;gap:.6rem}.shell form{gap:1rem;}
+.shell textarea,.shell input[type=file]{width:100%;min-width:0;border:1px solid #ccc;border-radius:.5rem;padding:.65rem;}
+.shell .consent{display:flex;align-items:flex-start;font-size:.85rem;gap:.6rem}.consent input{margin-top:.2rem;}
+.shell button{min-height:44px;border:0;background:#c8102e;color:white;border-radius:.5rem;padding:.5rem 1rem;font-weight:700;}.shell button:disabled{opacity:.5;}
+.shell a{color:#c8102e;text-decoration:underline;}.shell ul{padding-left:1.2rem}.shell li{padding:.5rem 0;}

@@ -18,7 +18,7 @@ CONFIG = ROOT / 'supabase/config.toml'
 SLUG = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
 
 
-def check(inventory, config, entrypoints):
+def check(inventory, config, entrypoints, additions=()):
     if inventory.get('schema') != 'gtr.edge-runtime-inventory.v1':
         raise ValueError('Unexpected inventory schema')
     rows = inventory.get('functions')
@@ -33,6 +33,11 @@ def check(inventory, config, entrypoints):
     if (type(inventory.get('function_count')) is not int or inventory['function_count'] != len(expected)
             or type(inventory.get('jwt_required_count')) is not int or inventory['jwt_required_count'] != sum(expected.values())):
         raise ValueError('Inconsistent captured inventory counts')
+    for row in additions:
+        slug, mode = row['slug'], row['jwt_mode']
+        if not SLUG.fullmatch(slug) or slug in expected or type(mode) is not bool:
+            raise ValueError('Invalid self-hosted addition')
+        expected[slug] = mode
     declared = config.get('functions')
     if not isinstance(declared, dict):
         raise ValueError('Missing explicit function configuration')
@@ -48,9 +53,9 @@ def check(inventory, config, entrypoints):
         'mode_mismatch': sorted(slug for slug in set(actual) & set(expected) if actual[slug] != expected[slug]),
     }
     return {'status': 'PASS_STATIC_ONLY' if not any(differences.values()) else 'FAIL',
-            'captured_functions': len(expected), 'tracked_entrypoints': len(source),
-            'explicit_modes': len(actual), 'captured_jwt_required': sum(expected.values()),
-            'captured_jwt_not_required': len(expected)-sum(expected.values()),
+            'captured_functions': inventory['function_count'], 'self_hosted_additions': len(additions), 'tracked_entrypoints': len(source),
+            'explicit_modes': len(actual), 'captured_jwt_required': inventory['jwt_required_count'],
+            'captured_jwt_not_required': inventory['function_count']-inventory['jwt_required_count'],
             'differences': differences, 'production_authorized': False,
             'provider_ingress_verified': False, 'deployed_source_verified': False}
 
@@ -100,6 +105,6 @@ if __name__ == '__main__':
     elif sys.argv[1:]:
         raise SystemExit('Unexpected argument')
     else:
-        result=check(json.loads(INVENTORY.read_text()),tomllib.loads(CONFIG.read_text()),tracked_entrypoints())
+        result=check(json.loads(INVENTORY.read_text()),tomllib.loads(CONFIG.read_text()),tracked_entrypoints(),json.loads((ROOT / "docs/migration/self-hosted-edge-additions.json").read_text())["functions"])
         print(json.dumps(result,indent=2,sort_keys=True))
         raise SystemExit(0 if result['status']=='PASS_STATIC_ONLY' else 1)

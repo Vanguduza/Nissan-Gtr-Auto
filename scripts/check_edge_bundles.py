@@ -41,6 +41,14 @@ def compile_all(root, inventory, deno, output):
     lock = functions / "deno.lock"
     config = functions / "deno.json"
     names = inventory_slugs(inventory)
+    additions = root / "docs/migration/self-hosted-edge-additions.json"
+    extra = json.loads(additions.read_text())["functions"]
+    for row in extra:
+        slug = row["slug"]
+        if not SLUG.fullmatch(slug) or slug in names or type(row["jwt_mode"]) is not bool:
+            raise ValueError("Invalid self-hosted addition")
+        names.append(slug)
+    names.sort()
     actual = sorted(p.parent.name for p in functions.glob("*/index.ts")
                     if not p.parent.name.startswith("_"))
     if actual != names:
@@ -57,7 +65,7 @@ def compile_all(root, inventory, deno, output):
         "SSL_CERT_FILE", "SSL_CERT_DIR", "LANG", "LC_ALL")}
     env["DENO_NO_UPDATE_CHECK"] = "1"
     before = {"lock_sha256": digest(lock), "config_sha256": digest(config),
-              "inventory_sha256": digest(inventory)}
+              "inventory_sha256": digest(inventory), "additions_sha256": digest(additions)}
     # Include all tracked source bytes from the checkout, not only entrypoints.
     def source_digest():
         h = hashlib.sha256()
@@ -96,6 +104,7 @@ def compile_all(root, inventory, deno, output):
     unchanged = (before["lock_sha256"] == digest(lock)
                  and before["config_sha256"] == digest(config)
                  and before["inventory_sha256"] == digest(inventory)
+                 and before["additions_sha256"] == digest(additions)
                  and before["source_tree_sha256"] == source_digest())
     passed = unchanged and all(r["within_source_limit"] for r in rows)
     result = {"status": "PASS_COMPILE_ONLY" if passed else "FAIL",

@@ -1,16 +1,18 @@
 {
   "actor": "chatgpt",
-  "branch_at_record": "feature/storefront-experience-20261210",
-  "change_id": "17b691904658a8d3804b",
+  "branch_at_record": "feature/storefront-intelligence-main-20261210",
+  "change_id": "7d0d3dc9af9d92468b37",
   "changed_files": [
-    "playwright.config.ts"
+    ".github/workflows/payment-security.yml",
+    "apps/web/components/discovery-collections.tsx"
   ],
-  "diff_sha256": "17b691904658a8d3804bafc35df82cdaa9bd7f162515fc1f5ff64d37c75cda80",
+  "diff_sha256": "7d0d3dc9af9d92468b37f7112cec82dac0d12a2b450f0c128bc0c5d6493b79d7",
   "domains": [
-    "repository"
+    "ci",
+    "web"
   ],
-  "intent": "Run browser acceptance against built app in CI rather than Next development overlay",
-  "recorded_at_utc": "2026-12-10T08:14:55.668471+00:00",
+  "intent": "Qualify assistant contract and gate homepage discovery until provider activation",
+  "recorded_at_utc": "2026-12-10T08:27:06.525709+00:00",
   "schema_version": 2,
-  "source_parent": "00eae69f3741959f7c29f012a8cc25868a5e8e78"
+  "source_parent": "01f3a7ef140e2a461f60c48a709b226356989e43"
 }

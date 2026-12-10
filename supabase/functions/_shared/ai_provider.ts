@@ -22,7 +22,7 @@ export async function loadAiConfiguration(): Promise<AiConfiguration | null> {
   const legacy = Deno.env.get("GEMINI_API_KEY")?.trim();
   return legacy ? { provider: "gemini", model: Deno.env.get("GEMINI_MODEL")?.trim() || "gemini-2.0-flash", api_key: legacy } : null;
 }
-export async function runAi(prompt: string, options: { json?: boolean; temperature?: number; maxOutputTokens?: number; model?: string } = {}): Promise<AiResult> {
+export async function runAi(prompt: string, options: { json?: boolean; temperature?: number; maxOutputTokens?: number; model?: string; image?: { mimeType: "image/jpeg"; base64: string } } = {}): Promise<AiResult> {
   const fail = (error: string): AiResult => ({ text: null, data: null, error, used: false });
   try {
     const config = await loadAiConfiguration();
@@ -36,10 +36,10 @@ export async function runAi(prompt: string, options: { json?: boolean; temperatu
     if (gemini) headers["x-goog-api-key"] = config.api_key;
     else headers.Authorization = "Bearer " + config.api_key;
     const body = gemini ? {
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      contents: [{ role: "user", parts: [{ text: prompt }, ...(options.image ? [{ inlineData: { mimeType: options.image.mimeType, data: options.image.base64 } }] : [])] }],
       generationConfig: { temperature: options.temperature ?? 0.3, maxOutputTokens: options.maxOutputTokens ?? 1536, ...(options.json ? { responseMimeType: "application/json" } : {}) },
     } : {
-      model, messages: [{ role: "user", content: prompt }],
+      model, messages: [{ role: "user", content: options.image ? [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: "data:image/jpeg;base64," + options.image.base64 } }] : prompt }],
       max_tokens: options.maxOutputTokens ?? 1536,
       ...(options.json ? { response_format: { type: "json_object" } } : {}),
     };
