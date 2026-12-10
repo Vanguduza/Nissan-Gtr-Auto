@@ -228,6 +228,8 @@ export type PaynowInitiateResult = {
   raw: string;
 };
 
+export class PaynowInitiationRejected extends Error {}
+
 export async function initiatePaynowTransaction(
   params: PaynowInitiateParams,
 ): Promise<PaynowInitiateResult> {
@@ -261,10 +263,11 @@ export async function initiatePaynowTransaction(
   const raw = await res.text();
   const { fields, orderedValues } = parsePaynowMessage(raw);
   const status = (fields.status ?? "").trim();
-  if (!res.ok || status.toLowerCase() !== "ok") {
-    const detail = fields.error ?? (raw.slice(0, 200) || String(res.status));
-    throw new Error(`Paynow initiate failed: ${detail}`);
+  if (res.ok && status.toLowerCase() === "error") {
+    // Paynow explicitly reports that initiation failed; transport failures remain ambiguous.
+    throw new PaynowInitiationRejected("Paynow rejected initiation");
   }
+  if (!res.ok || status.toLowerCase() !== "ok") throw new Error("Paynow initiation not confirmed");
   if (!fields.hash?.trim()) throw new Error("Paynow initiate response hash missing");
   const expected = await paynowHashFromValues(orderedValues, params.integrationKey);
   if (!timingSafeEqualStr(expected.toUpperCase(), fields.hash.toUpperCase())) {
@@ -280,10 +283,10 @@ export async function initiatePaynowTransaction(
   return { browserurl, pollurl, status, fields, raw };
 }
 
-export async function pollPaynowStatus(
+export async function pollPaynowStatusRaw(
   pollurl: string,
   integrationKey: string,
-): Promise<Record<string, string>> {
+): Promise<{raw: string; fields: Record<string, string>}> {
   const url = new URL(pollurl);
   if (url.protocol !== "https:" || url.port || url.username || url.password ||
       !["www.paynow.co.zw","paynow.co.zw","staging.paynow.co.zw"].includes(url.hostname) ||
@@ -299,7 +302,11 @@ export async function pollPaynowStatus(
   const raw = await res.text();
   const verified = await verifyPaynowMessageHash(raw, integrationKey);
   if (!res.ok || !verified.ok) throw new Error("Paynow poll response hash invalid");
-  return verified.fields;
+  return {raw, fields:verified.fields};
+}
+
+export async function pollPaynowStatus(pollurl: string, integrationKey: string): Promise<Record<string,string>> {
+  return (await pollPaynowStatusRaw(pollurl,integrationKey)).fields;
 }
 
 export function isPaynowSuccessStatus(

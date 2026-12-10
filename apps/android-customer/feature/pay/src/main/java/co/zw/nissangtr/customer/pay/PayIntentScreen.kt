@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -44,6 +45,7 @@ fun PayIntentScreen(
     viewModel: PayIntentViewModel = viewModel(factory = PayIntentViewModel.factory(rpc)),
 ) {
     val state by viewModel.state.collectAsState()
+    val uriHandler = LocalUriHandler.current
     var payMethod by remember { mutableStateOf(ShopGtrPayMethod.ContiPay) }
 
     LaunchedEffect(initialInvoiceId) {
@@ -117,6 +119,17 @@ fun PayIntentScreen(
                 }
             }
 
+            if (payMethod == ShopGtrPayMethod.Paynow) {
+                item {
+                    OutlinedTextField(value=state.paynowAmount,onValueChange=viewModel::onPaynowAmountChange,
+                        label={Text("Part payment amount (leave blank for full balance)")},modifier=Modifier.fillMaxWidth(),
+                        singleLine=true,enabled=!state.busy)
+                }
+                state.paynowCheckoutUrl?.let { url -> item {
+                    PremiumPrimaryButton(text="Open secure Paynow checkout", onClick={uriHandler.openUri(url)},
+                        enabled=!state.busy, modifier=Modifier.fillMaxWidth())
+                } }
+            }
             if (payMethod == ShopGtrPayMethod.EcoCash) {
                 item {
                     OutlinedTextField(

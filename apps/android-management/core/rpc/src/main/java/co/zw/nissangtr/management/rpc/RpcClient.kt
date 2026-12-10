@@ -849,6 +849,8 @@ interface RpcClient {
     suspend fun addPosSplitPaymentLeg(sessionId: String, tender: String, amount: Double, requestId: String, externalReference: String?): PosSplitSession =
         throw UnsupportedOperationException("part payments need the live backend")
 
+    suspend fun startPosSplitPaynow(legId: String, orderId: String): String = throw UnsupportedOperationException("Paynow needs the live backend")
+
     /** The customer keeps only [items] (cart line id → qty); the server computes the total and posts. */
     suspend fun acceptPosSplitAffordableItems(sessionId: String, items: List<Pair<String, Double>>, notes: String?): PosSplitSession =
         throw UnsupportedOperationException("part payments need the live backend")

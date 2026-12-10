@@ -1,5 +1,5 @@
 /**
- * Paynow initiate — real provider when PAYNOW_INTEGRATION_ID + KEY set.
+ * Paynow initiate — currency-specific merchant selected from persisted settlement.
  * Staff JWT → create_paynow_intent; customer JWT + commerce_order_id (legacy sales_invoice_id also accepted) →
  * create_customer_paynow_intent. Settle stays webhook.
  * Local stub without secrets: PAYNOW_ALLOW_UNVERIFIED_LOCAL=1
@@ -11,12 +11,15 @@ import {
   defaultWebhookUrl,
   formatMoney2,
   initiatePaynowTransaction,
+  PaynowInitiationRejected,
+  sha256Hex,
   isLocalUnverifiedAllowed,
   jsonResponse,
   mergeRedirectMetadata,
   requireBearerJwt,
   stubCheckoutUrl,
 } from "../_shared/payment_edge.ts";
+import { PAYNOW_CURRENCIES, paynowMerchant, paynowSettlement } from "../_shared/paynow_currency.ts";
 
 export async function handle(req: Request): Promise<Response> {
   const cors = corsHeaders(req);
@@ -35,29 +38,17 @@ export async function handle(req: Request): Promise<Response> {
       );
     }
 
-    const integrationId = Deno.env.get("PAYNOW_INTEGRATION_ID")?.trim();
-    const integrationKey = Deno.env.get("PAYNOW_INTEGRATION_KEY")?.trim();
-    const secretsMissing = !integrationId || !integrationKey;
-    const localStub = isLocalUnverifiedAllowed("PAYNOW_ALLOW_UNVERIFIED_LOCAL");
-    if (secretsMissing) {
-      if (!localStub) {
-        return jsonResponse(
-          {
-            error:
-              "PAYNOW_INTEGRATION_ID / PAYNOW_INTEGRATION_KEY required (set PAYNOW_ALLOW_UNVERIFIED_LOCAL=1 for local stub only)",
-          },
-          503,
-          cors,
-        );
-      }
-      console.warn(
-        "paynow-initiate: secrets unset — local stub via PAYNOW_ALLOW_UNVERIFIED_LOCAL=1",
-      );
+    const secretsMissing = !PAYNOW_CURRENCIES.some(c => paynowMerchant(c));
+    const localStub = secretsMissing && isLocalUnverifiedAllowed("PAYNOW_ALLOW_UNVERIFIED_LOCAL");
+    if (secretsMissing && !localStub) {
+      return jsonResponse({ error: "Paynow merchant configuration unavailable" }, 503, cors);
     }
 
     const body = await req.json();
     const {
       external_ref,
+      pos_commerce_order_id,
+      pos_split_leg_id,
       method,
       amount,
       currency = "USD",
@@ -82,7 +73,7 @@ export async function handle(req: Request): Promise<Response> {
     if (!method) {
       return jsonResponse({ error: "method required" }, 400, cors);
     }
-    if (!customerOrderRef && (!external_ref || !amount)) {
+    if (!customerOrderRef && !pos_commerce_order_id && !pos_split_leg_id && (!external_ref || !amount)) {
       return jsonResponse(
         {
           error:
@@ -93,6 +84,18 @@ export async function handle(req: Request): Promise<Response> {
       );
     }
 
+    if (!localStub) {
+      if (typeof return_url !== "string" || !return_url.trim()) return jsonResponse({error:"Paynow return URL required"},400,cors);
+      try {
+    // The provider redirects only to the merchant storefront, never to a client-supplied origin.
+    const returnTarget = new URL(String(return_url));
+    if (returnTarget.protocol !== "https:" || returnTarget.username || returnTarget.password || returnTarget.port ||
+        !["nissangtrauto.co.zw","www.nissangtrauto.co.zw"].includes(returnTarget.hostname) ||
+        returnTarget.pathname !== "/checkout/return") {
+      return jsonResponse({error:"Invalid Paynow return URL"},400,cors);
+    }
+      } catch { return jsonResponse({error:"Invalid Paynow return URL"},400,cors); }
+    }
     const pMetadata = mergeRedirectMetadata(metadata, {
       return_url,
       cancel_url,
@@ -106,7 +109,20 @@ export async function handle(req: Request): Promise<Response> {
       { global: { headers: { Authorization: authHeader } } },
     );
 
-    const { data, error } = customerOrderRef
+    if ([customerOrderRef, pos_commerce_order_id, pos_split_leg_id].filter(Boolean).length > 1) {
+      return jsonResponse({error:"Specify one payment target"},400,cors);
+    }
+    const { data, error } = pos_split_leg_id
+      ? await supabase.rpc("create_pos_split_paynow_intent", {
+        p_leg_id: pos_split_leg_id, p_method: method,
+        p_external_ref: `PN-SPLIT-${pos_split_leg_id}`, p_metadata: pMetadata,
+      })
+      : pos_commerce_order_id
+      ? await supabase.rpc("create_pos_paynow_intent", {
+        p_order_id: pos_commerce_order_id, p_method: method,
+        p_external_ref: external_ref ?? `PN-POS-${crypto.randomUUID()}`, p_metadata: pMetadata,
+      })
+      : customerOrderRef
       ? await supabase.rpc("create_customer_paynow_intent", {
           p_sales_invoice_id: customerOrderRef,
           p_method: method,
@@ -158,7 +174,7 @@ export async function handle(req: Request): Promise<Response> {
     // Load intent for reference + amount (customer path may auto-generate both).
     const { data: intent, error: intentErr } = await supabase
       .from("paynow_payment_intents")
-      .select("external_ref, amount, currency")
+      .select("external_ref, amount, currency, settlement_currency, settlement_amount, status")
       .eq("id", intentId)
       .maybeSingle();
 
@@ -173,6 +189,14 @@ export async function handle(req: Request): Promise<Response> {
       );
     }
 
+    if (intent.status && !["pending","authorized"].includes(intent.status)) {
+      return jsonResponse({error:"Payment intent is no longer pending"},409,cors);
+    }
+    const settlement = paynowSettlement(intent);
+    if (!settlement) return jsonResponse({ error: "Invalid persisted Paynow settlement" }, 409, cors);
+    const merchant = paynowMerchant(settlement.currency);
+    if (!merchant) return jsonResponse({ error: "Paynow unavailable for selected settlement currency" }, 503, cors);
+
     const browserReturn =
       typeof return_url === "string" && return_url.trim()
         ? return_url.trim()
@@ -185,15 +209,28 @@ export async function handle(req: Request): Promise<Response> {
       );
     }
 
+    const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const {data: claim, error: claimError} = await admin.from("paynow_provider_sessions").upsert({
+      intent_id: intentId, state:"initiating", currency:settlement.currency, amount:settlement.amount,
+    }, {onConflict:"intent_id",ignoreDuplicates:true}).select("intent_id").maybeSingle();
+    if (claimError) return jsonResponse({error:"Payment session storage unavailable"},503,cors);
+    if (!claim) {
+      const {data: existing,error: existingError} = await admin.from("paynow_provider_sessions")
+        .select("state,checkout_url,currency,amount").eq("intent_id",intentId).maybeSingle();
+      if (!existingError && existing?.state === "ready" && existing.currency === settlement.currency &&
+          formatMoney2(existing.amount) === formatMoney2(settlement.amount) && existing.checkout_url) {
+        return jsonResponse({intent_id:intentId,status:"pending",checkout_url:existing.checkout_url,stub:false,reused:true},200,cors);
+      }
+      return jsonResponse({error:"Existing payment session requires reconciliation; do not start another payment",intent_id:intentId},409,cors);
+    }
     // Never trust client result_url for PSP webhook registration.
     const resultUrl = defaultWebhookUrl("paynow-webhook");
 
     try {
       const initiated = await initiatePaynowTransaction({
-        integrationId: integrationId!,
-        integrationKey: integrationKey!,
+        ...merchant,
         reference: intent.external_ref,
-        amount: formatMoney2(intent.amount),
+        amount: formatMoney2(settlement.amount),
         additionalinfo:
           typeof additionalinfo === "string" && additionalinfo.trim()
             ? additionalinfo.trim()
@@ -214,6 +251,17 @@ export async function handle(req: Request): Promise<Response> {
             : undefined,
       });
 
+      const checkout = new URL(initiated.browserurl);
+      const poll = new URL(initiated.pollurl);
+      const allowedHost = (u: URL) => u.protocol === "https:" && !u.port && !u.username && !u.password &&
+        ["www.paynow.co.zw","paynow.co.zw","staging.paynow.co.zw"].includes(u.hostname);
+      if (!allowedHost(checkout) || !allowedHost(poll) || !/^\/interface\/checkpayment\/?$/i.test(poll.pathname)) {
+        throw new Error("Invalid provider URL");
+      }
+      const {data: saved,error: stored} = await admin.from("paynow_provider_sessions").update({
+        state:"ready", checkout_url:checkout.href, poll_url:poll.href, updated_at:new Date().toISOString(),
+      }).eq("intent_id",intentId).eq("state","initiating").select("intent_id").maybeSingle();
+      if (stored || !saved) throw new Error("Could not persist provider session");
       return jsonResponse(
         {
           intent_id: data,
@@ -229,8 +277,22 @@ export async function handle(req: Request): Promise<Response> {
         cors,
       );
     } catch (providerErr) {
+      if (providerErr instanceof PaynowInitiationRejected) {
+        const {error: rejected}=await admin.rpc("mark_paynow_settled",{
+          p_external_ref:intent.external_ref,p_payload_hash:await sha256Hex(`paynow-initiation-rejected:${intentId}`),
+          p_provider_ref:null,p_allocations:null,p_settlement_currency:null,p_settlement_amount:null,
+          p_settlement_exchange_rate:null,p_success:false,p_failure_reason:"Paynow rejected initiation",
+        });
+        if (!rejected) {
+          await admin.from("paynow_provider_sessions").update({state:"terminal",last_status:"Rejected",updated_at:new Date().toISOString()}).eq("intent_id",intentId).eq("state","initiating");
+          return jsonResponse({error:"Paynow rejected the payment request; no payment was confirmed",intent_id:intentId},422,cors);
+        }
+      }
+      // An ambiguous initiation must never create a second external transaction on retry.
+      await admin.from("paynow_provider_sessions").update({state:"uncertain",updated_at:new Date().toISOString()})
+        .eq("intent_id",intentId).eq("state","initiating");
       return jsonResponse(
-        { error: String(providerErr), intent_id: data },
+        { error: "Paynow initiation could not be confirmed; reconcile before retrying", intent_id: data },
         502,
         cors,
       );

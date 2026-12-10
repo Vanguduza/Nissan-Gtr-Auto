@@ -127,6 +127,8 @@ export function SplitPanel({ pos, onCancelled }: { pos: PosStore; onCancelled: (
   const [cashGiven, setCashGiven] = useState("");
   const [reducing, setReducing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [paynowLink,setPaynowLink] = useState<{legId:string;url:string}|null>(null);
+  const paynowLeg=session.legs.find(l=>l.tender==="paynow" && ["planned","pending","unknown"].includes(l.status));
   // Each step starts at the server's remaining balance (Blueprint §9.4: the balance is the step header).
   useEffect(() => {
     setAmount(String(session.availableToAllocate));
@@ -140,6 +142,7 @@ export function SplitPanel({ pos, onCancelled }: { pos: PosStore; onCancelled: (
     cash: null,
     bank: null,
     store_credit: registered ? null : "Choose the customer first: store credit is theirs.",
+    paynow: pos.providers?.paynow ?? null,
   };
 
   return (
@@ -159,7 +162,15 @@ export function SplitPanel({ pos, onCancelled }: { pos: PosStore; onCancelled: (
         </p>
       ) : null}
 
-      {open && session.availableToAllocate > 0 && !reducing && !cancelling ? (
+      {paynowLeg ? <div className={styles.statusBanner}>
+        <strong>Paynow part · {formatMoney(paynowLeg.amount,currency)}</strong>
+        <p>Do not record another tender until this part is confirmed or definitively cancelled.</p>
+        <button type="button" className={styles.primaryButton} disabled={pos.busy} onClick={async()=>{
+          const url=await pos.startSplitPaynow(paynowLeg.id);if(url)setPaynowLink({legId:paynowLeg.id,url});
+        }}>{paynowLeg.status==="planned"?"Create Paynow checkout":"Recover Paynow checkout"}</button>
+        {paynowLink?.legId===paynowLeg.id ? <a href={paynowLink.url} target="_blank" rel="noopener noreferrer" className={styles.softButton}>Open secure Paynow checkout</a>:null}
+      </div>:null}
+      {open && !paynowLeg && session.availableToAllocate > 0 && !reducing && !cancelling ? (
         <>
           <h3 className={styles.panelTitle} style={{ fontSize: 15, marginTop: 14 }}>
             Take the next part
@@ -179,7 +190,7 @@ export function SplitPanel({ pos, onCancelled }: { pos: PosStore; onCancelled: (
                 {reasons[t] ? <span className={styles.muted}>{reasons[t]}</span> : null}
               </button>
             ))}
-            {(["ecocash", "paynow", "contipay"] as const).map((p) => (
+            {(["ecocash", "contipay"] as const).map((p) => (
               <button key={p} type="button" role="radio" aria-checked={false} className={styles.tenderCard} disabled>
                 <span className={styles.listTitle}>{tenderLabel(p)}</span>
                 <span className={styles.muted}>{pos.providers?.[p] ?? "Not available for part payments yet: take it as the whole payment."}</span>

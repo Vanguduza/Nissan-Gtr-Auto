@@ -1242,6 +1242,30 @@ export function usePos(gateway: PosGateway, userId: string | null = null) {
     [gateway, guardOnline, split, applySplit],
   );
 
+  const startSplitPaynow = useCallback(async (legId: string): Promise<string | null> => {
+    if (!split || !guardOnline()) return null;
+    setBusy(true);
+    try {
+      const result = await gateway.startSplitPaynow(legId,split.orderId);
+      const next = await gateway.getSplit(split.sessionId);
+      if(next.ok) await applySplit(next.data);
+      if(!result.ok){setError(result.error);return null;}
+      return result.data;
+    } finally {setBusy(false);}
+  },[split,gateway,guardOnline,applySplit]);
+
+  const pendingSplitId = split?.legs.some(l=>l.tender==="paynow" && ["pending","unknown"].includes(l.status)) ? split.sessionId : null;
+  useEffect(()=>{
+    if(!pendingSplitId) return;
+    let stopped=false, inFlight=false;
+    const timer=window.setInterval(async()=>{
+      if(stopped||inFlight) return; inFlight=true;
+      try {const result=await gateway.getSplit(pendingSplitId);if(!stopped&&result.ok)await applySplit(result.data);}
+      finally {inFlight=false;}
+    },3000);
+    return ()=>{stopped=true;window.clearInterval(timer);};
+  },[pendingSplitId,gateway,applySplit]);
+
   /** The customer keeps only what is paid for: the server works out the reduced basket and posts it. */
   const reduceBasket = useCallback(
     async (items: Array<{ cartLineId: string; qty: number }>, notes: string | null): Promise<ReceiptDocument | null> => {
@@ -1635,6 +1659,7 @@ export function usePos(gateway: PosGateway, userId: string | null = null) {
     split,
     startSplit,
     addSplitPart,
+    startSplitPaynow,
     reduceBasket,
     cancelSplit,
     retrySplitFinalization,

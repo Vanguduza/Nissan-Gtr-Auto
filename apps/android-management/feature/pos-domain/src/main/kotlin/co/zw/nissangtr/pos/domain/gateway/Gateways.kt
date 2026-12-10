@@ -329,6 +329,7 @@ interface SplitPaymentGateway {
     suspend fun find(orderId: String): PosResult<SplitSession?>
     suspend fun start(orderId: String): PosResult<SplitSession>
     suspend fun addPart(sessionId: String, tender: SplitTender, amount: Money, requestId: String, reference: String?): PosResult<SplitSession>
+    suspend fun startPaynow(legId: String, orderId: String): PosResult<String> = PosResult.Err(PosError.BusinessRule("split_provider_unavailable", ""))
     /** The customer keeps only [items] (cart line id → qty); the server computes the total and posts. */
     suspend fun reduceBasket(sessionId: String, items: List<Pair<String, Double>>, notes: String?): PosResult<SplitSession>
     suspend fun cancel(sessionId: String, reason: String, feePolicy: RefundFeePolicy): PosResult<SplitSession>

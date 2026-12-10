@@ -1075,7 +1075,7 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
       if (provider === "ecocash") body.payer_msisdn = params.msisdn;
       else {
         body.method = params.method;
-        body.return_url = params.returnUrl;
+        body.return_url = provider === "paynow" ? `https://nissangtrauto.co.zw/checkout/return?order=${encodeURIComponent(orderId)}` : params.returnUrl;
         body.cancel_url = params.returnUrl;
         if (params.msisdn) {
           body.phone = params.msisdn;
@@ -1174,6 +1174,14 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
       });
       if (error || !data) return fail(error, "The part payment was not recorded.");
       return { ok: true, data: splitFromRow((data as Record<string, unknown>).session as Record<string, unknown>) };
+    },
+
+    async startSplitPaynow(legId, orderId) {
+      const { data, error } = await client.functions.invoke("paynow-initiate", {body:{
+        pos_split_leg_id:legId,method:"ecocash",return_url:`https://nissangtrauto.co.zw/checkout/return?order=${encodeURIComponent(orderId)}`,
+      }});
+      if(error || typeof data?.checkout_url!=="string") return fail(error,"Paynow part not confirmed. Reopen the same part or reconcile before taking another payment.");
+      return {ok:true,data:data.checkout_url};
     },
 
     async acceptReducedBasket(sessionId, items, notes) {

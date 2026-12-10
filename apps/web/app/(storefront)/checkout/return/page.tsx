@@ -19,11 +19,9 @@ export default async function CheckoutReturnPage({
 
   return (
     <div className={styles.page}>
-      <h1 className={styles.title}>Payment received</h1>
+      <h1 className={styles.title}>Checking payment status</h1>
       <p className={styles.lede}>
-        Thanks — if you completed checkout with ContiPay or Paynow, settlement
-        is still confirming via webhook. Your order status will update once the
-        payment posts.
+        Returning from the payment provider does not confirm payment. Your order will show the confirmed status once the provider payment is verified and posted.
       </p>
       <p className={styles.muted}>
         Do not refresh the payment provider page. You can safely leave this

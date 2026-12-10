@@ -153,6 +153,7 @@ interface RpcClient {
         salesInvoiceId: String,
         method: PaynowMethod = PaynowMethod.ECOCASH,
         metadataJson: String = "{}",
+        amount: Double? = null,
     ): PaymentIntentResult
 
     /** EcoCash direct C2B — not ContiPay/Paynow. */

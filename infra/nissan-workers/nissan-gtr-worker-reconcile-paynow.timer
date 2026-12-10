@@ -1,0 +1,11 @@
+[Unit]
+Description=Nissan GTR Paynow recovery (only due sessions are polled)
+
+[Timer]
+OnCalendar=*-*-* *:00/5:00 Africa/Harare
+Persistent=true
+AccuracySec=1min
+Unit=nissan-gtr-worker@reconcile-paynow.service
+
+[Install]
+WantedBy=timers.target

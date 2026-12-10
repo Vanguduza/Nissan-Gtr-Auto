@@ -3561,6 +3561,16 @@ class SupabaseRpcClient(
         return splitFrom(o["session"] as? JsonObject ?: error("part payment was not recorded"))
     }
 
+    override suspend fun startPosSplitPaynow(legId: String, orderId: String): String {
+        val body = buildJsonObject { put("pos_split_leg_id", legId); put("method", "ecocash"); put("return_url", "https://nissangtrauto.co.zw/checkout/return?order=$orderId") }
+        val response = client.functions.invoke("paynow-initiate") { setBody(body) }.bodyAsText()
+        val obj = Json.parseToJsonElement(response) as? JsonObject ?: error("Invalid Paynow response")
+        val url = obj["checkout_url"]?.jsonPrimitive?.contentOrNull ?: error("Paynow checkout unavailable; reconcile the existing part")
+        val uri = java.net.URI(url)
+        require(uri.scheme == "https" && uri.host in listOf("paynow.co.zw", "www.paynow.co.zw", "staging.paynow.co.zw") && uri.userInfo == null && uri.port == -1)
+        return url
+    }
+
     override suspend fun acceptPosSplitAffordableItems(sessionId: String, items: List<Pair<String, Double>>, notes: String?) = splitRpc(
         "accept_pos_split_affordable_items",
         buildJsonObject {
