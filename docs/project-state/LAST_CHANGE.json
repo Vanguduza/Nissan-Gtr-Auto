@@ -1,18 +1,22 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/hybrid-waha-transport-20261210",
-  "change_id": "d70d608321948bd85343",
+  "change_id": "1e9865b4e9720345d3f0",
   "changed_files": [
-    ".github/workflows/hybrid-native-media.yml",
-    "services/whatsapp-native-media/deno_benchmark.ts"
+    "supabase/config.toml",
+    "supabase/functions/_shared/waha_inbox_sink.ts",
+    "supabase/functions/_shared/waha_inbox_sink_test.ts",
+    "supabase/functions/waha-webhook/index.ts",
+    "supabase/migrations/20261210223146_waha_durable_event_inbox.sql",
+    "supabase/tests/waha_event_inbox_concurrent.pgbench",
+    "supabase/tests/waha_event_inbox_contract.sql"
   ],
-  "diff_sha256": "d70d608321948bd85343286a929ec68d5bed1f6bd5fab8c607f28763f70a3bfb",
+  "diff_sha256": "1e9865b4e9720345d3f081ca4fab7235eb99b203b4ea881f4e738d5743d17f05",
   "domains": [
-    "ci",
-    "repository"
+    "backend"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-10T22:28:50.371369+00:00",
+  "recorded_at_utc": "2026-12-10T22:41:09.952909+00:00",
   "schema_version": 2,
-  "source_parent": "a7eb22eda2afc8cdb710b8d70e46c47eba7aa7c8"
+  "source_parent": "137066968bd04debbd4336226a78ea3ac4d264e9"
 }
