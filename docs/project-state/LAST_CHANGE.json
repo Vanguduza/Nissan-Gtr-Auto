@@ -1,17 +1,28 @@
 {
   "actor": "ubuntu",
-  "branch_at_record": "fix/paynow-systemd-credentials-20261210",
-  "change_id": "677056e00e5b90f6919b",
+  "branch_at_record": "feature/rbz-rate-sync-20261210",
+  "change_id": "daa7addc8a8740f257ba",
   "changed_files": [
+    ".github/workflows/payment-security.yml",
+    "docs/migration/self-hosted-edge-additions.json",
+    "infra/nissan-workers/README.md",
+    "infra/nissan-workers/nissan-gtr-worker-refresh-zig-exchange-rate.timer",
     "infra/nissan-workers/runner.py",
-    "scripts/tests/test_native_worker_scheduler.py"
+    "scripts/tests/test_native_worker_scheduler.py",
+    "supabase/config.toml",
+    "supabase/functions/refresh-zig-exchange-rate/handler.ts",
+    "supabase/functions/refresh-zig-exchange-rate/handler_test.ts",
+    "supabase/functions/refresh-zig-exchange-rate/index.ts"
   ],
-  "diff_sha256": "677056e00e5b90f6919b4b30671667571219bfb27882bc53771ac4a589a4985f",
+  "diff_sha256": "daa7addc8a8740f257ba3c7f674634effcd32879675f684a37fd1f265711027d",
   "domains": [
+    "backend",
+    "ci",
+    "documentation",
     "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-10T09:30:54.013251+00:00",
+  "recorded_at_utc": "2026-12-10T09:43:12.125264+00:00",
   "schema_version": 2,
-  "source_parent": "3ce73413e8c80889086061830599920261ba0edd"
+  "source_parent": "8741fcf8f3504d6d3ed52f11998e48b800e6f023"
 }

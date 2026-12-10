@@ -26,6 +26,7 @@ PROJECT = "53d39b5d-bf19-4cf1-9a5b-0904192d90d1"
 ZONE = ZoneInfo("Africa/Harare")
 MAX_RESPONSE = 1024 * 1024
 JOBS = {
+    "refresh-zig-exchange-rate": ("refresh-zig-exchange-rate", {}, "*-*-* *:00/30:00 Africa/Harare", "half-hour"),
     "reconcile-paynow": ("paynow-webhook", {"reconcile":True}, "*-*-* *:00/5:00 Africa/Harare", "five-minutes"),
     "process-sms-outbox": ("process-sms-outbox", {"limit":50}, "*-*-* *:00/5:00 Africa/Harare", "five-minutes"),
     "process-customer-receipts": ("process-customer-receipts", {"limit":50}, "*-*-* *:02/5:00 Africa/Harare", "five-minutes-offset"),
@@ -92,6 +93,8 @@ def private_text(path, *, public=False):
 
 def slot_key(kind, instant):
     local=instant.astimezone(ZONE)
+    if kind=="half-hour":
+        return local.replace(minute=local.minute//30*30,second=0,microsecond=0).isoformat()
     if kind in ("five-minutes","five-minutes-offset"):
         offset=2 if kind.endswith("offset") else 0
         shifted=local-dt.timedelta(minutes=offset)
@@ -117,6 +120,14 @@ def count(value):
 def outcome(job, response):
     require(isinstance(response,dict) and not response.get("error") and response.get("stub") is not True,
             "Worker error or stub response")
+    if job=="refresh-zig-exchange-rate":
+        status=response.get("status"); updated=response.get("updated")
+        require(response.get("stub") is False and status in ("updated","unchanged","newer_rate_retained","source_unavailable") and type(updated) is bool and updated==(status=="updated"),"Invalid FX refresh receipt")
+        summary={"status":status,"updated":updated}
+        if status!="source_unavailable":
+            require(isinstance(response.get("date"),str) and bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}",response["date"])) and type(response.get("rate")) in (int,float) and response["rate"]>0,"Missing official FX quote")
+            summary.update(date=response["date"],rate=response["rate"])
+        return summary,True
     if job=="reconcile-paynow":
         require(response.get("stub") is False,"Missing real Paynow recovery receipt")
         checked,resolved,pending,failed,review=(count(response.get(k)) for k in ("checked","resolved","pending","failed","review"))

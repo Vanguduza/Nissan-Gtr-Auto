@@ -63,3 +63,7 @@ Offline verification:
 
 The test uses synthetic credentials and a mock transport only. No real provider
 messages, payroll funding or production configuration are tested or activated.
+
+## Official RBZ exchange rate refresh
+
+The `refresh-zig-exchange-rate` timer checks the official RBZ USD/ZWG interbank AVG (midpoint) at :00 and :30 CAT. Publication dates are retained; the last valid rate remains available over weekends or source failures. Source errors are reported as `source_unavailable`, not as updates. The worker rejects future dates, conflicting quotes, invalid midpoints and sources more than seven days old. It never backdates a newer ERP rate or writes the same official quote twice. A new dated official rate replaces the applicable daily rate; prior payment and invoice settlement snapshots are unchanged. Inspect the latest receipt and source date when diagnosing stale rates.
