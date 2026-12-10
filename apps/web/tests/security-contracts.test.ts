@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { safeAuthNextPath } from "../lib/auth-next.ts";
+import { completeOAuthCallbackSession } from "../lib/auth-oauth-callback.ts";
 import { publicSiteUrl } from "../lib/site-url.ts";
 import { canAccessPath, postLoginPath } from "../lib/staff-auth.ts";
 import { evaluateStaffIdleLock, parseStaffIdleLockPersisted } from "../lib/staff-idle-lock-state.ts";
@@ -55,4 +56,69 @@ test("checkout retry retains one idempotency identity per cart", () => {
 test("nonlocal callback origins use HTTPS", () => {
   assert.equal(publicSiteUrl("http://nissangtrauto.co.zw"), "https://nissangtrauto.co.zw");
   assert.equal(publicSiteUrl("http://127.0.0.1:3000"), "http://127.0.0.1:3000");
+});
+
+test("OAuth callback tolerates auto-exchanged PKCE sessions without failing", async () => {
+  let exchangeCalls = 0;
+  const alreadyExchanged = await completeOAuthCallbackSession(
+    {
+      getSession: async () => ({ data: { session: { user: { id: "u1" } } } }),
+      exchangeCodeForSession: async () => {
+        exchangeCalls++;
+        return { error: null };
+      },
+    },
+    "auth-code-1",
+  );
+  assert.deepEqual(alreadyExchanged, { ok: true });
+  assert.equal(exchangeCalls, 0);
+
+  let racedCalls = 0;
+  const raced = await completeOAuthCallbackSession(
+    {
+      getSession: async () => ({
+        data: { session: racedCalls++ === 0 ? null : { user: { id: "u2" } } },
+      }),
+      exchangeCodeForSession: async () => ({
+        error: { message: "PKCE code verifier not found in storage." },
+      }),
+    },
+    "auth-code-2",
+  );
+  assert.deepEqual(raced, { ok: true });
+
+  const unexchanged = await completeOAuthCallbackSession(
+    {
+      getSession: async () => ({ data: { session: null } }),
+      exchangeCodeForSession: async (c) => {
+        assert.equal(c, "auth-code-3");
+        return { error: null };
+      },
+    },
+    "auth-code-3",
+  );
+  assert.deepEqual(unexchanged, { ok: true });
+
+  const invalid = await completeOAuthCallbackSession(
+    {
+      getSession: async () => ({ data: { session: null } }),
+      exchangeCodeForSession: async () => ({
+        error: { message: "Invalid auth code" },
+      }),
+    },
+    "bad-code",
+  );
+  assert.deepEqual(invalid, { ok: false, error: "Invalid auth code" });
+
+  const missing = await completeOAuthCallbackSession(
+    {
+      getSession: async () => ({ data: { session: null } }),
+      exchangeCodeForSession: async () => ({ error: null }),
+    },
+    null,
+  );
+  assert.deepEqual(missing, {
+    ok: false,
+    error: "No auth code or session. Try signing in again from /login.",
+  });
 });
