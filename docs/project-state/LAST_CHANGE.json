@@ -1,16 +1,18 @@
 {
   "actor": "ubuntu",
-  "branch_at_record": "feature/storefront-unified-hero-20261210",
-  "change_id": "23d830b6220caa83f053",
+  "branch_at_record": "fix/storefront-embedding-observability-20261210",
+  "change_id": "036f3d2c81cb9dfbd636",
   "changed_files": [
-    "scripts/tests/test_native_worker_scheduler.py"
+    "supabase/functions/storefront-assistant/embedding.ts",
+    "supabase/functions/storefront-assistant/indexer.ts",
+    "supabase/functions/storefront-assistant/indexer_test.ts"
   ],
-  "diff_sha256": "23d830b6220caa83f0532bd76ede05017afb9c34c67ef9fee42c1d664ccd926d",
+  "diff_sha256": "036f3d2c81cb9dfbd6369eea6db97ba716c4ec2d5a4317d8b2f62d998228c98e",
   "domains": [
-    "repository"
+    "backend"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-10T15:40:39.516610+00:00",
+  "recorded_at_utc": "2026-12-10T15:56:56.926408+00:00",
   "schema_version": 2,
-  "source_parent": "acc13bf51433cca556cb2adc2822ed5e4699d476"
+  "source_parent": "08f877732eae19a0af75851dd25d332bcf314eba"
 }

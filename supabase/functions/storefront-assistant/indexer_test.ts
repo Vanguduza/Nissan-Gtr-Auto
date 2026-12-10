@@ -29,7 +29,7 @@ async function fixture(fn:(s:State)=>Promise<void>){
   }
   if(url.hostname==="generativelanguage.googleapis.com"&&url.pathname.endsWith(":embedContent")){
    s.embeds++;const body=await req.json();
-   assertEquals(body.outputDimensionality,768);
+   assertEquals(body.output_dimensionality,768);
    if(body.content.parts.some((p:{inlineData?:unknown})=>p.inlineData))s.photo=true;
    return s.fail?new Response(null,{status:503}):json({embedding:{values:Array.from({length:768},(_,i)=>i===0?1:0)}});
   }
