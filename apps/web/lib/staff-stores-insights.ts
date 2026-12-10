@@ -94,7 +94,12 @@ export async function fetchStoresInsights(
   if (fromData) return { ok: true, data: fromData };
 
   if (edge.error) {
-    const msg = edge.error.message || "stores-insights failed";
+    const context = (edge.error as { context?: Response }).context;
+    const payload = context instanceof Response ? await context.json().catch(() => null) : null;
+    const recovered = parseStoresBody(payload);
+    if (recovered) return { ok: true, data: recovered };
+    const detail = asRecord(payload)?.error;
+    const msg = typeof detail === "string" && detail.length <= 300 ? detail : edge.error.message || "stores-insights failed";
     return { ok: false, error: msg };
   }
   return { ok: false, error: "stores-insights returned no KPI payload." };

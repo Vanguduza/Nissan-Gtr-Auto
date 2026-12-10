@@ -111,10 +111,10 @@ Deno.serve(async (req) => {
           directives: gen.directives,
           narrative: gen.narrative,
           gemini_used: false,
-          error: gen.error ?? "gemini_failed",
+          error: gen.error ?? "ai_directives_unavailable",
           directive_id: null,
         },
-        422,
+        200,
       );
     }
 
