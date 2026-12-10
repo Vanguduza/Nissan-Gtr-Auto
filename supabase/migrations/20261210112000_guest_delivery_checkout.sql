@@ -146,6 +146,19 @@ END; $$;
 REVOKE ALL ON FUNCTION public.checkout_guest_delivery(uuid,text,jsonb,numeric,text,text,uuid,text,text) FROM PUBLIC,authenticated;
 GRANT EXECUTE ON FUNCTION public.checkout_guest_delivery(uuid,text,jsonb,numeric,text,text,uuid,text,text) TO anon;
 
+-- The canonical invoice core does not copy the prepaid cart method. Preserve
+-- it for guest dispatch only, before the invoice is posted.
+CREATE FUNCTION private.attach_guest_delivery_payment_method() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ IF NEW.fulfillment_mode='dispatch' AND EXISTS(
+ SELECT 1 FROM private.guest_delivery_details d JOIN public.commerce_orders o ON o.id=d.order_id WHERE o.cart_id=NEW.cart_id
+ ) THEN NEW.delivery_payment_method:='prepay'; END IF;
+ RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION private.attach_guest_delivery_payment_method() FROM PUBLIC,anon,authenticated;
+CREATE TRIGGER guest_delivery_payment_method_on_invoice BEFORE INSERT ON public.sales_invoices FOR EACH ROW EXECUTE FUNCTION private.attach_guest_delivery_payment_method();
+
 -- Existing picking and delivery-note workflow creates the real job. Bind the
 -- immutable guest address when that job is created; assigned driver clients
 -- already display job notes. No anonymous access to addresses or jobs.
