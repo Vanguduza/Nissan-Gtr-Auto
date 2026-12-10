@@ -1,24 +1,23 @@
 {
-  "actor": "ubuntu",
-  "branch_at_record": "feature/rbz-rate-sync-20261210",
-  "change_id": "76cca5cfb10ba407c43b",
+  "actor": "chatgpt",
+  "branch_at_record": "feature/storefront-referrals-20261210",
+  "change_id": "1f39ebe5009cd8e22f6c",
   "changed_files": [
-    "docs/migration/self-hosted-edge-additions.json",
-    "infra/nissan-workers/README.md",
-    "infra/nissan-workers/nissan-gtr-worker-refresh-zig-exchange-rate.timer",
-    "infra/nissan-workers/runner.py",
-    "scripts/tests/test_native_worker_scheduler.py",
-    "supabase/functions/refresh-zig-exchange-rate/handler.ts",
-    "supabase/functions/refresh-zig-exchange-rate/handler_test.ts"
+    "apps/web/app/(account)/account/loyalty/page.tsx",
+    "apps/web/app/(staff)/staff/finance/page.tsx",
+    "apps/web/components/storefront-referral-panel.tsx",
+    "scripts/verify-database-baseline.py",
+    "supabase/migrations/20261210110000_storefront_referrals.sql",
+    "supabase/tests/storefront_referrals_smoke.sql"
   ],
-  "diff_sha256": "76cca5cfb10ba407c43bc61b27512e53d96445783f4adf90d6c29b8401e779d6",
+  "diff_sha256": "1f39ebe5009cd8e22f6c8ed872fcf1406a7fb30891f9edbc73fb2d29062dfc08",
   "domains": [
     "backend",
-    "documentation",
-    "repository"
+    "repository",
+    "web"
   ],
-  "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-10T09:45:53.279293+00:00",
+  "intent": "Implement opt-in referral programme with finance-configured reward policy, customer-owned code/claim, first paid invoice verification and idempotent loyalty-ledger awards",
+  "recorded_at_utc": "2026-12-10T09:54:32.196762+00:00",
   "schema_version": 2,
-  "source_parent": "544236bb0249274d7bbc79e09d3d26c6598edc4b"
+  "source_parent": "147ef126751e40c07d12e0df80c2ff4ac99c6ac4"
 }
