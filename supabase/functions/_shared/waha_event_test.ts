@@ -2,6 +2,7 @@ import { advanceWahaAck, verifyWahaEvent } from "./waha_event.ts";
 const cfg = {
   key: "synthetic-test-key-not-a-real-credential",
   session: "test",
+  accountId: "263700000001@c.us",
 };
 const now = 1800000000000;
 const envelope = {
@@ -9,6 +10,7 @@ const envelope = {
   timestamp: now,
   session: "test",
   engine: "GOWS",
+  me: { id: cfg.accountId },
   event: "message.ack",
   payload: {
     id: "true_12345678@lid_TEST",
@@ -140,7 +142,7 @@ Deno.test("ambiguous and restricted session events only hold", async () => {
       await verify({
         ...envelope,
         event: "session.status",
-        payload: { status: "WORKING", data },
+        payload: { name: "test", status: "WORKING", data },
       }),
       { kind: "hold", key: "test:evt_synthetic" },
     );
@@ -150,6 +152,7 @@ Deno.test("ambiguous and restricted session events only hold", async () => {
       ...envelope,
       event: "session.status",
       payload: {
+        name: "test",
         status: "WORKING",
         data: {
           reachoutTimelock: { isActive: false },
@@ -158,5 +161,55 @@ Deno.test("ambiguous and restricted session events only hold", async () => {
       },
     }),
     null,
+  );
+});
+
+Deno.test("signed acknowledgements from relinked or unknown accounts cannot update delivery", async () => {
+  for (const me of [null, {}, { id: "263700000002@c.us" }]) {
+    equal(await verify({ ...envelope, me }), null);
+    equal(
+      await verify({
+        ...envelope,
+        me,
+        event: "session.status",
+        payload: {
+          name: "test",
+          status: "WORKING",
+          data: {
+            reachoutTimelock: { isActive: false },
+            messageCapping: { cappingStatus: "NONE" },
+          },
+        },
+      }),
+      { kind: "hold", key: "test:evt_synthetic" },
+    );
+  }
+});
+Deno.test("status evidence from the signed me record cannot suppress a hold", async () => {
+  const clear = {
+    id: cfg.accountId,
+    reachoutTimelock: { isActive: false },
+    messageCapping: { cappingStatus: "NONE" },
+  };
+  const base = {
+    ...envelope,
+    me: clear,
+    event: "session.status",
+    payload: { name: "test", status: "WORKING", data: null },
+  };
+  equal(await verify(base), null);
+  equal(
+    await verify({
+      ...base,
+      payload: {
+        ...base.payload,
+        data: { reachoutTimelock: { isActive: true } },
+      },
+    }),
+    { kind: "hold", key: "test:evt_synthetic" },
+  );
+  equal(
+    await verify({ ...base, payload: { ...base.payload, name: "other" } }),
+    { kind: "hold", key: "test:evt_synthetic" },
   );
 });

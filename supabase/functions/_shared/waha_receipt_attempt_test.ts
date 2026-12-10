@@ -4,6 +4,7 @@ import {
   runWahaReceiptAttempt,
 } from "./waha_receipt_attempt.ts";
 import type { WahaResult } from "./waha_transport.ts";
+const identity = { session: "test", accountId: "263700000001@c.us" };
 function equal(a: unknown, b: unknown) {
   if (JSON.stringify(a) !== JSON.stringify(b)) {
     throw Error("Mismatch: " + JSON.stringify(a));
@@ -19,7 +20,7 @@ async function fixture() {
     id: "00000000-0000-4000-8000-000000000001",
     attempt: 1,
     provider: "waha_gows",
-    session: "test",
+    ...identity,
     recipient: "+263700000000",
     artifactSha256: sha,
     caption: "Synthetic receipt",
@@ -27,7 +28,8 @@ async function fixture() {
   const calls: string[] = [];
   let finished: WahaResult | undefined;
   const ports: ReceiptAttemptPorts = {
-    claim: async () => {
+    claim: async (requested) => {
+      equal(requested, identity);
       calls.push("claim");
       return claim;
     },
@@ -65,7 +67,7 @@ async function fixture() {
 }
 Deno.test("receipt verifies document then admits submits and completes once", async () => {
   const f = await fixture();
-  equal(await runWahaReceiptAttempt("test", f.ports), {
+  equal(await runWahaReceiptAttempt(identity, f.ports), {
     disposition: "submitted",
     messageId: "synthetic-id",
   });
@@ -75,7 +77,7 @@ Deno.test("receipt verifies document then admits submits and completes once", as
 Deno.test("wrong PDF digest cannot reach admission or transport", async () => {
   const f = await fixture();
   f.bytes[7] ^= 1;
-  equal(await runWahaReceiptAttempt("test", f.ports), {
+  equal(await runWahaReceiptAttempt(identity, f.ports), {
     disposition: "hold",
     reason: "ARTIFACT_NOT_VERIFIED",
   });
@@ -84,7 +86,7 @@ Deno.test("wrong PDF digest cannot reach admission or transport", async () => {
 Deno.test("revoked or unavailable admission never submits", async () => {
   const f = await fixture();
   f.ports.admit = async () => false;
-  equal(await runWahaReceiptAttempt("test", f.ports), {
+  equal(await runWahaReceiptAttempt(identity, f.ports), {
     disposition: "hold",
     reason: "ADMISSION_NOT_CONFIRMED",
   });
@@ -100,7 +102,7 @@ Deno.test("ambiguous transport error completes uncertain without retry", async (
     sends++;
     return Promise.reject(Error("synthetic timeout"));
   };
-  equal(await runWahaReceiptAttempt("test", f.ports), {
+  equal(await runWahaReceiptAttempt(identity, f.ports), {
     disposition: "uncertain",
     reason: "SUBMISSION_NOT_CONFIRMED",
   });
@@ -112,7 +114,7 @@ Deno.test("unconfirmed completion throws rather than retrying", async () => {
   f.ports.finish = async () => false;
   let failed = false;
   try {
-    await runWahaReceiptAttempt("test", f.ports);
+    await runWahaReceiptAttempt(identity, f.ports);
   } catch {
     failed = true;
   }
@@ -124,7 +126,7 @@ Deno.test("wrong session claim cannot load or submit", async () => {
   f.ports.claim = async () => ({ ...f.claim, session: "wrong" });
   let failed = false;
   try {
-    await runWahaReceiptAttempt("test", f.ports);
+    await runWahaReceiptAttempt(identity, f.ports);
   } catch {
     failed = true;
   }
@@ -134,7 +136,7 @@ Deno.test("wrong session claim cannot load or submit", async () => {
 Deno.test("empty queue performs no other work", async () => {
   const f = await fixture();
   f.ports.claim = async () => null;
-  equal(await runWahaReceiptAttempt("test", f.ports), "empty");
+  equal(await runWahaReceiptAttempt(identity, f.ports), "empty");
   equal(f.calls, []);
 });
 
@@ -144,7 +146,7 @@ Deno.test("submission without admission cannot be classified as confirmed", asyn
     disposition: "submitted",
     messageId: "synthetic-id",
   });
-  equal(await runWahaReceiptAttempt("test", f.ports), {
+  equal(await runWahaReceiptAttempt(identity, f.ports), {
     disposition: "uncertain",
     reason: "SUBMISSION_NOT_CONFIRMED",
   });
@@ -156,9 +158,22 @@ Deno.test("admission callback is consumable once per attempt", async () => {
     equal(await admit(), false);
     return { disposition: "submitted", messageId: "synthetic-id" };
   };
-  equal(await runWahaReceiptAttempt("test", f.ports), {
+  equal(await runWahaReceiptAttempt(identity, f.ports), {
     disposition: "submitted",
     messageId: "synthetic-id",
   });
   equal(f.calls.filter((c) => c === "admit").length, 1);
+});
+
+Deno.test("receipt claimed for a different account cannot load or send", async () => {
+  const f = await fixture();
+  f.ports.claim = async () => ({ ...f.claim, accountId: "263700000002@c.us" });
+  let failed = false;
+  try {
+    await runWahaReceiptAttempt(identity, f.ports);
+  } catch {
+    failed = true;
+  }
+  equal(failed, true);
+  equal(f.calls, []);
 });

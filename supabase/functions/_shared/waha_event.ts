@@ -1,4 +1,10 @@
 /** Authenticated event normalisation; caller must persist and deduplicate before side effects. */
+import {
+  matchesWahaAccount,
+  validWahaIdentity,
+  type WahaIdentity,
+} from "./waha_identity.ts";
+export type WahaWebhookConfig = Readonly<{ key: string } & WahaIdentity>;
 export type WahaAck = "provider_accepted" | "delivered" | "read";
 export type WahaEvent =
   | { kind: "ack"; key: string; messageId: string; stage: WahaAck }
@@ -29,12 +35,12 @@ export function advanceWahaAck(
 export async function authenticateWahaEvent(
   raw: Uint8Array,
   headers: Headers,
-  cfg: { key: string; session: string },
+  cfg: WahaWebhookConfig,
   now = Date.now(),
 ): Promise<Record<string, unknown> | null> {
   if (
     raw.length > MAX_WAHA_EVENT_BODY || cfg.key.length < 32 ||
-    !/^[a-zA-Z0-9_-]{1,64}$/.test(cfg.session) ||
+    !validWahaIdentity(cfg) ||
     headers.get("X-Webhook-Hmac-Algorithm") !== "sha512"
   ) return null;
   const sig = headers.get("X-Webhook-Hmac") ?? "";
@@ -73,24 +79,35 @@ export async function authenticateWahaEvent(
 /** Normalise only after authenticating the envelope. */
 export function normalizeAuthenticatedWahaEvent(
   event: Record<string, unknown>,
-  session: string,
+  identity: WahaIdentity,
 ): WahaEvent | null {
   try {
     const p = object(event.payload);
-    if (!p || event.session !== session || !validId(event.id)) return null;
-    const prefix = session + ":";
+    if (
+      !p || !validWahaIdentity(identity) ||
+      event.session !== identity.session || !validId(event.id)
+    ) return null;
+    const prefix = identity.session + ":";
+    const sameAccount = matchesWahaAccount(event.me, identity);
     if (event.event === "session.status") {
       // Connectivity or ambiguous status may only set a hold, never clear one.
       const data = object(p.data);
-      const lock = object(data?.reachoutTimelock);
-      const cap = object(data?.messageCapping);
+      const me = object(event.me);
+      const locks = [data?.reachoutTimelock, me?.reachoutTimelock].filter((v) =>
+        v != null
+      ).map(object);
+      const caps = [data?.messageCapping, me?.messageCapping].filter((v) =>
+        v != null
+      ).map(object);
+      // Contradictory, unknown or missing evidence never clears a hold.
       if (
-        p.status !== "WORKING" || lock?.isActive !== false ||
-        cap?.cappingStatus !== "NONE"
+        !sameAccount || p.name !== identity.session || p.status !== "WORKING" ||
+        !locks.length || !locks.every((lock) => lock?.isActive === false) ||
+        !caps.length || !caps.every((cap) => cap?.cappingStatus === "NONE")
       ) return { kind: "hold", key: prefix + event.id };
       return null;
     }
-    if (!validId(p.id)) return null;
+    if (!sameAccount || !validId(p.id)) return null;
     if (
       event.event === "message.ack" && p.fromMe === true &&
       typeof p.from === "string" && /^\d+@(c\.us|lid)$/.test(p.from) &&
@@ -138,11 +155,9 @@ export function normalizeAuthenticatedWahaEvent(
 export async function verifyWahaEvent(
   raw: Uint8Array,
   headers: Headers,
-  cfg: { key: string; session: string },
+  cfg: WahaWebhookConfig,
   now = Date.now(),
 ): Promise<WahaEvent | null> {
   const envelope = await authenticateWahaEvent(raw, headers, cfg, now);
-  return envelope
-    ? normalizeAuthenticatedWahaEvent(envelope, cfg.session)
-    : null;
+  return envelope ? normalizeAuthenticatedWahaEvent(envelope, cfg) : null;
 }

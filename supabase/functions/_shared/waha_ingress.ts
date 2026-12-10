@@ -3,6 +3,7 @@ import {
   MAX_WAHA_EVENT_BODY,
   normalizeAuthenticatedWahaEvent,
   type WahaEvent,
+  type WahaWebhookConfig,
 } from "./waha_event.ts";
 
 /** A production sink must atomically persist event and deduplication key before acknowledging. */
@@ -39,7 +40,7 @@ async function boundedBody(request: Request): Promise<Uint8Array | null> {
 /** Transport-neutral intake. No outbound send, network, or database dependency. */
 export async function acceptWahaWebhook(
   request: Request,
-  cfg: { key: string; session: string },
+  cfg: WahaWebhookConfig,
   persist: WahaEventSink,
   now = Date.now(),
 ): Promise<Response> {
@@ -60,7 +61,7 @@ export async function acceptWahaWebhook(
   if (raw === null) return reply(413);
   const envelope = await authenticateWahaEvent(raw, request.headers, cfg, now);
   if (!envelope) return reply(401);
-  const event = normalizeAuthenticatedWahaEvent(envelope, cfg.session);
+  const event = normalizeAuthenticatedWahaEvent(envelope, cfg);
   if (!event) return reply(204);
   try {
     const result = await persist(event);

@@ -1,4 +1,5 @@
 import type { WahaIntent, WahaResult } from "./waha_transport.ts";
+import { validWahaIdentity, type WahaIdentity } from "./waha_identity.ts";
 
 /** Offline orchestration contract; deliberately no DB client or network defaults. */
 export type ReceiptClaim = Readonly<{
@@ -6,12 +7,13 @@ export type ReceiptClaim = Readonly<{
   attempt: number;
   provider: "waha_gows";
   session: string;
+  accountId: string;
   recipient: string;
   artifactSha256: string;
   caption: string;
 }>;
 export type ReceiptAttemptPorts = {
-  claim(session: string): Promise<ReceiptClaim | null>;
+  claim(identity: WahaIdentity): Promise<ReceiptClaim | null>;
   /** Load only the bound artifact, with an enforced storage-side size limit. */
   load(claim: ReceiptClaim, maxBytes: number): Promise<Uint8Array>;
   /** Check current consent, claim, immutable binding and account admission. */
@@ -30,11 +32,12 @@ const uncertain = (): WahaResult => ({
   disposition: "uncertain",
   reason: "SUBMISSION_NOT_CONFIRMED",
 });
-function validClaim(c: ReceiptClaim, session: string): boolean {
+function validClaim(c: ReceiptClaim, identity: WahaIdentity): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
     c.id,
   ) && Number.isSafeInteger(c.attempt) && c.attempt > 0 &&
-    c.provider === "waha_gows" && c.session === session &&
+    c.provider === "waha_gows" && c.session === identity.session &&
+    c.accountId === identity.accountId &&
     /^\+[1-9]\d{7,14}$/.test(c.recipient) &&
     /^[a-f0-9]{64}$/.test(c.artifactSha256) && typeof c.caption === "string" &&
     c.caption.length <= 1024;
@@ -61,15 +64,15 @@ async function checkedDocument(
 }
 /** One exclusive claim, at most one submission, one exact completion attempt. */
 export async function runWahaReceiptAttempt(
-  session: string,
+  identity: WahaIdentity,
   ports: ReceiptAttemptPorts,
 ): Promise<"empty" | WahaResult> {
-  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(session)) {
-    throw Error("Invalid WAHA session");
+  if (!validWahaIdentity(identity)) {
+    throw Error("Invalid WAHA identity");
   }
-  const claim = await ports.claim(session);
+  const claim = await ports.claim(identity);
   if (!claim) return "empty";
-  if (!validClaim(claim, session)) {
+  if (!validClaim(claim, identity)) {
     throw Error("Invalid receipt claim; reconcile");
   }
   let result: WahaResult;

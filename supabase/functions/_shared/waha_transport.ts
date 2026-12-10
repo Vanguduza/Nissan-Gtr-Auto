@@ -1,6 +1,11 @@
 /** WAHA GOWS contract candidate. No production callers or default HTTP client. */
+import {
+  matchesWahaAccount,
+  validWahaIdentity,
+  type WahaIdentity,
+} from "./waha_identity.ts";
 export type WahaConfig = Readonly<
-  { origin: string; apiKey: string; session: string }
+  { origin: string; apiKey: string } & WahaIdentity
 >;
 export type HttpClient = (
   input: string,
@@ -120,7 +125,7 @@ export async function submitWahaCandidate(
     if (
       url.protocol !== "https:" || url.username || url.password ||
       url.pathname !== "/" || url.search || url.hash || !cfg.apiKey.trim() ||
-      !/^[a-zA-Z0-9_-]{1,64}$/.test(cfg.session)
+      !validWahaIdentity(cfg)
     ) throw Error("Invalid transport config");
     const request = payload(intent, cfg.session);
     const headers = {
@@ -143,6 +148,9 @@ export async function submitWahaCandidate(
       state.name !== cfg.session || state.status !== "WORKING" ||
       record(state.engine).engine !== "GOWS"
     ) return { disposition: "hold", reason: "SESSION_NOT_READY" };
+    if (!matchesWahaAccount(state.me, cfg)) {
+      return { disposition: "hold", reason: "ACCOUNT_IDENTITY_NOT_CONFIRMED" };
+    }
     const restriction = await get(sessionPath + "/timelock");
     if (restriction.isActive !== false) {
       return { disposition: "hold", reason: "RESTRICTION_OR_UNKNOWN" };

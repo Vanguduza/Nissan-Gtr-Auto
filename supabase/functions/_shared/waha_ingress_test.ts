@@ -3,12 +3,14 @@ import { MAX_WAHA_EVENT_BODY, type WahaEvent } from "./waha_event.ts";
 const cfg = {
   key: "synthetic-ingress-test-key-not-a-credential",
   session: "test",
+  accountId: "263700000001@c.us",
 };
 const now = 1800000000000;
 const envelope = {
   id: "evt_synthetic",
   session: "test",
   engine: "GOWS",
+  me: { id: cfg.accountId },
   timestamp: now,
   event: "message",
   payload: {
@@ -167,4 +169,19 @@ Deno.test("method and content-type guards", async () => {
     )).status,
     415,
   );
+});
+
+Deno.test("signed message from a different linked account never reaches the sink", async () => {
+  let writes = 0;
+  const response = await acceptWahaWebhook(
+    await request({ ...envelope, me: { id: "263700000002@c.us" } }),
+    cfg,
+    async () => {
+      writes++;
+      return "stored";
+    },
+    now,
+  );
+  equal(response.status, 204);
+  equal(writes, 0);
 });

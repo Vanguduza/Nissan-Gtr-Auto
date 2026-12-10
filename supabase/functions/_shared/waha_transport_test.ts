@@ -13,6 +13,7 @@ const cfg = {
   origin: "https://waha.invalid",
   apiKey: "synthetic-key",
   session: "test",
+  accountId: "263700000001@c.us",
 };
 const intent: WahaIntent = {
   recipient: "+263770000000",
@@ -39,6 +40,7 @@ function mock(overrides: Record<string, unknown> = {}, errorPost = false) {
         name: "test",
         status: "WORKING",
         engine: { engine: "GOWS" },
+        me: { id: cfg.accountId },
       },
       "/api/sessions/test/timelock": { isActive: false },
       "/api/sessions/test/capping": { cappingStatus: "NONE" },
@@ -225,4 +227,25 @@ Deno.test("admission runs after preflight and denial never sends", async () => {
   equal(result, { disposition: "hold", reason: "ADMISSION_NOT_CONFIRMED" });
   equal(admissions, 1);
   equal(m.calls.length, 3);
+});
+
+Deno.test("wrong or unknown linked account is held before admission", async () => {
+  for (const me of [null, {}, { id: "263700000002@c.us" }]) {
+    const m = mock({
+      "/api/sessions/test": {
+        name: "test",
+        status: "WORKING",
+        engine: { engine: "GOWS" },
+        me,
+      },
+    });
+    const result = await submitWahaCandidate(cfg, intent, m.http, async () => {
+      throw Error("unexpected admission");
+    });
+    equal(result, {
+      disposition: "hold",
+      reason: "ACCOUNT_IDENTITY_NOT_CONFIRMED",
+    });
+    equal(m.calls.map((c) => c.method), ["GET"]);
+  }
 });
