@@ -1,0 +1,169 @@
+/** WAHA GOWS contract candidate. No production callers or default HTTP client. */
+export type WahaConfig = Readonly<
+  { origin: string; apiKey: string; session: string }
+>;
+export type HttpClient = (
+  input: string,
+  init: RequestInit,
+) => Promise<Response>;
+export type WahaIntent = Readonly<{
+  recipient: string;
+  purpose: "transactional_receipt" | "requested_update" | "customer_support";
+  consentVerified: boolean;
+  content: { kind: "text"; text: string } | {
+    kind: "pdf";
+    bytes: Uint8Array;
+    filename: string;
+    caption: string;
+  };
+}>;
+export type WahaResult = { disposition: "submitted"; messageId: string } | {
+  disposition: "hold" | "uncertain";
+  reason: string;
+};
+const MAX_PDF = 2 * 1024 * 1024;
+const MAX_RESPONSE = 64 * 1024;
+const purposes = new Set([
+  "transactional_receipt",
+  "requested_update",
+  "customer_support",
+]);
+function record(v: unknown): Record<string, unknown> {
+  if (!v || typeof v !== "object" || Array.isArray(v)) {
+    throw Error("Invalid response");
+  }
+  return v as Record<string, unknown>;
+}
+async function readObject(response: Response) {
+  if (!response.ok || !response.body) {
+    await response.body?.cancel();
+    throw Error("Response unavailable");
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let size = 0, json = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_RESPONSE) throw Error("Response too large");
+      json += decoder.decode(value, { stream: true });
+    }
+    return record(JSON.parse(json + decoder.decode()));
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+function payload(
+  intent: WahaIntent,
+  session: string,
+): { path: string; body: object } {
+  if (
+    !intent.consentVerified || !purposes.has(intent.purpose) ||
+    !/^\+[1-9]\d{7,14}$/.test(intent.recipient)
+  ) throw Error("Intent not admitted");
+  const common = { session, chatId: intent.recipient.slice(1) + "@c.us" };
+  const content = intent.content;
+  if (content.kind === "text") {
+    if (!content.text.trim() || content.text.length > 4096) {
+      throw Error("Invalid text");
+    }
+    return { path: "/api/sendText", body: { ...common, text: content.text } };
+  }
+  if (
+    content.kind !== "pdf" || !content.bytes.length ||
+    content.bytes.length > MAX_PDF ||
+    !/^[a-zA-Z0-9_-]{1,80}\.pdf$/.test(content.filename) ||
+    content.caption.length > 1024 ||
+    new TextDecoder().decode(content.bytes.subarray(0, 5)) !== "%PDF-"
+  ) throw Error("Invalid document");
+  // Fixed chunk size keeps argument count bounded. No external media URL.
+  let binary = "";
+  for (let offset = 0; offset < content.bytes.length; offset += 8192) {
+    binary += String.fromCharCode(
+      ...content.bytes.subarray(offset, offset + 8192),
+    );
+  }
+  return {
+    path: "/api/sendFile",
+    body: {
+      ...common,
+      caption: content.caption,
+      file: {
+        filename: content.filename,
+        mimetype: "application/pdf",
+        data: btoa(binary),
+      },
+    },
+  };
+}
+/** Caller must own the durable outbox and exclusive send admission. No automatic retry or provider switch. */
+export async function submitWahaCandidate(
+  cfg: WahaConfig,
+  intent: WahaIntent,
+  http: HttpClient,
+): Promise<WahaResult> {
+  let attempted = false;
+  try {
+    const url = new URL(cfg.origin);
+    if (
+      url.protocol !== "https:" || url.username || url.password ||
+      url.pathname !== "/" || url.search || url.hash || !cfg.apiKey.trim() ||
+      !/^[a-zA-Z0-9_-]{1,64}$/.test(cfg.session)
+    ) throw Error("Invalid transport config");
+    const request = payload(intent, cfg.session);
+    const headers = {
+      "X-Api-Key": cfg.apiKey,
+      "Content-Type": "application/json",
+    };
+    const signal = AbortSignal.timeout(15000);
+    const get = async (path: string) =>
+      readObject(
+        await http(url.origin + path, {
+          headers,
+          signal,
+          method: "GET",
+          redirect: "error",
+        }),
+      );
+    const sessionPath = "/api/sessions/" + cfg.session;
+    const state = await get(sessionPath);
+    if (
+      state.name !== cfg.session || state.status !== "WORKING" ||
+      record(state.engine).engine !== "GOWS"
+    ) return { disposition: "hold", reason: "SESSION_NOT_READY" };
+    const restriction = await get(sessionPath + "/timelock");
+    if (restriction.isActive !== false) {
+      return { disposition: "hold", reason: "RESTRICTION_OR_UNKNOWN" };
+    }
+    const capping = await get(sessionPath + "/capping");
+    if (capping.cappingStatus !== "NONE") {
+      return { disposition: "hold", reason: "CAP_OR_UNKNOWN" };
+    }
+    if (signal.aborted) {
+      return { disposition: "hold", reason: "PREFLIGHT_EXPIRED" };
+    }
+    attempted = true;
+    const response = await readObject(
+      await http(url.origin + request.path, {
+        headers,
+        signal,
+        method: "POST",
+        redirect: "error",
+        body: JSON.stringify(request.body),
+      }),
+    );
+    const id = response.id;
+    if (typeof id !== "string" || !id.trim() || id.length > 512) {
+      throw Error("Missing message id");
+    }
+    return { disposition: "submitted", messageId: id };
+  } catch {
+    // No exception bodies, signed URLs, recipient identifiers or credentials escape.
+    return attempted
+      ? { disposition: "uncertain", reason: "SUBMISSION_NOT_CONFIRMED" }
+      : { disposition: "hold", reason: "PREFLIGHT_NOT_CONFIRMED" };
+  }
+}
