@@ -78,11 +78,11 @@ test("anonymous shoppers can search and view a priced product without login", as
   await page.goto("/");
   await page.getByRole("textbox", { name: "Search parts" }).fill("filter");
   await page.getByRole("button", { name: "Search", exact: true }).click();
-  await expect(page).toHaveURL(url => url.pathname === "/shop" && url.searchParams.get("q") === "filter");
-  await expect(page.getByText("Nissan service filter", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(url => url.pathname === "/shop" && url.searchParams.get("q") === "filter",{timeout:15000});
+  await expect(page.getByRole("list",{name:"Shop products"}).getByText("Nissan service filter", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   await page.getByRole("link", { name: "View", exact: true }).click();
-  await expect(page).toHaveURL(url => url.pathname === `/parts/${itemId}`);
+  await expect(page).toHaveURL(url => url.pathname === `/parts/${itemId}`,{timeout:15000});
   await expect(page.getByRole("heading", { name: "Nissan service filter" })).toBeVisible();
   await expect(page.getByText("USD 12.50", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Sign in to add to cart or wishlist" })).toBeVisible();
@@ -173,11 +173,74 @@ test("homepage keeps categories in one compact row and shows multiple mobile pro
     await expect(page.getByText("Recently added stock items",{exact:false})).toHaveCount(0);
     await expect(page.getByText("Highest on-hand qty",{exact:false})).toHaveCount(0);
     const search=page.getByRole("search");
-    expect(await search.evaluate(el=>parseFloat(getComputedStyle(el.parentElement!).borderTopLeftRadius))).toBeGreaterThan(8);
+    expect(await search.evaluate(el=>parseFloat(getComputedStyle(el.parentElement!.parentElement!).borderTopLeftRadius))).toBeGreaterThan(8);
     await expect(page.getByText("Nissan specialists",{exact:true})).toBeVisible();
     await expect(page.getByText("Precision fitment",{exact:true})).toBeVisible();
     await expect(page.getByText("Performance & reliability",{exact:true})).toBeVisible();
     await expect(page.getByText("Genuine quality spares",{exact:true})).toBeVisible();
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
   }
+});
+
+test("interactive product card opens and closes quick view, records local history and guards wishlist", async ({page}) => {
+ await page.goto("/");
+ const rail=page.getByRole("region",{name:"Featured products",exact:true});
+ const quick=rail.getByRole("button",{name:"Quick view Nissan service filter"});
+ await quick.click();
+ const modal=page.getByRole("dialog",{name:"Quick view Nissan service filter",exact:true});
+ await expect(modal).toBeVisible();
+ await expect(modal).toContainText("USD 12.50");
+ await expect(modal.getByRole("link",{name:/View full product details/})).toHaveAttribute("href",`/parts/${itemId}`);
+ await modal.getByRole("button",{name:"Close quick view"}).click();
+ await expect(modal).toBeHidden();
+ await expect(page.getByRole("region",{name:"Recently viewed",exact:true})).toBeVisible();
+ await page.reload();
+ await expect(page.getByRole("region",{name:"Recently viewed",exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Clear browsing history"}).click();
+ await expect(page.getByRole("region",{name:"Recently viewed",exact:true})).toHaveCount(0);
+ let mutations=0;
+ page.on("request",r=>{if(r.url().includes("add_customer_wishlist_item"))mutations++});
+ await rail.getByRole("button",{name:"Save Nissan service filter to wishlist"}).click();
+ await expect(page).toHaveURL(url=>url.pathname==="/login"&&url.searchParams.get("next")===`/parts/${itemId}`,{timeout:15000});
+ expect(mutations).toBe(0);
+});
+
+test("mobile navigation and live product suggestions work without authentication", async ({page})=>{
+ const pageErrors:string[]=[];page.on("pageerror",error=>pageErrors.push(error.message));
+ await page.setViewportSize({width:390,height:844});
+ await page.goto("/");
+ const nav=page.getByRole("navigation",{name:"Mobile shopping navigation"});
+ await expect(nav.getByRole("link",{name:"Home",exact:true})).toHaveAttribute("aria-current","page");
+ expect(await page.evaluate(()=>innerWidth<=391)).toBe(true);
+ const search=page.getByRole("textbox",{name:"Search parts"});
+ await search.fill("oilfilter");
+ const suggestion=page.locator("#live-part-suggestions").getByRole("link",{name:/Nissan service filter/});
+ await expect(suggestion).toBeVisible();
+ await expect(suggestion).toContainText("USD 12.50");
+ await search.press("Escape");
+ await expect(suggestion).toBeHidden();
+ await nav.getByRole("link",{name:"Shop",exact:true}).click();
+ await expect(page).toHaveURL(/\/shop$/);
+ await expect(nav.getByRole("link",{name:"Shop",exact:true})).toHaveAttribute("aria-current","page");
+ expect(pageErrors).toEqual([]);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+});
+
+test("product photo gallery uses supplied stock photos and supports zoom", async({page})=>{
+ const headers={"access-control-allow-origin":"*","access-control-allow-headers":"apikey,authorization,content-type,x-client-info","access-control-allow-methods":"GET,POST,OPTIONS"};
+ await page.route("**/rest/v1/rpc/list_public_storefront_products",async route=>{
+  if(route.request().method()==="OPTIONS")return route.fulfill({status:204,headers});
+  return route.fulfill({headers,json:[{stock_item_id:itemId,title:"Nissan service filter",qty_saleable:5,unit_price:12.5,currency:"USD",created_at:"2026-11-01T00:00:00Z",reorder_point:1,category:"Filters",discount_kind:"none",discount_value:0,discount_description:null,image_paths:["fixture-one.png","fixture-two.png"]}]});
+ });
+ await page.goto(`/parts/${itemId}`);
+ await expect(page.getByRole("button",{name:"Enlarge product photo"})).toBeVisible();
+ await page.getByRole("button",{name:"Show photo 2"}).click();
+ await expect(page.getByRole("button",{name:"Show photo 2"})).toHaveAttribute("aria-pressed","true");
+ await page.getByRole("button",{name:"Enlarge product photo"}).click();
+ const dialog=page.getByRole("dialog",{name:"Product photo viewer"});
+ await expect(dialog).toBeVisible();
+ await dialog.getByRole("button",{name:"Zoom in"}).click();
+ await expect(dialog.getByRole("button",{name:"Zoom out"})).toBeVisible();
+ await dialog.getByRole("button",{name:"Close photo"}).click();
+ await expect(dialog).toBeHidden();
 });

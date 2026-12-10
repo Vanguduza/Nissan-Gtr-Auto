@@ -32,3 +32,5 @@
     transform: none;
   }
 }
+
+@media(max-width:800px){.fab{z-index:101;bottom:calc(4.6rem + env(safe-area-inset-bottom));right:.65rem;min-height:44px;padding:.55rem .65rem;}}

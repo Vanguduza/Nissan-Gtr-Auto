@@ -4,7 +4,8 @@ import styles from "../page.module.css";
 
 export const metadata = { title: "Select vehicle" };
 
-export default function VehiclePage() {
+export default async function VehiclePage({searchParams}:{searchParams:Promise<{model?:string}>}) {
+  const {model}=await searchParams;
   return (
     <div className={styles.bandPad}>
       <div className={styles.sectionHead}>
@@ -14,7 +15,7 @@ export default function VehiclePage() {
           <Link href="/account/garage">My Account → My Garage</Link>.
         </p>
       </div>
-      <VehicleSelector />
+      <VehicleSelector initialModel={model} />
     </div>
   );
 }

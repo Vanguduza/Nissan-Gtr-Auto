@@ -7,7 +7,7 @@ import { garageLabel, listGarageVehicles, type GarageVehicleRow } from "@/lib/cu
 import { clearCustomerVehicle, loadCustomerVehicle, saveCustomerVehicle, CUSTOMER_SELECTED_VEHICLE_KEY } from "@/lib/customer-vehicle-session";
 import { listVehicleMaster, VehicleCascade, type SelectedFitmentVehicle } from "@/lib/vehicle-catalog";
 import { createWebClient } from "@/lib/supabase";
-import { Search } from "@/components/icons";
+import { DiscoverySearch } from "@/components/discovery-search";
 import styles from "./sticky-garage-bar.module.css";
 
 export function StickyGarageBar() {
@@ -17,7 +17,6 @@ export function StickyGarageBar() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [query, setQuery] = useState("");
   useEffect(() => {
     const refresh = () => setSelected(loadCustomerVehicle());
     refresh();
@@ -73,10 +72,7 @@ export function StickyGarageBar() {
             {message && <p role="status">{message}</p>}
           </div>}
         </div>
-        <form className={styles.search} action="/shop" method="get" role="search">
-          <input name="q" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search parts" aria-label="Search parts" />
-          <button type="submit" aria-label="Search"><Search size={21} aria-hidden /></button>
-        </form>
+        <DiscoverySearch />
       </div>
     </div>
   );

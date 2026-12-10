@@ -1,24 +1,16 @@
 {
   "actor": "chatgpt",
-  "branch_at_record": "fix/mobile-discovery-20261210",
-  "change_id": "d16e8f66e1094355e96c",
+  "branch_at_record": "feature/storefront-experience-20261210",
+  "change_id": "17b691904658a8d3804b",
   "changed_files": [
-    "apps/web/components/home-merch.module.css",
-    "apps/web/components/home-merch.tsx",
-    "apps/web/components/home-showcase-carousel.module.css",
-    "apps/web/components/product-rail.module.css",
-    "apps/web/components/site-footer.module.css",
-    "apps/web/components/site-footer.tsx",
-    "apps/web/components/sticky-garage-bar.module.css",
-    "tests/web/release-boundaries.spec.ts"
+    "playwright.config.ts"
   ],
-  "diff_sha256": "d16e8f66e1094355e96c3361e344a675395b5bbbfe6a32994ddfddf9d4a99633",
+  "diff_sha256": "17b691904658a8d3804bafc35df82cdaa9bd7f162515fc1f5ff64d37c75cda80",
   "domains": [
-    "repository",
-    "web"
+    "repository"
   ],
-  "intent": "Owner discovery-first homepage, compact category rail and cards, rounded vehicle search, branded footer, responsive regression coverage",
-  "recorded_at_utc": "2026-12-10T07:34:39.823606+00:00",
+  "intent": "Run browser acceptance against built app in CI rather than Next development overlay",
+  "recorded_at_utc": "2026-12-10T08:14:55.668471+00:00",
   "schema_version": 2,
-  "source_parent": "c9fb0692cdb9b04fd7c09b164fb4425fd68e140f"
+  "source_parent": "00eae69f3741959f7c29f012a8cc25868a5e8e78"
 }

@@ -111,3 +111,19 @@
   .priceRow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .priceRow input { min-width: 0; }
 }
+
+.filterToggle{display:none;}
+.productGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(11rem,1fr));gap:.7rem;list-style:none;margin:0;padding:0;min-width:0;}
+.productCard{display:flex;flex-direction:column;min-width:0;border:1px solid #e1e3e7;border-radius:.7rem;background:#fff;overflow:hidden;}
+.productMedia{display:block;padding:.5rem;}
+.productBody{flex:1;display:grid;align-content:start;justify-items:start;gap:.35rem;padding:.5rem;font-size:.87rem;overflow-wrap:anywhere;}
+.productBody strong{line-height:1.2;}
+.compatible,.unverified{font-size:.72rem;color:#626770;}
+.compatible{color:#177044;font-weight:700;}
+.productView{display:flex;min-height:44px;justify-content:center;align-items:center;background:#f1f2f5;border-radius:.4rem;font-weight:650;width:100%;scroll-margin-block:6rem 6rem;}
+@media(max-width:800px){
+ .filterToggle{display:flex;align-items:center;justify-content:center;min-height:44px;border:1px solid #c9cbd1;border-radius:.5rem;background:white;font:inherit;font-weight:650;color:var(--gtr-steel);}
+ .mobileFacet{display:none}.mobileFacet[data-open=true]{display:block}
+ .productGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem;}
+ .productMedia{padding:.3rem}.productBody{padding:.4rem;gap:.25rem;font-size:.79rem}
+}

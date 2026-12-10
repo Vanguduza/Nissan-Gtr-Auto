@@ -16,6 +16,10 @@ import {
   Zap,
   type LucideIcon,
 } from "@/components/icons";
+import { VehicleRecommendations } from "@/components/vehicle-recommendations";
+import { DiscoveryCollections } from "@/components/discovery-collections";
+import { listPublicProducts } from "@/lib/public-storefront";
+import { recentProductIds,recentlyViewedProducts,clearProductHistory } from "@/lib/storefront-discovery";
 import { ProductRail } from "@/components/product-rail";
 import {
   listHomeMerchRails,
@@ -74,6 +78,9 @@ type RailStatus =
 
 /** KMP home merchandising block under the hero — Supabase-backed rails. */
 export function HomeMerch() {
+  const [history,setHistory]=useState<string[]>([]);
+  const [publicStock,setPublicStock]=useState<CatalogListItem[]>([]);
+  useEffect(()=>{const update=()=>setHistory(recentProductIds());update();window.addEventListener("gtr:recent-products",update);return()=>window.removeEventListener("gtr:recent-products",update);},[]);
   const [rails, setRails] = useState<RailStatus>({ kind: "loading" });
 
   useEffect(() => {
@@ -92,17 +99,21 @@ export function HomeMerch() {
       }
 
       // Anon-safe via list_storefront_home_rails (no session gate).
-      const result = await listHomeMerchRails(client, 12);
+      const [result,products] = await Promise.all([listHomeMerchRails(client,12),listPublicProducts(client,{limit:100})]);
       if (cancelled) return;
       if (!result.ok) {
         setRails({ kind: "error", message: result.error });
         return;
       }
+      const retail=products.ok?products.data:[];
+      setPublicStock(retail);
+      const byId=new Map(retail.map(p=>[p.id,p]));
+      const enrich=(items:CatalogListItem[])=>items.map(item=>({...item,imageUrls:byId.get(item.id)?.imageUrls,listUsd:byId.get(item.id)?.listUsd}));
       setRails({
         kind: "ready",
-        featured: result.featured,
-        movers: result.movers,
-        newest: result.newest,
+        featured: enrich(result.featured),
+        movers: enrich(result.movers),
+        newest: enrich(result.newest),
       });
     }
 
@@ -112,6 +123,7 @@ export function HomeMerch() {
     };
   }, []);
 
+  const recent=recentlyViewedProducts(publicStock,history);
   return (
     <>
       <section className={chipStyles.categories} aria-label="Categories">
@@ -148,7 +160,7 @@ export function HomeMerch() {
       <section className={chipStyles.discovery} aria-label="Featured parts">
         <div className={styles.band}>
           {rails.kind === "loading" ? (
-            <p className={styles.muted}>Loading stock rails…</p>
+            <div className={chipStyles.loadingCards} role="status" aria-label="Loading products">{[1,2,3,4].map(i=><span key={i}/>)}</div>
           ) : null}
           {rails.kind === "error" ? (
             <p className={styles.muted} role="alert">
@@ -157,6 +169,7 @@ export function HomeMerch() {
           ) : null}
           {rails.kind === "ready" ? (
             <div className={chipStyles.rails}>
+              <VehicleRecommendations publicStock={publicStock}/>
               <ProductRail
                 title="Featured products"
 
@@ -164,6 +177,9 @@ export function HomeMerch() {
                 items={rails.featured}
                 emptyHint="No featured stock yet."
               />
+              {recent.length>0&&<div><button className={chipStyles.clearHistory} type="button" onClick={clearProductHistory}>Clear browsing history</button><ProductRail title="Recently viewed" seeAllHref="/shop" items={recent}/></div>}
+              {publicStock.some(p=>p.usd!=null&&p.listUsd!=null&&p.listUsd>p.usd)&&<ProductRail title="Special offers" seeAllHref="/shop" items={publicStock.filter(p=>p.usd!=null&&p.listUsd!=null&&p.listUsd>p.usd)}/>}
+              <DiscoveryCollections />
               <ProductRail
                 title="Newest arrivals"
 

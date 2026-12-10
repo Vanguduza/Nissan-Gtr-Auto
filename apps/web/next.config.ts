@@ -20,6 +20,8 @@ if (process.env.NODE_ENV === "production") {
 }
 
 const nextConfig: NextConfig = {
+  // Do not overlay mobile shopping controls with the development indicator.
+  devIndicators: false,
   transpilePackages: [
     "@gtr/ui",
     "@gtr/shared",

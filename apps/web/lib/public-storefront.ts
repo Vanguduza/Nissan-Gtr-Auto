@@ -45,6 +45,8 @@ export async function listPublicProducts(client: SupabaseClient, opts: CatalogLi
     id: row.stock_item_id, oem: "", name: row.title, stock: stock(row), usd: price(row).usd,
     zig: null, category: row.category, qty: Number(row.qty_saleable), createdAt: row.created_at,
     discountDescription: row.discount_description,
+    imageUrls: (row.image_paths ?? []).map(path => productImagePublicUrl(client,path)),
+    listUsd: price(row).listUsd,
   }));
   return { ok: true as const, data, categoryFacets: shopCategoryFacetOptions(opts.category, opts.subcategory) };
 }
