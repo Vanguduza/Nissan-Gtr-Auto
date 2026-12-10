@@ -1,4 +1,5 @@
 import {
+  encodeWahaMedia,
   type HttpClient,
   submitWahaCandidate,
   type WahaIntent,
@@ -182,4 +183,12 @@ Deno.test("invalid PDF or insecure origin cannot send", async () => {
     "hold",
   );
   equal(m.calls.length, 0);
+});
+
+Deno.test("native and portable media encoders preserve every byte", () => {
+  for (const length of [0, 1, 2, 3, 8191, 8192, 8193, 65537]) {
+    const bytes = Uint8Array.from({ length }, (_, i) => i % 256);
+    equal(encodeWahaMedia(bytes), encodeWahaMedia(bytes, false));
+    equal(atob(encodeWahaMedia(bytes)).length, length);
+  }
 });

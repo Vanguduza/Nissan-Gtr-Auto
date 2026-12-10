@@ -56,6 +56,20 @@ async function readObject(response: Response) {
     reader.releaseLock();
   }
 }
+/** Native encoding where available; bounded portable fallback for older Edge runtimes. */
+export function encodeWahaMedia(
+  bytes: Uint8Array,
+  nativeEnabled = true,
+): string {
+  if (bytes.length > MAX_PDF) throw Error("Media too large");
+  const native = (bytes as Uint8Array & { toBase64?: () => string }).toBase64;
+  if (nativeEnabled && typeof native === "function") return native.call(bytes);
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 8192) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+  }
+  return btoa(binary);
+}
 function payload(
   intent: WahaIntent,
   session: string,
@@ -79,13 +93,7 @@ function payload(
     content.caption.length > 1024 ||
     new TextDecoder().decode(content.bytes.subarray(0, 5)) !== "%PDF-"
   ) throw Error("Invalid document");
-  // Fixed chunk size keeps argument count bounded. No external media URL.
-  let binary = "";
-  for (let offset = 0; offset < content.bytes.length; offset += 8192) {
-    binary += String.fromCharCode(
-      ...content.bytes.subarray(offset, offset + 8192),
-    );
-  }
+  // No external media URL; avoid an intermediate binary string where supported.
   return {
     path: "/api/sendFile",
     body: {
@@ -94,7 +102,7 @@ function payload(
       file: {
         filename: content.filename,
         mimetype: "application/pdf",
-        data: btoa(binary),
+        data: encodeWahaMedia(content.bytes),
       },
     },
   };
