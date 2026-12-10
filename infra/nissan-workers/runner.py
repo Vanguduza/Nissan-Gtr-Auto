@@ -68,9 +68,24 @@ def validate_key(key, fingerprint, now):
     # Actual JWT signature and permissions are verified by the gateway.
     return key
 
+def systemd_readonly_credential(path, info):
+    # systemd 255 may grant the service account a read ACL on a root:root
+    # credential, reporting mode 0440 inside a root-owned 0550 directory.
+    # Accept that format only in the systemd-managed credential directory.
+    directory=path.parent
+    if (str(directory)!=os.environ.get("CREDENTIALS_DIRECTORY") or
+            directory.parent!=Path("/run/credentials") or
+            info.st_uid!=0 or info.st_gid!=0 or stat.S_IMODE(info.st_mode)!=0o440):
+        return False
+    parent=directory.lstat(); root=directory.parent.lstat()
+    return (stat.S_ISDIR(parent.st_mode) and parent.st_uid==0 and parent.st_gid==0 and
+            stat.S_IMODE(parent.st_mode)==0o550 and stat.S_ISDIR(root.st_mode) and
+            root.st_uid==0 and not root.st_mode & 0o022)
+
 def private_text(path, *, public=False):
     info=path.lstat()
-    require(stat.S_ISREG(info.st_mode) and info.st_uid in (0,os.geteuid()) and not info.st_mode & (0o022 if public else 0o077),
+    ordinary=info.st_uid in (0,os.geteuid()) and not info.st_mode & (0o022 if public else 0o077)
+    require(stat.S_ISREG(info.st_mode) and (ordinary or systemd_readonly_credential(path,info)),
             "Invalid credential file ownership or permissions")
     require(0<info.st_size<=16384,"Invalid credential file size")
     return path.read_text(encoding="utf-8").strip()

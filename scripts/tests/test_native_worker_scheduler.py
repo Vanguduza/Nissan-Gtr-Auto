@@ -3,6 +3,10 @@ import datetime as dt
 import hashlib
 import importlib.util
 import json
+import os
+import stat
+from types import SimpleNamespace
+from unittest.mock import patch
 from pathlib import Path
 import tempfile
 import unittest
@@ -31,6 +35,29 @@ class WorkerTests(unittest.TestCase):
                 M.validate_key(bad,hashlib.sha256(bad.encode()).hexdigest(),int(NOW.timestamp()))
         with self.assertRaises(M.WorkerError):
             M.validate_key(key,"0"*64,int(NOW.timestamp()))
+
+    def test_systemd_readonly_credentials_only_in_protected_directory(self):
+        directory=Path("/run/credentials/nissan-gtr-worker@reconcile-paynow.service")
+        path=directory/"fixture"
+        def metadata(mode,uid=0,gid=0):
+            return SimpleNamespace(st_mode=mode,st_uid=uid,st_gid=gid,st_size=10)
+        file=metadata(stat.S_IFREG|0o440)
+        def lstat(p):
+            return {path:file,directory:metadata(stat.S_IFDIR|0o550),directory.parent:metadata(stat.S_IFDIR|0o755)}[p]
+        with patch.dict(os.environ,{"CREDENTIALS_DIRECTORY":str(directory)}),patch.object(Path,"lstat",lstat),patch.object(Path,"read_text",return_value="fixture"):
+            self.assertEqual(M.private_text(path),"fixture")
+            for mode in (0o460,0o444,0o640):
+                file.st_mode=stat.S_IFREG|mode
+                with self.assertRaises(M.WorkerError):M.private_text(path)
+            file.st_mode=stat.S_IFREG|0o440;file.st_gid=123
+            with self.assertRaises(M.WorkerError):M.private_text(path)
+            file.st_gid=0
+            with patch.dict(os.environ,{"CREDENTIALS_DIRECTORY":"/tmp/other"}):
+                with self.assertRaises(M.WorkerError):M.private_text(path)
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"fixture";p.write_text("fixture");p.chmod(0o440)
+            with self.assertRaises(M.WorkerError):M.private_text(p)
+            p.chmod(0o600);self.assertEqual(M.private_text(p),"fixture")
 
     def test_exact_schedule_slots(self):
         local=lambda y,mo,d,h,mi:dt.datetime(y,mo,d,h,mi,tzinfo=M.ZONE)
