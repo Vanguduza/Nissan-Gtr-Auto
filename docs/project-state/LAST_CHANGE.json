@@ -1,21 +1,16 @@
 {
   "actor": "chatgpt",
   "branch_at_record": "fix/storefront-native-alert-schedule-20261210",
-  "change_id": "1e424bb8b9cad8f7f59e",
+  "change_id": "5fb6eaa8505b0e77d51c",
   "changed_files": [
-    "infra/nissan-workers/README.md",
-    "infra/nissan-workers/nissan-gtr-storefront-alerts.service",
-    "infra/nissan-workers/nissan-gtr-storefront-alerts.timer",
-    "supabase/migrations/20261210092000_storefront_customer_alert_delivery.sql",
-    "supabase/tests/storefront_alert_delivery_smoke.sql"
+    "scripts/tests/test_native_worker_scheduler.py"
   ],
-  "diff_sha256": "1e424bb8b9cad8f7f59e4cf3f9d6a3e527e902cb7592b2f5790ce30f7449ae1d",
+  "diff_sha256": "5fb6eaa8505b0e77d51c525cf95c5f1d4512c920d8d73322968c8088c95fdccf",
   "domains": [
-    "backend",
     "repository"
   ],
-  "intent": "Support tenant-specific native alert scheduler without changing shared database extensions; require available stock for price alerts",
-  "recorded_at_utc": "2026-12-10T09:21:43.309908+00:00",
+  "intent": "Extend exact scheduler inventory regression for the tenant-only alert timer",
+  "recorded_at_utc": "2026-12-10T09:25:29.125937+00:00",
   "schema_version": 2,
-  "source_parent": "6610838102dfe2b224b5699fe09757aac3a521d4"
+  "source_parent": "8a56a8110e65222e4773c30426d70df3717685d1"
 }
