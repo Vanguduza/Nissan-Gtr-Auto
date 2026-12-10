@@ -455,8 +455,8 @@ export function PartDetail({ oem: ref }: { oem: string }) {
           </section>
         ) : null}
         <div className={styles.stickyBar}>
+          {p.stock !== "backorder" && p.usd != null && <AddToCartButton oem={p.oem} productId={p.id} />}
           {status.signedIn ? <>
-          <AddToCartButton oem={p.oem} />
           <button
             type="button"
             className={styles.wish}
@@ -476,7 +476,7 @@ export function PartDetail({ oem: ref }: { oem: string }) {
           <Link href="/account/compare" className={styles.wish}>
             View compare
           </Link>
-          </> : <Link href={signInHref} className={styles.add}>Sign in to add to cart or wishlist</Link>}
+          </> : <Link href={signInHref} className={styles.wish}>Sign in to add to wishlist</Link>}
           <WhatsAppCta product={p.name} />
           <ChatEntryLink product={p.name} />
         </div>

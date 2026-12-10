@@ -11,6 +11,7 @@ import { addWishlistItem,removeWishlistItem } from "@/lib/customer-wishlist";
 import { addCartLineByOem } from "@/lib/customer-storefront";
 import { loadCatalogProduct,partHref,type CatalogListItem } from "@/lib/catalog-product";
 import { useStorefrontCustomer } from "@/components/storefront-customer-context";
+import { addGuestCartLine } from "@/lib/guest-cart";
 import { recordProductView } from "@/lib/storefront-discovery";
 import styles from "./product-rail.module.css";
 export function RetailCardActions({item}:{item:CatalogListItem}){
@@ -25,7 +26,7 @@ export function RetailCardActions({item}:{item:CatalogListItem}){
   try {
    const client=createWebClient();if(!client)throw new Error("Shop unavailable");
    const {data}=await client.auth.getSession();
-   if(!data.session){dialog.current?.close();router.push("/login?next="+encodeURIComponent(href));return;}
+   if(!data.session){if(kind==="cart"){addGuestCartLine(item.id);setMessage("Added to cart");window.dispatchEvent(new Event("gtr:cart-changed"));return;}dialog.current?.close();router.push("/login?next="+encodeURIComponent(href));return;}
    if(kind==="wishlist"){
     const r=await (saved?removeWishlistItem(client,{stockItemId:item.id}):addWishlistItem(client,{stockItemId:item.id}));
     if(!r.ok)throw new Error(r.error);updateWishlist(item.id,!saved);setMessage(saved?"Removed from wishlist":"Saved to wishlist");
