@@ -125,12 +125,9 @@ function LoginForm() {
 
   return (
     <div className={styles.form}>
-      <h1 className={styles.title}>Sign in</h1>
+      <h1 className={styles.title}>{staffMode ? "Staff sign in" : "Sign in"}</h1>
       {!staffMode && <p className={styles.alt}>New customer? <Link href="/signup">Create an account</Link></p>}
-      <div className={styles.modeSwitch} role="group" aria-label="Account type">
-        <button type="button" aria-pressed={!staffMode} className={!staffMode ? styles.tabActive : styles.tab} onClick={() => chooseMode(false)}>Customer login</button>
-        <button type="button" aria-pressed={staffMode} className={staffMode ? styles.tabActive : styles.tab} onClick={() => chooseMode(true)}>Staff login</button>
-      </div>
+
 
       <div className={styles.tabs} role="tablist" aria-label="Sign in with">
         <button type="button" role="tab" aria-selected={method === "email"} className={method === "email" ? styles.tabActive : styles.tab} onClick={() => { setMethod("email"); setMessage(null); }}>Email</button>
@@ -169,6 +166,7 @@ function LoginForm() {
         </div>
       ) : null}
 
+      <button type="button" className={styles.modeLink} onClick={() => chooseMode(!staffMode)}>{staffMode ? "Customer login" : "Staff login"}</button>
       {message ? <p className={styles.message}>{message}</p> : null}
     </div>
   );

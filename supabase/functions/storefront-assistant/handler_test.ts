@@ -2,14 +2,14 @@ import { assertEquals,assert } from "jsr:@std/assert@1";
 import { handle } from "./handler.ts";
 
 const ID="00000000-0000-4000-8000-000000000101", OTHER="00000000-0000-4000-8000-000000000102";
-const env={SUPABASE_URL:"http://127.0.0.1:54321",SUPABASE_ANON_KEY:"fixture-anon",SUPABASE_SERVICE_ROLE_KEY:"fixture-runtime",GEMINI_API_KEY:"fixture-ai",GEMINI_MODEL:"fixture-model"};
+const env={SUPABASE_URL:"http://127.0.0.1:54321",SUPABASE_ANON_KEY:"fixture-anon",SUPABASE_SERVICE_ROLE_KEY:"fixture-runtime",GEMINI_API_KEY:"fixture-ai",GEMINI_MODEL:"fixture-model",MEILI_HOST:"",MEILI_SEARCH_KEY:"",MEILI_MASTER_KEY:"",CATALOG_SEARCH_BACKEND:"fts"};
 const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{"content-type":"application/json"}});
-type State={auth:boolean;quota:boolean;provider:boolean;calls:string[];image:boolean};
+type State={auth:boolean;quota:boolean;provider:boolean;calls:string[];image:boolean;semantic:boolean;fitment?:string};
 async function fixture(fn:(s:State)=>Promise<void>){
  const old=new Map(Object.keys(env).map(k=>[k,Deno.env.get(k)]));
  for(const [k,v] of Object.entries(env))Deno.env.set(k,v);
  const realFetch=globalThis.fetch;
- const state:State={auth:true,quota:true,provider:true,calls:[],image:false};
+ const state:State={auth:true,quota:true,provider:true,calls:[],image:false,semantic:true};
  globalThis.fetch=async(input,init)=>{
   const req=new Request(input,init),url=new URL(req.url);
   state.calls.push(url.pathname);
@@ -17,15 +17,23 @@ async function fixture(fn:(s:State)=>Promise<void>){
    if(url.pathname==="/auth/v1/user")return state.auth?json({id:ID,aud:"authenticated",role:"authenticated",email:"fixture@example.invalid",email_confirmed_at:"2026-12-10T00:00:00Z",app_metadata:{},user_metadata:{},created_at:"2026-12-10T00:00:00Z"}):json({message:"invalid token"},401);
    if(url.pathname.endsWith("/list_public_storefront_products")){
     assertEquals(req.headers.get("apikey"),env.SUPABASE_ANON_KEY);
-    return json([{stock_item_id:ID,title:"Nissan oil filter",category:"Filters",qty_saleable:2},{stock_item_id:OTHER,title:"Out of stock part",qty_saleable:0}]);
+    const args=await req.json();assert(args.p_query||args.p_id); // no unfiltered first-100 lookup
+    return json([{stock_item_id:ID,title:"Nissan oil filter",category:"Filters",qty_saleable:2},{stock_item_id:OTHER,title:"Out of stock part",qty_saleable:0}].filter(r=>!args.p_id||args.p_id===r.stock_item_id));
    }
+   if(url.pathname.endsWith("/catalog-live-r2"))return json({fitment:{status:state.fitment??"FITMENT_UNRESOLVED"}});
    assertEquals(req.headers.get("apikey"),env.SUPABASE_SERVICE_ROLE_KEY);
    if(url.pathname.endsWith("/reserve_storefront_assistant_usage")){assertEquals((await req.json()).p_user_id,ID);return json(state.quota);}
+   if(url.pathname.endsWith("/resolve_storefront_search_products")){const args=await req.json();assert(Array.isArray(args.p_ids));return json([{stock_item_id:ID,title:"Nissan oil filter",category:"Filters",qty_saleable:2}]);}
+   if(url.pathname.endsWith("/search_storefront_embeddings"))return json(state.semantic?[{stock_item_id:ID,similarity:.85},{stock_item_id:OTHER,similarity:.7}]:[]);
+   if(url.pathname==="/rest/v1/stock_items")return json([{id:ID,oem_part_number:"PRIVATE-FIXTURE"}]);
    if(url.pathname.endsWith("/get_ai_runtime_configuration"))return json({provider:"gemini",model:"fixture-model",api_key:"fixture-ai"});
   }
   if(url.hostname==="generativelanguage.googleapis.com"){
    assertEquals(req.headers.get("x-goog-api-key"),"fixture-ai");
-   const body=await req.json(),parts=body.contents[0].parts;
+   const body=await req.json();
+   if(url.pathname.endsWith(":embedContent"))return json({embedding:{values:Array.from({length:768},(_,i)=>i===0?1:0)}});
+   const parts=body.contents[0].parts;
+   if(parts[0].text.startsWith("Extract"))return state.provider?json({candidates:[{content:{parts:[{text:JSON.stringify({terms:["filter"]})}]}}]}):json({error:"fixture unavailable"},503);
    assert(parts[0].text.includes("Nissan oil filter"));assert(!parts[0].text.includes("Out of stock part"));
    state.image=parts[1]?.inlineData?.mimeType==="image/jpeg";
    return state.provider?json({candidates:[{content:{parts:[{text:JSON.stringify({matches:[0,0,1,-1,"0",999]})}]}}]}):json({error:"fixture unavailable"},503);
@@ -57,4 +65,20 @@ Deno.test("assistant quota and provider errors do not invent results",()=>fixtur
  s.quota=true;s.provider=false;
  const response=await handle(request({query:"filter",consent:true}));assertEquals(response.status,503);
  assertEquals((await response.json()).matches,undefined);
+}));
+
+Deno.test("AI excludes independently verified non-fit candidates",()=>fixture(async s=>{
+ s.fitment="VERIFIED_NOT_FIT";
+ const response=await handle(request({query:"filter",consent:true,vehicleId:"variant-example"}));
+ assertEquals(response.status,200);assertEquals((await response.json()).matches,[]);
+}));
+Deno.test("AI distinguishes verified fitment",()=>fixture(async s=>{
+ s.fitment="VERIFIED_FIT";
+ const response=await handle(request({query:"filter",consent:true,vehicleId:"variant-example"}));
+ assertEquals(response.status,200);assertEquals((await response.json()).matches,[{id:ID,name:"Nissan oil filter",category:"Filters",fitment:"VERIFIED_FIT"}]);
+}));
+Deno.test("public suggestions never call AI and return only stock IDs",()=>fixture(async s=>{
+ const response=await handle(new Request("http://fixture.invalid/storefront-assistant?mode=suggest",{method:"POST",body:JSON.stringify({query:"filter"})}));
+ assertEquals(response.status,200);assertEquals((await response.json()).matches,[{id:ID,name:"Nissan oil filter",category:"Filters"}]);
+ assert(!s.calls.some(x=>x.includes("generateContent")||x.includes("embedContent")));
 }));

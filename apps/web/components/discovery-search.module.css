@@ -9,3 +9,10 @@
 .thumb { width:38px; height:38px; display:grid; place-items:center; color:#888; flex-shrink:0; }
 .thumb img { width:100%;height:100%;object-fit:contain; }
 @media(max-width:800px){.wrap{flex:1 0 100%;max-width:none;}}
+
+.wrap{flex:1 1 0;max-width:none;margin:0;}
+
+.photoDialog{margin:auto;max-width:min(36rem,94vw);width:100%;max-height:90dvh;overflow:auto;border:0;border-radius:.75rem;background:white;color:#15181f;padding:.65rem;}
+.photoDialog::backdrop{background:#0009;}
+.closePhoto{display:block;margin-left:auto;border:0;background:transparent;color:#15181f;min-height:44px;cursor:pointer;}
+.wrap form .photoButton{background:white;color:var(--gtr-steel);padding:.35rem .5rem;}

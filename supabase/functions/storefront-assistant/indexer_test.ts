@@ -1,0 +1,63 @@
+import { assertEquals,assert } from "jsr:@std/assert@1";
+import { indexPage } from "./indexer.ts";
+import { EMBEDDING_VERSION } from "./embedding.ts";
+const ID="00000000-0000-4000-8000-000000000150";
+const PHOTO="photo:fixture";
+const env={SUPABASE_URL:"http://127.0.0.1:54321",SUPABASE_SERVICE_ROLE_KEY:"fixture-service",SUPABASE_ANON_KEY:"fixture-anon"};
+type State={existing:{stock_item_id:string;source_key:string;source_revision:string}[];writes:Record<string,unknown>[];deleted:number;embeds:number;photo:boolean;fail:boolean;empty:boolean};
+const json=(v:unknown)=>new Response(JSON.stringify(v),{headers:{"content-type":"application/json"}});
+async function fixture(fn:(s:State)=>Promise<void>){
+ const before=new Map(Object.keys(env).map(k=>[k,Deno.env.get(k)]));
+ for(const [k,v] of Object.entries(env))Deno.env.set(k,v);
+ const real=globalThis.fetch;
+ const s:State={existing:[],writes:[],deleted:0,embeds:0,photo:false,fail:false,empty:false};
+ globalThis.fetch=async(input,init)=>{
+  const req=new Request(input,init),url=new URL(req.url);
+  if(url.origin===env.SUPABASE_URL){
+   if(url.pathname.endsWith("/storefront_embedding_page"))return json(s.empty?[]:[{stock_item_id:ID}]);
+   if(url.pathname.endsWith("/storefront_embedding_sources"))return json([
+    {stock_item_id:ID,source_key:"text",source_revision:"t2",title:"Oil filter",category:"Filters",image_path:null,document_text:"Oil filter Steel"},
+    {stock_item_id:ID,source_key:PHOTO,source_revision:"p2",title:"Oil filter",category:"Filters",image_path:"fixture.jpg",document_text:"Oil filter"}
+   ]);
+   if(url.pathname.endsWith("/get_ai_runtime_configuration"))return json({provider:"gemini",model:"fixture",api_key:"fixture-ai"});
+   if(url.pathname.startsWith("/storage/v1/object/"))return new Response(new Uint8Array([255,216,255,217]),{headers:{"Content-Type":"image/jpeg"}});
+   if(url.pathname==="/rest/v1/storefront_search_embeddings"){
+    if(req.method==="GET")return json(s.existing);
+    if(req.method==="POST"){s.writes.push(await req.json());return new Response(null,{status:201});}
+    if(req.method==="DELETE"){s.deleted++;return new Response(null,{status:204});}
+   }
+  }
+  if(url.hostname==="generativelanguage.googleapis.com"&&url.pathname.endsWith(":embedContent")){
+   s.embeds++;const body=await req.json();
+   assertEquals(body.outputDimensionality,768);
+   if(body.content.parts.some((p:{inlineData?:unknown})=>p.inlineData))s.photo=true;
+   return s.fail?new Response(null,{status:503}):json({embedding:{values:Array.from({length:768},(_,i)=>i===0?1:0)}});
+  }
+  throw new Error("Unexpected fixture endpoint");
+ };
+ try{await fn(s);}finally{globalThis.fetch=real;for(const [k,v] of before){if(v===undefined)Deno.env.delete(k);else Deno.env.set(k,v);}}
+}
+Deno.test("indexer creates versioned text and photo embeddings",()=>fixture(async s=>{
+ const result=await indexPage(null,1);
+ assertEquals(result,{next:ID,indexed:2,unchanged:0,failed:0,done:false});
+ assert(s.photo);assertEquals(s.embeds,2);
+ assert(s.writes.every(w=>w.model===EMBEDDING_VERSION));
+}));
+Deno.test("unchanged sources skip the provider and obsolete sources are removed",()=>fixture(async s=>{
+ s.existing=[{stock_item_id:ID,source_key:"text",source_revision:"t2"},{stock_item_id:ID,source_key:PHOTO,source_revision:"p2"},{stock_item_id:ID,source_key:"photo:old",source_revision:"old"}];
+ const result=await indexPage(null,1);
+ assertEquals(result.unchanged,2);assertEquals(s.embeds,0);assertEquals(s.deleted,1);
+}));
+Deno.test("provider failure is counted and never stores a fabricated embedding",()=>fixture(async s=>{
+ s.fail=true;const result=await indexPage(null,1);
+ assertEquals(result.failed,2);assertEquals(s.writes.length,0);
+}));
+Deno.test("empty final page marks the sweep done",()=>fixture(async s=>{
+ s.empty=true;assertEquals(await indexPage(ID,1),{next:null,indexed:0,unchanged:0,failed:0,done:true});assertEquals(s.embeds,0);
+}));
+
+Deno.test("changed sources with failed re-embedding discard stale vectors",()=>fixture(async s=>{
+ s.existing=[{stock_item_id:ID,source_key:"text",source_revision:"t1"},{stock_item_id:ID,source_key:PHOTO,source_revision:"p1"}];
+ s.fail=true;const result=await indexPage(null,1);
+ assertEquals(result.failed,2);assertEquals(s.deleted,2);assertEquals(s.writes.length,0);
+}));

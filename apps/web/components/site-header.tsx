@@ -38,7 +38,7 @@ const categories: {
   { href: "/shop?cat=cooling", label: "Cooling", Icon: Droplets },
   { href: "/shop?cat=body", label: "Body", Icon: Car },
   { href: "/shop?cat=transmission", label: "Drivetrain", Icon: Wrench },
-  { href: "/kits", label: "Kits", Icon: Package },
+  { href: "/kits", label: "Service kits", Icon: Package },
 ];
 
 function ActionIcon({
@@ -64,7 +64,7 @@ export function SiteHeader() {
   const pathname = usePathname();
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   return (
-    <header className={styles.chrome}>
+    <header className={styles.chrome} data-home={pathname === "/"}>
       <div className={styles.main}>
         <div className={styles.mainInner}>
           <Link href="/" className={styles.logoLink} aria-label="Nissan GTR Auto home">
@@ -94,12 +94,12 @@ export function SiteHeader() {
         </div>
       </div>
 
-      {pathname !== "/" ? <nav className={styles.categories} aria-label="Parts categories">
+      <nav className={styles.categories} aria-label="Parts categories">
         <button type="button" className={styles.mobileCategories} aria-expanded={categoriesOpen} aria-controls="parts-category-links" onClick={() => setCategoriesOpen(v => !v)}><LayoutGrid size={19} aria-hidden /> Browse categories <span aria-hidden>{categoriesOpen ? "−" : "+"}</span></button>
         <div id="parts-category-links" className={styles.categoriesInner} data-open={categoriesOpen}>
           <Link href="/shop" className={styles.catAll} onClick={() => setCategoriesOpen(false)}>
             <LayoutGrid size={iconSizeSm} strokeWidth={iconStroke} aria-hidden />
-            Shop stock
+            {pathname === "/" ? "See all" : "Shop stock"}
           </Link>
           {categories.map((c) => (
             <Link key={c.href} href={c.href} className={styles.cat} onClick={() => setCategoriesOpen(false)}>
@@ -112,7 +112,7 @@ export function SiteHeader() {
             Search
           </Link>
         </div>
-      </nav> : null}
+      </nav>
     </header>
   );
 }

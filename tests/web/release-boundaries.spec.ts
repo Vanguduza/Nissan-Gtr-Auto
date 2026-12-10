@@ -35,7 +35,7 @@ test("unauthenticated users cannot reach staff, procurement or technical catalog
   for (const path of ["/staff", "/staff/hr", "/procurement", "/catalog", "/staff/verify/example"]) {
     await page.goto(path);
     await expect(page).toHaveURL((url) => url.pathname === "/login" && url.searchParams.get("next") === path);
-    await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^(Sign in|Staff sign in)$/i })).toBeVisible();
   }
 });
 
@@ -65,13 +65,16 @@ test("home chrome removes redundant bars and keeps product prices on carousel ca
   await page.goto("/");
   const hero = page.getByRole("region", { name: "Featured parts", exact: true }).first();
   await expect(hero.getByRole("link", { name: /Nissan service filter: view part/ })).toContainText("12.50");
-  await expect(page.getByRole("navigation", { name: "Parts categories" })).toHaveCount(0);
+  if((page.viewportSize()?.width??1000)<=800) await expect(page.getByRole("navigation", { name: "Parts categories" })).toBeVisible();
+  else await expect(page.getByRole("navigation", { name: "Parts categories" })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Shop actions" }).getByRole("link", { name: "Alerts" })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Shop actions" }).getByRole("link", { name: "Wishlist" })).toHaveCount(0);
   await expect(page.getByText("FEATURED, NEWEST & TOP MOVERS", { exact: false })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /Select vehicle/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Select vehicle/i })).toBeVisible();
   await expect(page.getByRole("searchbox", { name: "Search parts" }).or(page.getByRole("textbox", { name: "Search parts" }))).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Categories", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Categories", exact: true })).toHaveCount(0);
+  await expect(page.getByText("Shopping for",{exact:true})).toHaveCount(0);
+  await expect(page.getByRole("button",{name:/play carousel|pause carousel/i})).toHaveCount(0);
 });
 
 test("anonymous shoppers can search and view a priced product without login", async ({ page }) => {
@@ -100,7 +103,8 @@ test("login defaults to sign in with POS GT-R artwork and signup link", async ({
 
 test("customer login hides employee number until staff login is selected", async ({page}) => {
   await page.goto("/login");
-  await expect(page.getByRole("button", {name:"Customer login"})).toHaveAttribute("aria-pressed","true");
+  await expect(page.getByRole("button", {name:"Customer login"})).toHaveCount(0);
+  await expect(page.getByRole("button", {name:"Staff login"})).toBeVisible();
   await expect(page.getByRole("tab", {name:"Employee #"})).toHaveCount(0);
   await expect(page.getByText("Email or phone for customers.",{exact:false})).toHaveCount(0);
   const logo=page.getByRole("link",{name:"Return to shop"});
@@ -135,7 +139,8 @@ test("mobile category navigation expands without horizontal clipping", async ({p
   await expect(toggle).toHaveAttribute("aria-expanded","false");
 });
 
-test("homepage keeps categories in one compact row and shows multiple mobile products", async ({page}) => {
+test("homepage uses manual mobile categories and compact product discovery", async ({page}) => {
+  test.setTimeout(120_000);
   await page.route("**/rest/v1/rpc/list_storefront_home_rails", async route => {
     const headers = {"access-control-allow-origin":"*","access-control-allow-headers":"apikey,authorization,content-type,x-client-info","access-control-allow-methods":"GET,POST,OPTIONS"};
     if(route.request().method()==="OPTIONS") return route.fulfill({status:204,headers});
@@ -149,20 +154,26 @@ test("homepage keeps categories in one compact row and shows multiple mobile pro
   for(const width of [320,390,768,1440]){
     await page.setViewportSize({width,height:844});
     await page.goto("/");
-    const categories=page.getByRole("region",{name:"Categories",exact:true});
-    const row=categories.getByRole("list");
-    const links=row.getByRole("link");
-    await expect(links).toHaveCount(6);
-    const ys=await links.evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().top));
-    expect(Math.max(...ys)-Math.min(...ys)).toBeLessThan(2);
     if(width<=800){
-      expect((await categories.boundingBox())!.height).toBeLessThan(125);
-      await row.evaluate(el=>el.scrollLeft=el.scrollWidth);
-      await expect(links.last()).toBeInViewport();
+      const nav=page.getByRole("navigation",{name:"Parts categories"});
+      const toggle=nav.getByRole("button",{name:/Browse categories/});
+      await expect(toggle).toHaveAttribute("aria-expanded","false");
+      await expect(nav.getByRole("link",{name:"Service kits"})).toHaveCount(0);
+      await toggle.click();
+      await expect(nav.getByRole("link",{name:"Service kits"})).toBeVisible();
+      await expect(nav.getByRole("link",{name:"See all",exact:true})).toBeVisible();
+      await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-expanded","false");
+    }else{
+      const categories=page.getByRole("region",{name:"Categories",exact:true});
+      const links=categories.getByRole("list").getByRole("link");
+      await expect(links).toHaveCount(9);
+      const ys=await links.evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().top));
+      expect(Math.max(...ys)-Math.min(...ys)).toBeLessThan(2);
     }
     const rail=page.getByRole("region",{name:"Featured products",exact:true});
     const cards=rail.getByRole("listitem");
-    await expect(cards).toHaveCount(5);
+    await expect(cards).toHaveCount(5,{timeout:20000});
     if(width<=800){
       const rect=await rail.getByRole("list").boundingBox();
       const first=await cards.nth(0).boundingBox();
@@ -175,10 +186,15 @@ test("homepage keeps categories in one compact row and shows multiple mobile pro
     await expect(page.getByText("Highest on-hand qty",{exact:false})).toHaveCount(0);
     const search=page.getByRole("search");
     expect(await search.evaluate(el=>parseFloat(getComputedStyle(el.parentElement!.parentElement!).borderTopLeftRadius))).toBeGreaterThan(8);
-    await expect(page.getByText("Nissan specialists",{exact:true})).toBeVisible();
-    await expect(page.getByText("Precision fitment",{exact:true})).toBeVisible();
-    await expect(page.getByText("Performance & reliability",{exact:true})).toBeVisible();
-    await expect(page.getByText("Genuine quality spares",{exact:true})).toBeVisible();
+    for(const title of ["Nissan specialists","Precision fitment","Performance & reliability","Genuine quality spares"]){
+      const text=page.getByText(title,{exact:true});
+      if(width<=800)await expect(text).toBeHidden();else await expect(text).toBeVisible();
+    }
+    const featured=page.getByRole("region",{name:"Featured products",exact:true});
+    const movers=page.getByRole("region",{name:"Top movers",exact:true});
+    const newest=page.getByRole("region",{name:"Newest arrivals",exact:true});
+    expect((await featured.boundingBox())!.y).toBeLessThan((await movers.boundingBox())!.y);
+    expect((await movers.boundingBox())!.y).toBeLessThan((await newest.boundingBox())!.y);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
   }
 });
@@ -362,4 +378,52 @@ test("guest delivery requotes fee, preserves address and restores token-scoped r
  expect(writes).toBe(1);
  expect(errors).toEqual([]);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+});
+
+test("carousel shows description and price only on the focused card",async({page})=>{
+ await page.route("**/rest/v1/rpc/list_storefront_home_carousel",async route=>{
+  const headers={"access-control-allow-origin":"*","access-control-allow-headers":"apikey,authorization,content-type,x-client-info","access-control-allow-methods":"GET,POST,OPTIONS"};
+  if(route.request().method()==="OPTIONS")return route.fulfill({status:204,headers});
+  return route.fulfill({headers,json:Array.from({length:3},(_,i)=>({stock_item_id:"00000000-0000-4000-8000-00000000010"+(i+1),title:"Hero fixture "+i,caption:"Caption fixture "+i,image_path:null,qty_saleable:2,unit_price:11+i,currency:"USD",discount_kind:"none",discount_value:0,discount_description:null}))});
+ });
+ await page.emulateMedia({reducedMotion:"reduce"});
+ await page.goto("/");
+ const hero=page.getByRole("region",{name:"Featured parts",exact:true});
+ await expect(hero.getByRole("link",{name:/Hero fixture 0: view part/})).toContainText("11.00");
+ await expect(hero.getByText("Caption fixture 1",{exact:true})).toHaveCount(0);
+ await expect(hero.getByText("Caption fixture 2",{exact:true})).toHaveCount(0);
+ await hero.locator("label[for=\"item-2\"]").last().click();
+ await expect(hero.getByRole("link",{name:/Hero fixture 1: view part/})).toContainText("12.00");
+ await expect(hero.getByText("Caption fixture 0",{exact:true})).toHaveCount(0);
+});
+test("integrated photo search requires consent and sign-in for AI requests",async({page})=>{
+ await page.goto("/");
+ await page.getByRole("button",{name:"Search by photo"}).click();
+ const dialog=page.getByRole("dialog",{name:"Search by photo"});
+ await expect(dialog).toBeVisible();
+ await expect(dialog.getByRole("button",{name:"Find possible matches"})).toBeDisabled();
+ await dialog.getByLabel("Describe the part").fill("Nissan oil filter");
+ await expect(dialog.getByRole("button",{name:"Find possible matches"})).toBeDisabled();
+ await dialog.getByRole("checkbox").check();
+ await dialog.getByRole("button",{name:"Find possible matches"}).click();
+ await expect(dialog.getByRole("link",{name:"Sign in",exact:true})).toBeVisible();
+ await dialog.getByRole("button",{name:"Close",exact:true}).click();
+ await expect(dialog).toBeHidden();
+});
+
+test("unified suggestions hydrate a typo-tolerant search hit without exposing private identifiers",async({page})=>{
+ const requested:string[]=[];
+ await page.route("**/functions/v1/storefront-assistant?mode=suggest",async route=>{
+  const headers={"access-control-allow-origin":"*","access-control-allow-headers":"apikey,authorization,content-type,x-client-info","access-control-allow-methods":"GET,POST,OPTIONS"};
+  if(route.request().method()==="OPTIONS")return route.fulfill({status:204,headers});
+  const body=route.request().postDataJSON();
+  requested.push(body.query);expect(body.limit).toBe(5);
+  return route.fulfill({headers,json:{matches:[{id:itemId,name:"Nissan service filter",category:"Filters"}]}});
+ });
+ await page.goto("/");
+ await page.getByRole("textbox",{name:"Search parts"}).fill("filtar");
+ const hit=page.locator("#live-part-suggestions").getByRole("link",{name:/Nissan service filter/});
+ await expect(hit).toBeVisible({timeout:15000});
+ await expect(hit).toHaveAttribute("href", "/parts/"+itemId);
+ expect(requested).toContain("filtar");
 });

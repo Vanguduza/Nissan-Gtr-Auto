@@ -57,11 +57,10 @@ export function StickyGarageBar() {
       saveCustomerVehicle(match); setOpen(false); router.push("/shop");
     } finally { setBusy(false); }
   }
-  const label = selected ? [selected.make, selected.model, selected.generation, selected.engine].filter(Boolean).join(" · ") : "Select vehicle";
+  const label = selected ? [selected.make, selected.model, selected.generation, selected.engine].filter(Boolean).join(" · ") : "Select Vehicle";
   return (
     <div className={styles.bar}>
       <div className={styles.inner}>
-        <span className={styles.label}>Shopping for</span>
         <div className={styles.picker}>
           <button className={styles.vehicle} type="button" aria-expanded={open} onClick={() => { setOpen(!open); setMessage(""); }}>{label} ▾</button>
           {open && <div className={styles.dropdown}>

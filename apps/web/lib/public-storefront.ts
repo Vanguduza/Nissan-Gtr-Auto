@@ -38,16 +38,20 @@ function stock(row: PublicProductRow) {
   return row.qty_saleable <= 0 ? "backorder" as const : row.reorder_point != null && row.qty_saleable <= row.reorder_point ? "low" as const : "in_stock" as const;
 }
 
-export async function listPublicProducts(client: SupabaseClient, opts: CatalogListOpts = {}) {
-  const result = await fetchProducts(client, opts);
-  if (!result.ok) return result;
-  const data: CatalogListItem[] = result.data.map(row => ({
+function mapPublicRows(client:SupabaseClient,rows:PublicProductRow[]):CatalogListItem[]{
+  return rows.map(row => ({
     id: row.stock_item_id, oem: "", name: row.title, stock: stock(row), usd: price(row).usd,
     zig: null, category: row.category, qty: Number(row.qty_saleable), createdAt: row.created_at,
     discountDescription: row.discount_description,
     imageUrls: (row.image_paths ?? []).map(path => productImagePublicUrl(client,path)),
     listUsd: price(row).listUsd,
   }));
+}
+
+export async function listPublicProducts(client: SupabaseClient, opts: CatalogListOpts = {}) {
+  const result = await fetchProducts(client, opts);
+  if (!result.ok) return result;
+  const data = mapPublicRows(client,result.data);
   return { ok: true as const, data, categoryFacets: shopCategoryFacetOptions(opts.category, opts.subcategory) };
 }
 
@@ -65,4 +69,19 @@ export async function loadPublicProduct(client: SupabaseClient, id: string) {
     replaces: [], specs: [], fitments: [], alternatives: [], diagram: null,
   };
   return { ok: true as const, data };
+}
+
+
+// Meilisearch suggestions are resolved by the server to public stock IDs; hydrate
+// authoritative pricing and availability through the existing retail projection.
+export async function searchPublicProducts(client:SupabaseClient,query:string,limit=12,opts:CatalogListOpts={}){
+ const fallback=()=>listPublicProducts(client,{...opts,query,limit});
+ try{
+  const result=await client.functions.invoke("storefront-assistant?mode=suggest",{body:{query,limit}});
+  if(result.error||!Array.isArray(result.data?.matches))return fallback();
+  const ids:string[]=[...new Set<string>(result.data.matches.flatMap((m:{id?:unknown})=>typeof m?.id==="string"&&/^[0-9a-f-]{36}$/i.test(m.id)?[m.id]:[]))].slice(0,limit);
+  const hydrated=await Promise.all(ids.map(id=>fetchProducts(client,{...opts,query:null,limit:1},id)));
+  if(hydrated.some(r=>!r.ok))return fallback();
+  return {ok:true as const,data:mapPublicRows(client,hydrated.flatMap(r=>r.ok?r.data:[])),categoryFacets:shopCategoryFacetOptions(opts.category,opts.subcategory)};
+ }catch{return fallback();}
 }

@@ -108,3 +108,10 @@
   .dropdown { width: min(24rem, calc(100vw - 2.6rem)); right: 0; }
   .search input { padding: .4rem .6rem; }
 }
+
+.bar{padding:.45rem clamp(.65rem,3vw,1.5rem);background:transparent;}
+.inner{display:flex;flex-wrap:nowrap;gap:0;max-width:var(--gtr-shop-max);padding:0;border:0;border-radius:.65rem;background:white;}
+.picker{flex:0 1 38%;padding:0 .75rem;border-right:1px solid #ddd;}
+.vehicle{display:block;width:100%;min-height:44px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.search{width:100%;border:0;border-radius:0 .65rem .65rem 0;}
+@media(max-width:800px){.picker{flex:0 1 42%;padding:0 .45rem;}.dropdown{left:0;right:auto;width:min(24rem,88vw)}.vehicle{font-size:.76rem;}.search input{padding:.45rem;}.search button{padding:.35rem .5rem;}}
