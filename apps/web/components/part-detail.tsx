@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import {StorefrontGrowthRails} from "./storefront-growth-rails";
+import {PriceWatchForm} from "./customer-service-alerts";
 import { useRouter } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { ProductPhotoGallery } from "@/components/product-photo-gallery";
@@ -417,6 +419,7 @@ export function PartDetail({ oem: ref }: { oem: string }) {
             <p className={styles.muted}>Price on request — ask counter.</p>
           )}
         </div>
+        {status.signedIn&&p.id&&p.usd!=null&&<PriceWatchForm itemId={p.id} price={p.usd}/>}
         {p.coreCharge > 0 ? (
           <p className={styles.core}>
             Core / deposit:{" "}
@@ -578,6 +581,7 @@ export function PartDetail({ oem: ref }: { oem: string }) {
           </p>
         </section>
       </div>
+      {p.id&&<div className={styles.related}><StorefrontGrowthRails itemId={p.id}/></div>}
       {related.length>0&&<div className={styles.related}><ProductRail title="Related parts" seeAllHref="/shop" items={related}/></div>}
     </article>
   );

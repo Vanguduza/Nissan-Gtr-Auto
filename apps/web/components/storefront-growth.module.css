@@ -1,0 +1,5 @@
+.rails{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;min-width:0}.rails:empty{display:none}.rails>*{min-width:0}
+.campaigns{display:flex;gap:.65rem;overflow-x:auto;max-width:100%;scroll-snap-type:x proximity;padding-bottom:.35rem}
+.campaigns a{flex:0 0 min(16rem,82vw);display:grid;align-content:start;gap:.35rem;border-radius:.8rem;background:#15181f;color:white;padding:.75rem;scroll-snap-align:start}
+.campaigns strong{font-size:1.05rem}.campaigns small,.campaigns span{font-size:.8rem;color:#d4d8e0}
+.note{font-size:.78rem;color:#565d67;margin:0}
