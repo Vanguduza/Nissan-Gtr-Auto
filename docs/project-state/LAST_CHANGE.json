@@ -1,34 +1,16 @@
 {
   "actor": "chatgpt",
   "branch_at_record": "feature/storefront-content-main-20261210",
-  "change_id": "428e2814db4e6dfe4a71",
+  "change_id": "d564e13209bbc4176ed6",
   "changed_files": [
-    "apps/web/app/(storefront)/parts/[oem]/pdp.module.css",
-    "apps/web/components/customer-service-alerts.tsx",
-    "apps/web/components/discovery-collections.module.css",
-    "apps/web/components/discovery-collections.tsx",
-    "apps/web/components/home-merch.tsx",
-    "apps/web/components/part-detail.tsx",
-    "apps/web/components/staff-product-pages-panel.tsx",
-    "apps/web/components/staff-storefront-product-content.tsx",
-    "apps/web/components/storefront-product-content.tsx",
-    "apps/web/lib/storefront-growth.ts",
-    "apps/web/lib/storefront-model-art.ts",
-    "scripts/verify-database-baseline.py",
-    "supabase/migrations/20261210091000_storefront_product_content.sql",
-    "supabase/migrations/20261210092000_storefront_customer_alert_delivery.sql",
-    "supabase/tests/storefront_alert_delivery_smoke.sql",
-    "supabase/tests/storefront_product_content_smoke.sql",
     "tests/web/release-boundaries.spec.ts"
   ],
-  "diff_sha256": "428e2814db4e6dfe4a7154156e932eda02ba2cd61ac93f4b376a36dbd1bb2ae6",
+  "diff_sha256": "d564e13209bbc4176ed6708cbadda40c308b33e969440a879041e038d55be927",
   "domains": [
-    "backend",
-    "repository",
-    "web"
+    "repository"
   ],
-  "intent": "Publish approved product content and opt-in service SMS alerts on current canonical main; validate malformed RPC responses",
-  "recorded_at_utc": "2026-12-10T09:04:40.504944+00:00",
+  "intent": "Match CORS fixture for new product content browser coverage",
+  "recorded_at_utc": "2026-12-10T09:05:46.460539+00:00",
   "schema_version": 2,
-  "source_parent": "fc88eab4d38870d3864f5c78a94d7e9ed40e26ca"
+  "source_parent": "a953c6254fd89e1a878185b08d9bad270327b4b5"
 }

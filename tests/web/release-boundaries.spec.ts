@@ -299,13 +299,13 @@ test("guest quick-add keeps wishlist authentication separate",async({page})=>{
 });
 
 test("published product content renders verified fields and safely ignores malformed responses", async ({page}) => {
-  await page.route("**/rpc/get_storefront_product_content",route=>route.fulfill({status:200,contentType:"application/json",headers:{"access-control-allow-origin":"*"},body:JSON.stringify({description:"Published filter details",specifications:[{label:"Material",value:"Paper"}],installation_notes:"Confirm fitment before service.",video_url:null})}));
+  await page.route("**/rpc/get_storefront_product_content",route=>route.fulfill({status:200,contentType:"application/json",headers:{"access-control-allow-origin":"*","access-control-allow-headers":"apikey,authorization,content-type,x-client-info","access-control-allow-methods":"POST,OPTIONS"},body:JSON.stringify({description:"Published filter details",specifications:[{label:"Material",value:"Paper"}],installation_notes:"Confirm fitment before service.",video_url:null})}));
   await page.goto("/parts/"+itemId);
   await expect(page.getByRole("heading",{name:"Product overview"})).toBeVisible();
   await expect(page.getByText("Published filter details")).toBeVisible();
   await expect(page.getByText("Paper",{exact:true})).toBeVisible();
   await page.unroute("**/rpc/get_storefront_product_content");
-  await page.route("**/rpc/get_storefront_product_content",route=>route.fulfill({status:200,contentType:"application/json",headers:{"access-control-allow-origin":"*"},body:"[]"}));
+  await page.route("**/rpc/get_storefront_product_content",route=>route.fulfill({status:200,contentType:"application/json",headers:{"access-control-allow-origin":"*","access-control-allow-headers":"apikey,authorization,content-type,x-client-info","access-control-allow-methods":"POST,OPTIONS"},body:"[]"}));
   await page.reload();
   await expect(page.getByRole("heading",{name:"Nissan service filter"})).toBeVisible();
   await expect(page.getByRole("heading",{name:"Product overview"})).toHaveCount(0);
