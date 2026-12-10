@@ -961,7 +961,7 @@ export async function createCustomerContipayIntent(
 }
 
 /**
- * Create Paynow intent via edge (preferred) or RPC fallback.
+ * Create Paynow intent via Edge only; a database intent is not a checkout link.
  * Browser return/cancel only — webhook result_url is edge defaultWebhookUrl.
  */
 export async function createCustomerPaynowIntent(
@@ -994,36 +994,9 @@ export async function createCustomerPaynowIntent(
 
   if (!edge.error && edge.data) {
     const parsed = parseEdgeIntent(edge.data);
-    if (parsed) return { ok: true, data: parsed };
+    if (parsed?.checkoutUrl) return { ok: true, data: parsed };
   }
-
-  const { data, error } = await client.rpc("create_customer_paynow_intent", {
-    p_sales_invoice_id: orderRef,
-    p_method: method,
-    p_metadata: metadata,
-    ...(settleFields
-      ? {
-          p_settlement_currency: settleFields.settlement_currency,
-          p_settlement_amount: settleFields.settlement_amount,
-          p_settlement_exchange_rate: settleFields.settlement_exchange_rate,
-        }
-      : {}),
-  });
-  if (error) {
-    const edgeMsg =
-      edge.error?.message ??
-      (edge.data &&
-      typeof edge.data === "object" &&
-      "error" in edge.data
-        ? String((edge.data as { error: unknown }).error)
-        : null);
-    return {
-      ok: false,
-      error: edgeMsg ? `${error.message} (edge: ${edgeMsg})` : error.message,
-    };
-  }
-  if (!data) return { ok: false, error: "Paynow intent returned no id." };
-  return { ok: true, data: { intentId: data, checkoutUrl: null } };
+  return { ok: false, error: "Paynow could not create a hosted checkout link. Payment has not been confirmed." };
 }
 
 export type EcoCashPayerMode = "saved" | "other" | "profile";

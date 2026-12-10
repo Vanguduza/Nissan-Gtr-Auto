@@ -1,6 +1,6 @@
 /**
  * Paynow webhook / result settle.
- * Env: PAYNOW_INTEGRATION_KEY — verify inbound field hash (not stub prefix).
+ * Verify inbound hash with the persisted settlement currency merchant key.
  * Local unverified settle: PAYNOW_ALLOW_UNVERIFIED_LOCAL=1 only when key unset.
  * Does not trust webhook allocations for AR — ledger uses DB intent amount.
  *
@@ -20,23 +20,27 @@ import {
   samePaymentAmount,
   verifyPaynowMessageHash,
 } from "../_shared/payment_edge.ts";
+import { PAYNOW_CURRENCIES, paynowMerchant, paynowSettlement, type PaynowCurrency } from "../_shared/paynow_currency.ts";
 
 export async function handle(req: Request): Promise<Response> {
   if (req.method !== "POST") return jsonResponse({error:"POST required"},405);
   try {
     const raw = await req.text();
-    const key = Deno.env.get("PAYNOW_INTEGRATION_KEY")?.trim();
-    const localUnverified =
-      !key && isLocalUnverifiedAllowed("PAYNOW_ALLOW_UNVERIFIED_LOCAL");
+    const merchants = PAYNOW_CURRENCIES.flatMap(currency => {
+      const merchant = paynowMerchant(currency);
+      return merchant ? [{ currency, ...merchant }] : [];
+    });
+    const localUnverified = !merchants.length && isLocalUnverifiedAllowed("PAYNOW_ALLOW_UNVERIFIED_LOCAL");
+    let verifiedCurrency: PaynowCurrency | null = null;
 
     let fields: Record<string, string> = {};
 
-    if (!key) {
+    if (!merchants.length) {
       if (!localUnverified) {
         return jsonResponse(
           {
             error:
-              "PAYNOW_INTEGRATION_KEY unset — refuse settle (set PAYNOW_ALLOW_UNVERIFIED_LOCAL=1 for local stub only)",
+              "Paynow merchant configuration unavailable — refuse settle",
           },
           401,
         );
@@ -59,11 +63,16 @@ export async function handle(req: Request): Promise<Response> {
         }
       }
     } else {
-      const verified = await verifyPaynowMessageHash(raw, key);
-      if (!verified.ok) {
-        return jsonResponse({ error: "invalid or missing Paynow hash" }, 401);
+      const matches = [];
+      for (const merchant of merchants) {
+        const verified = await verifyPaynowMessageHash(raw, merchant.integrationKey);
+        if (verified.ok) matches.push({ merchant, fields: verified.fields });
       }
-      fields = verified.fields;
+      if (matches.length !== 1) return jsonResponse({ error: "invalid or ambiguous Paynow hash" }, 401);
+      const { merchant, fields: verifiedFields } = matches[0];
+      verifiedCurrency = merchant.currency;
+      const key = merchant.integrationKey;
+      fields = verifiedFields;
 
       // Optional confirm via pollurl when present (recommended by Paynow docs).
       const pollurl = fields.pollurl?.trim();
@@ -112,11 +121,13 @@ export async function handle(req: Request): Promise<Response> {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
-    if (!localUnverified && success) {
+    if (!localUnverified) {
       const { data: intent, error: lookupError } = await supabase
-        .from("paynow_payment_intents").select("amount").eq("external_ref",external_ref).maybeSingle();
-      if (lookupError || !intent) return jsonResponse({error:"Paynow intent lookup failed"},409);
-      if (!samePaymentAmount(fields.amount,intent.amount)) {
+        .from("paynow_payment_intents").select("amount,currency,settlement_currency,settlement_amount").eq("external_ref",external_ref).maybeSingle();
+      const settlement = intent && paynowSettlement(intent);
+      if (lookupError || !settlement) return jsonResponse({error:"Paynow intent lookup failed"},409);
+      if (verifiedCurrency !== settlement.currency) return jsonResponse({error:"Paynow merchant currency mismatch"},409);
+      if (!samePaymentAmount(fields.amount,settlement.amount)) {
         return jsonResponse({error:"Paynow payment amount mismatch; reconcile transaction"},409);
       }
     }

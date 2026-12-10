@@ -402,8 +402,8 @@ Caller JWT (staff or customer). Creates intent via RPC, then:
 
 | Env | Required for | Notes |
 |-----|--------------|--------|
-| `PAYNOW_INTEGRATION_ID` | Paynow initiate | Merchant integration id |
-| `PAYNOW_INTEGRATION_KEY` | Paynow initiate + webhook | SHA512 field hash |
+| `PAYNOW_USD_INTEGRATION_ID`, `PAYNOW_ZIG_INTEGRATION_ID` | Paynow initiate | Separate merchant IDs by settlement currency |
+| `PAYNOW_USD_INTEGRATION_KEY`, `PAYNOW_ZIG_INTEGRATION_KEY` | Paynow initiate + webhook | Separate SHA512 keys by settlement currency |
 | `PAYNOW_ALLOW_UNVERIFIED_LOCAL` | Local only | `1` when keys unset |
 | `CONTIPAY_API_KEY` | ContiPay initiate | Basic Auth username (token) |
 | `CONTIPAY_API_SECRET` | ContiPay initiate | Basic Auth password; falls back to `CONTIPAY_WEBHOOK_HMAC_SECRET` if unset |

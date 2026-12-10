@@ -1,5 +1,5 @@
 /**
- * Paynow initiate — real provider when PAYNOW_INTEGRATION_ID + KEY set.
+ * Paynow initiate — currency-specific merchant selected from persisted settlement.
  * Staff JWT → create_paynow_intent; customer JWT + commerce_order_id (legacy sales_invoice_id also accepted) →
  * create_customer_paynow_intent. Settle stays webhook.
  * Local stub without secrets: PAYNOW_ALLOW_UNVERIFIED_LOCAL=1
@@ -17,6 +17,7 @@ import {
   requireBearerJwt,
   stubCheckoutUrl,
 } from "../_shared/payment_edge.ts";
+import { PAYNOW_CURRENCIES, paynowMerchant, paynowSettlement } from "../_shared/paynow_currency.ts";
 
 export async function handle(req: Request): Promise<Response> {
   const cors = corsHeaders(req);
@@ -35,24 +36,10 @@ export async function handle(req: Request): Promise<Response> {
       );
     }
 
-    const integrationId = Deno.env.get("PAYNOW_INTEGRATION_ID")?.trim();
-    const integrationKey = Deno.env.get("PAYNOW_INTEGRATION_KEY")?.trim();
-    const secretsMissing = !integrationId || !integrationKey;
-    const localStub = isLocalUnverifiedAllowed("PAYNOW_ALLOW_UNVERIFIED_LOCAL");
-    if (secretsMissing) {
-      if (!localStub) {
-        return jsonResponse(
-          {
-            error:
-              "PAYNOW_INTEGRATION_ID / PAYNOW_INTEGRATION_KEY required (set PAYNOW_ALLOW_UNVERIFIED_LOCAL=1 for local stub only)",
-          },
-          503,
-          cors,
-        );
-      }
-      console.warn(
-        "paynow-initiate: secrets unset — local stub via PAYNOW_ALLOW_UNVERIFIED_LOCAL=1",
-      );
+    const secretsMissing = !PAYNOW_CURRENCIES.some(c => paynowMerchant(c));
+    const localStub = secretsMissing && isLocalUnverifiedAllowed("PAYNOW_ALLOW_UNVERIFIED_LOCAL");
+    if (secretsMissing && !localStub) {
+      return jsonResponse({ error: "Paynow merchant configuration unavailable" }, 503, cors);
     }
 
     const body = await req.json();
@@ -158,7 +145,7 @@ export async function handle(req: Request): Promise<Response> {
     // Load intent for reference + amount (customer path may auto-generate both).
     const { data: intent, error: intentErr } = await supabase
       .from("paynow_payment_intents")
-      .select("external_ref, amount, currency")
+      .select("external_ref, amount, currency, settlement_currency, settlement_amount")
       .eq("id", intentId)
       .maybeSingle();
 
@@ -172,6 +159,11 @@ export async function handle(req: Request): Promise<Response> {
         cors,
       );
     }
+
+    const settlement = paynowSettlement(intent);
+    if (!settlement) return jsonResponse({ error: "Invalid persisted Paynow settlement" }, 409, cors);
+    const merchant = paynowMerchant(settlement.currency);
+    if (!merchant) return jsonResponse({ error: "Paynow unavailable for selected settlement currency" }, 503, cors);
 
     const browserReturn =
       typeof return_url === "string" && return_url.trim()
@@ -190,10 +182,9 @@ export async function handle(req: Request): Promise<Response> {
 
     try {
       const initiated = await initiatePaynowTransaction({
-        integrationId: integrationId!,
-        integrationKey: integrationKey!,
+        ...merchant,
         reference: intent.external_ref,
-        amount: formatMoney2(intent.amount),
+        amount: formatMoney2(settlement.amount),
         additionalinfo:
           typeof additionalinfo === "string" && additionalinfo.trim()
             ? additionalinfo.trim()

@@ -9,6 +9,7 @@ import { handle as contipayHook } from "../contipay-webhook/handler.ts";
 const FIXTURE = "00000000-0000-4000-8000-000000000123";
 const REF = "GTR-SIMULATED-123";
 const KEY = "fixture-paynow-key-not-live";
+const ZIG_KEY = "fixture-zig-paynow-key-not-live";
 const HMAC = "fixture-contipay-callback-key-not-live";
 const ECO_SECRET = "fixture-ecocash-callback-not-live";
 const ANON = "fixture-anon-key";
@@ -21,8 +22,10 @@ const env: Record<string,string> = {
   SUPABASE_ANON_KEY:ANON,
   SUPABASE_SERVICE_ROLE_KEY:ROLE,
   ENVIRONMENT:"test",
-  PAYNOW_INTEGRATION_ID:"fixture-integration-id",
-  PAYNOW_INTEGRATION_KEY:KEY,
+  PAYNOW_USD_INTEGRATION_ID:"fixture-integration-id",
+  PAYNOW_USD_INTEGRATION_KEY:KEY,
+  PAYNOW_ZIG_INTEGRATION_ID:"fixture-zig-integration-id",
+  PAYNOW_ZIG_INTEGRATION_KEY:ZIG_KEY,
   PAYNOW_ALLOW_UNVERIFIED_LOCAL:"0",
   ECOCASH_API_KEY:"fixture-ecocash-api-key",
   ECOCASH_ENVIRONMENT:"sandbox",
@@ -43,12 +46,12 @@ const env: Record<string,string> = {
 };
 const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json"}});
 const hex=(data:ArrayBuffer)=>Array.from(new Uint8Array(data),b=>b.toString(16).padStart(2,"0")).join("");
-async function paynowSignature(values:string[]){
-  return hex(await crypto.subtle.digest("SHA-512",new TextEncoder().encode(values.join("")+KEY))).toUpperCase();
+async function paynowSignature(values:string[],key=KEY){
+  return hex(await crypto.subtle.digest("SHA-512",new TextEncoder().encode(values.join("")+key))).toUpperCase();
 }
-async function paynowForm(entries:Record<string,string>){
+async function paynowForm(entries:Record<string,string>,key=KEY){
   const p=new URLSearchParams(entries);
-  p.set("hash",await paynowSignature(Object.values(entries)));
+  p.set("hash",await paynowSignature(Object.values(entries),key));
   return p.toString();
 }
 async function contipaySignature(body:string){
@@ -57,12 +60,12 @@ async function contipaySignature(body:string){
 }
 
 type Call={name:string,body:Record<string,unknown>,authorization:string|null};
-type Fixture={calls:Call[],providerCalls:string[],pollStatus:string,pollRef:string,pollAmount:string,pollFail:boolean,providerFail:boolean,badHash:boolean,dbAmount:number};
+type Fixture={calls:Call[],providerCalls:string[],pollStatus:string,pollRef:string,pollAmount:string,pollFail:boolean,providerFail:boolean,badHash:boolean,dbAmount:number,settlementCurrency:"USD"|"ZIG"|null,settlementAmount:number|null};
 async function withFixture(test:(f:Fixture)=>Promise<void>){
   const restore=new Map(Object.keys(env).map(k=>[k,Deno.env.get(k)]));
   for(const [k,v] of Object.entries(env))Deno.env.set(k,v);
   const realFetch=globalThis.fetch;
-  const f:Fixture={calls:[],providerCalls:[],pollStatus:"Paid",pollRef:REF,pollAmount:"40.00",pollFail:false,providerFail:false,badHash:false,dbAmount:40};
+  const f:Fixture={calls:[],providerCalls:[],pollStatus:"Paid",pollRef:REF,pollAmount:"40.00",pollFail:false,providerFail:false,badHash:false,dbAmount:40,settlementCurrency:null,settlementAmount:null};
   globalThis.fetch=async (input:RequestInfo|URL,init?:RequestInit)=>{
     const req=new Request(input,init);
     const url=new URL(req.url);
@@ -89,7 +92,7 @@ async function withFixture(test:(f:Fixture)=>Promise<void>){
       if(/^\/rest\/v1\/(paynow|ecocash|contipay)_payment_intents$/.test(url.pathname)){
         if(req.method==="PATCH")return new Response(null,{status:204});
         assertEquals(req.method,"GET");
-        return json([{id:FIXTURE,external_ref:REF,amount:f.dbAmount,currency:"USD",payer_msisdn:"263770000001",metadata:{}}]);
+        return json([{id:FIXTURE,external_ref:REF,amount:f.dbAmount,currency:"USD",settlement_currency:f.settlementCurrency,settlement_amount:f.settlementAmount,payer_msisdn:"263770000001",metadata:{}}]);
       }
       throw Error("Unexpected database request");
     }
@@ -97,18 +100,19 @@ async function withFixture(test:(f:Fixture)=>Promise<void>){
     if(url.href==="https://www.paynow.co.zw/interface/initiatetransaction"){
       assertEquals(req.method,"POST");const p=new URLSearchParams(await req.text());
       const signature=p.get("hash");p.delete("hash");
-      assertEquals(signature,await paynowSignature([...p.values()]));
-      assertEquals(p.get("id"),env.PAYNOW_INTEGRATION_ID);
-      assertEquals(p.get("reference"),REF);assertEquals(p.get("amount"),"40.00");
+      const zig=f.settlementCurrency==="ZIG";
+      assertEquals(signature,await paynowSignature([...p.values()],zig?ZIG_KEY:KEY));
+      assertEquals(p.get("id"),zig?env.PAYNOW_ZIG_INTEGRATION_ID:env.PAYNOW_USD_INTEGRATION_ID);
+      assertEquals(p.get("reference"),REF);assertEquals(p.get("amount"),(f.settlementAmount??40).toFixed(2));
       assertEquals(p.get("resulturl"),env.SUPABASE_PUBLIC_URL+"/functions/v1/paynow-webhook");
       if(f.providerFail)return new Response("status=Error&error=fixture", {status:503});
-      const raw=await paynowForm({Status:"Ok",BrowserUrl:"https://www.paynow.co.zw/Payment/ConfirmPayment/fixture",PollUrl:POLL});
+      const raw=await paynowForm({Status:"Ok",BrowserUrl:"https://www.paynow.co.zw/Payment/ConfirmPayment/fixture",PollUrl:POLL},zig?ZIG_KEY:KEY);
       return new Response(f.badHash?raw.replace("Status=Ok","Status=Bad"):raw);
     }
     if(url.href===POLL){
       assertEquals(req.method,"POST");
       if(f.pollFail)return new Response("fixture unavailable",{status:503});
-      return new Response(await paynowForm({reference:f.pollRef,paynowreference:"fixture-provider",amount:f.pollAmount,status:f.pollStatus,pollurl:POLL}));
+      return new Response(await paynowForm({reference:f.pollRef,paynowreference:"fixture-provider",amount:f.pollAmount,status:f.pollStatus,pollurl:POLL},f.settlementCurrency==="ZIG"?ZIG_KEY:KEY));
     }
     if(url.origin===env.ECOCASH_API_BASE_URL){
       assertEquals(req.headers.get("x-api-key"),env.ECOCASH_API_KEY);
@@ -141,8 +145,8 @@ async function conti(status:string,valid=true){
   const raw=JSON.stringify({reference:REF,status,id:"fixture-contipay",allocations:[{sales_invoice_id:"ignored",amount:40}]});
   return contipayHook(hookRequest(raw,{"x-fixture-signature":valid?await contipaySignature(raw):"invalid"}));
 }
-async function paynow(status:string,options:{amount?:string,poll?:string,tamper?:boolean}={}){
-  const raw=await paynowForm({reference:REF,paynowreference:"fixture-provider",amount:options.amount??"40.00",status,pollurl:options.poll??""});
+async function paynow(status:string,options:{amount?:string,poll?:string,tamper?:boolean,key?:string}={}){
+  const raw=await paynowForm({reference:REF,paynowreference:"fixture-provider",amount:options.amount??"40.00",status,pollurl:options.poll??""},options.key??KEY);
   return paynowHook(hookRequest(options.tamper?raw.replace("amount=40.00","amount=1.00"):raw));
 }
 
@@ -201,7 +205,7 @@ Deno.test("Paynow confirms polled identity and amount and refuses failed or fore
 }));
 Deno.test("missing configured credentials cannot trigger unverified production settlement",()=>withFixture(async f=>{
   Deno.env.set("ENVIRONMENT","production");
-  for(const k of ["PAYNOW_INTEGRATION_KEY","ECOCASH_WEBHOOK_SECRET","CONTIPAY_WEBHOOK_HMAC_SECRET"])Deno.env.delete(k);
+  for(const k of ["PAYNOW_USD_INTEGRATION_KEY","PAYNOW_ZIG_INTEGRATION_KEY","ECOCASH_WEBHOOK_SECRET","CONTIPAY_WEBHOOK_HMAC_SECRET"])Deno.env.delete(k);
   for(const k of ["PAYNOW_ALLOW_UNVERIFIED_LOCAL","ECOCASH_ALLOW_UNVERIFIED_LOCAL","CONTIPAY_ALLOW_UNVERIFIED_LOCAL"])Deno.env.set(k,"1");
   assertEquals((await paynow("Paid")).status,401);
   assertEquals((await eco("paid")).status,503);
@@ -209,3 +213,19 @@ Deno.test("missing configured credentials cannot trigger unverified production s
   assertEquals(f.calls.length,0);
 }));
 
+
+Deno.test("ZiG settlement uses ZiG merchant and converted amount; wrong merchant and amount cannot settle",()=>withFixture(async f=>{
+  f.settlementCurrency="ZIG"; f.settlementAmount=1080;
+  const response=await paynowStart(startRequest()); assertEquals(response.status,200,JSON.stringify(await response.json()));
+  assertEquals((await paynow("Paid",{amount:"1080.00",key:KEY})).status,409);
+  assertEquals((await paynow("Cancelled",{amount:"1080.00",key:KEY})).status,409);
+  assertEquals((await paynow("Paid",{amount:"40.00",key:ZIG_KEY})).status,409);
+  assertEquals(f.calls.filter(c=>c.name==="mark_paynow_settled").length,0);
+  f.pollAmount="1080.00";
+  assertEquals((await paynow("Paid",{amount:"1080.00",key:ZIG_KEY,poll:POLL})).status,200);
+  assertEquals(f.calls.filter(c=>c.name==="mark_paynow_settled").length,1);
+}));
+Deno.test("Missing ZiG pair never falls back to USD merchant",()=>withFixture(async f=>{
+  f.settlementCurrency="ZIG"; f.settlementAmount=1080; Deno.env.delete("PAYNOW_ZIG_INTEGRATION_KEY");
+  assertEquals((await paynowStart(startRequest())).status,503); assertEquals(f.providerCalls.length,0);
+}));
