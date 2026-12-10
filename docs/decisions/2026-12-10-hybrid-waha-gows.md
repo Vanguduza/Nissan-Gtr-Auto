@@ -16,3 +16,16 @@ Development sequence:
 6. Qualify inbound bot, transactional delivery, restart, ambiguity and outage paths; publish test evidence before any production configuration change.
 
 Acceptance: no unintended sends, no automatic cross-provider retry after possible submission, no secret leakage, no degradation of existing receipt/SMS/email/Meta paths, no unsupported reliability or performance claim. Official integration remains the default until an explicitly selected and qualified transport is configured. Unofficial linked-device clients retain provider suspension and compatibility risk.
+
+## Development checkpoint — 2026-12-10
+
+- Base: 079799bec62b7f583cd0833b8a02ccf626ef7260; isolated feature branch feat/hybrid-waha-transport-20261210.
+- Adapter: 95b79754; authenticated event normalization: 4bd4202c; media optimization: b80c1242.
+- Offline Deno verification (no network permission): 14 new tests passed, zero failed, receipt 72646c895c4d21b8e351d940. Existing receipt drain regression: 4 passed, zero failed, receipt f4eaf16476fa87322aaf3ed4.
+- ARM64 Deno 2.9.6 synthetic 2 MiB encoding benchmark: 101.1 ms portable, 392.5 microseconds native, equivalent encoded bytes; receipt bf0136fedd6d9d4053b3432e. This measures encoding only, not WhatsApp delivery or GOWS/Rust engine throughput.
+- Existing receipt enqueue defaults WhatsApp preferences to true and can substitute an ordinary phone number. This is not affirmative consent for the new route.
+- Unqualified database candidate preserved at docs/decisions/2026-12-10-waha-receipt-route-candidate.sql, outside the automatic migration directory. It proposes disabled-by-default configuration, explicit customer request with verified phone and invoice ownership, immutable route binding, legacy claim exclusion, and exact attempt completion. It has not passed SQL execution or integration testing. Do not install it as a migration until validated.
+- The isolated database fixture creation tool call was blocked by a platform safety check; no cause was supplied. The empty disposable PostgreSQL container was stopped. No production database was changed.
+- Neither Go nor Rust compiler was found on the development host PATH; disk was 95% used (about 2.7 GB free). Avoid large toolchain or image installations there until capacity is addressed. No real GOWS runtime or native Rust component has been profiled.
+
+Next executable work: validate the draft SQL via an admitted disposable database test environment; review claim/revocation races and replay persistence; integrate receipt and inbound worker contracts with verified consent and durable provider binding; qualify exact WAHA/GOWS artifacts and session security; profile the Go engine before introducing native Rust processing. Keep Meta, SMS and email intact. No live activation or customer messages have occurred.
