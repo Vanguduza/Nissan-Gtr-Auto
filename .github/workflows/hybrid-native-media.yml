@@ -36,9 +36,9 @@ jobs:
           GOPROXY: 'off'
           GOTOOLCHAIN: local
         run: go test -run '^$' -bench=. -benchmem -benchtime=300ms -count=3
-      - name: Resolve Rust candidate dependencies
+      - name: Fetch locked Rust candidate dependencies
         working-directory: services/whatsapp-native-media/rust
-        run: cargo generate-lockfile
+        run: cargo fetch --locked
       - name: Rust candidate tests
         working-directory: services/whatsapp-native-media/rust
         run: cargo test --locked --release

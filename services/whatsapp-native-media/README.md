@@ -19,3 +19,16 @@ Go: from go/, use `GOTOOLCHAIN=local GOPROXY=off go test -race ./...` and `go te
 Rust: from rust/, resolve and review the dependency lock, then use `cargo test --locked --release` and `cargo run --locked --release --example benchmark`. Compare on the same hardware before deciding whether a native component is justified.
 
 Do not promote either candidate solely from these measurements. Integration would require a bounded, authenticated application-owned boundary, end-to-end output parity, failure and memory tests, supply-chain review, and improvement over the current Deno native fast path under identical representative workloads. No independent session, provider switching or additional WhatsApp protocol ownership is proposed.
+
+## Hosted qualification results
+
+GitHub Actions run 48645878352, source fa817b618a1882c79008e3a8fda04fa786854445: both native-candidates jobs completed successfully (AMD64 job 149507732010; ARM64 job 149507732699). Both Go unit suites and both Rust suites passed; each Rust suite ran three tests with zero failures. Go and Rust benchmark output also passed byte-parity checks. Median synthetic 2 MiB size/hash/base64 results:
+
+| Runner | Go streaming | Go read-all | Rust streaming | Rust read-all |
+|---|---:|---:|---:|---:|
+| AMD64 | 2.858 ms | 3.105 ms | 2.184 ms | 2.247 ms |
+| ARM64 | 2.905 ms | 3.156 ms | 5.997 ms | 6.071 ms |
+
+Hosted Go allocation medians are about 2.836 MB/op streaming versus 7.504 MB/op read-all (62.2% fewer allocated bytes); 12 versus 29 allocs/op. The larger local 1.23.2 improvement was environment-specific. Rust is not uniformly faster: on the ARM64 runner it took about 2.06x as long as Go streaming. Keep Go as the candidate for this workload on the target ARM64 platform; do not force Rust into the delivery path. These are component benchmarks, not GOWS/WAHA throughput or end-to-end measurements.
+
+Both uploaded Cargo.lock artifacts have the same archive SHA-256 f7d4d49f278eca002e36049f88510b4cae23e92962c6007c6dae7cf8b999f46f. The ARM64 artifact was downloaded from the successful run and retained; future CI uses the lock rather than regenerating it. Dependency provenance and security review before release remain outstanding.
