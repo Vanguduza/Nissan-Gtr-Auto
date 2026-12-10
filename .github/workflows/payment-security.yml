@@ -39,6 +39,7 @@ jobs:
             supabase/functions/render-payment-resolution-letter/index.ts
           deno test --config supabase/functions/deno.json --frozen --allow-env \
             supabase/functions/_shared/public_receipt_storage_url_test.ts \
+            supabase/functions/process-customer-receipts/drain_test.ts \
             supabase/functions/_shared/local_env_test.ts
       - name: Check payroll schedule heartbeat
         run: |

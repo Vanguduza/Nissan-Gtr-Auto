@@ -28,6 +28,7 @@ export type ReceiptPdfInput = {
   postedAt?: string | null;
   subtotal: number;
   total: number;
+  amountPaid?: number;
   lines: ReceiptLineInput[];
   tenders?: ReceiptTenderInput[];
   customerName?: string | null;
@@ -128,6 +129,11 @@ export async function buildReceiptPdf(
     bold: true,
     size: 12,
   });
+
+  if (input.docKind === "Sale" && input.amountPaid !== undefined) {
+    draw(`Paid: ${money(input.amountPaid, input.currency)}`, { bold: true });
+    draw(`Balance due: ${money(Math.max(0,input.total-input.amountPaid), input.currency)}`, { bold: true });
+  }
 
   if (input.tenders?.length) {
     y -= 6;

@@ -1,0 +1,29 @@
+[Unit]
+Description=Nissan GTR committed outbox notification listener
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=nissan-gtr-worker
+Group=nissan-gtr-worker
+StateDirectory=nissan-gtr-worker
+StateDirectoryMode=0700
+UMask=0077
+LoadCredential=anon-key:/etc/nissan-gtr/worker-credentials/anon-key
+LoadCredential=anon-key-sha256:/etc/nissan-gtr/worker-credentials/anon-key-sha256
+LoadCredential=worker-secret:/etc/nissan-gtr/worker-credentials/worker-secret
+LoadCredential=listen-dsn:/etc/nissan-gtr/worker-credentials/listen-dsn
+ExecStart=/usr/bin/python3 /opt/nissan-gtr/worker-scheduler/notification_listener.py
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

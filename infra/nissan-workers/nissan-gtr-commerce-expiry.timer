@@ -1,0 +1,11 @@
+[Unit]
+Description=Nissan GTR commerce expiry recovery sweep
+
+[Timer]
+OnCalendar=*-*-* *:*:00 Africa/Harare
+AccuracySec=5s
+Persistent=true
+Unit=nissan-gtr-commerce-expiry.service
+
+[Install]
+WantedBy=timers.target
