@@ -134,6 +134,8 @@ data class PosState(
     val splitBusy: Boolean = false,
     /** Key of a part whose answer was lost: the retry reuses it so the part cannot be taken twice. */
     val splitPartKey: String? = null,
+    val splitPaynowLegId: String? = null,
+    val splitPaynowUrl: String? = null,
     val splitRecovery: List<co.zw.nissangtr.pos.domain.model.SplitRecoveryItem>? = null,
     /** Part payments of the order open on the recovery screen, if it has any. */
     val recoverySplit: co.zw.nissangtr.pos.domain.model.SplitSession? = null,

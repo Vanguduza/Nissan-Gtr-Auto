@@ -28,6 +28,8 @@ class RpcSplitPaymentGateway(private val rpc: RpcClient) : SplitPaymentGateway {
         rpc.addPosSplitPaymentLeg(sessionId, tender.rpcValue, amount.minor / 100.0, requestId, reference).toDomain()
     }
 
+    override suspend fun startPaynow(legId: String, orderId: String) = call { rpc.startPosSplitPaynow(legId, orderId) }
+
     override suspend fun reduceBasket(sessionId: String, items: List<Pair<String, Double>>, notes: String?) = call {
         rpc.acceptPosSplitAffordableItems(sessionId, items, notes).toDomain()
     }

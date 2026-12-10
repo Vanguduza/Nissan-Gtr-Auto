@@ -176,7 +176,7 @@ export type PickupOrder = {
 };
 // ───────── Part payments (staged split, Blueprint §10.5 / §10.8) ─────────
 /** Tenders a part payment can take at the counter (`add_pos_split_payment_leg`). */
-export type SplitTender = "cash" | "bank" | "store_credit";
+export type SplitTender = "cash" | "bank" | "store_credit" | "paynow";
 export type SplitLegStatus =
   | "planned"
   | "held"

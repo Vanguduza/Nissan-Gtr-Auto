@@ -26,6 +26,7 @@ PROJECT = "53d39b5d-bf19-4cf1-9a5b-0904192d90d1"
 ZONE = ZoneInfo("Africa/Harare")
 MAX_RESPONSE = 1024 * 1024
 JOBS = {
+    "reconcile-paynow": ("paynow-webhook", {"reconcile":True}, "*-*-* *:00/5:00 Africa/Harare", "five-minutes"),
     "process-sms-outbox": ("process-sms-outbox", {"limit":50}, "*-*-* *:00/5:00 Africa/Harare", "five-minutes"),
     "process-customer-receipts": ("process-customer-receipts", {"limit":50}, "*-*-* *:02/5:00 Africa/Harare", "five-minutes-offset"),
     "process-payroll-schedules": ("process-payroll-schedules", {"skip_pdf":False}, "*-*-* *:10:00 Africa/Harare", "hourly"),
@@ -101,6 +102,11 @@ def count(value):
 def outcome(job, response):
     require(isinstance(response,dict) and not response.get("error") and response.get("stub") is not True,
             "Worker error or stub response")
+    if job=="reconcile-paynow":
+        require(response.get("stub") is False,"Missing real Paynow recovery receipt")
+        checked,resolved,pending,failed,review=(count(response.get(k)) for k in ("checked","resolved","pending","failed","review"))
+        require(checked==resolved+pending+failed+review,"Paynow recovery count mismatch")
+        return {"checked":checked,"resolved":resolved,"pending":pending,"failed":failed,"review":review},True
     if job=="process-sms-outbox":
         require(response.get("stub") is False,"Missing real-channel receipt")
         claimed,sent,failed=(count(response.get(k)) for k in ("claimed","sent","failed"))

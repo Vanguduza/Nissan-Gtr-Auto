@@ -395,10 +395,11 @@ public final class LiveStorefrontApi: StorefrontApi {
 
     public func createPaynowIntent(
         invoiceId: UUID,
-        method: PaynowMethod
+        method: PaynowMethod,
+        amount: Decimal? = nil
     ) async throws -> PaymentIntentResult {
-        let returnURL = checkoutReturnURL(invoiceId: invoiceId)
-        let cancelURL = checkoutCancelURL(invoiceId: invoiceId)
+        let returnURL = URL(string: "https://nissangtrauto.co.zw/checkout/return?invoice=\(invoiceId.uuidString)")!
+        let cancelURL = URL(string: "https://nissangtrauto.co.zw/checkout/cancel?invoice=\(invoiceId.uuidString)")!
         let metadata: [String: Any] = [
             "sales_invoice_id": JSONValue.uuid(invoiceId),
             "channel": "storefront",
@@ -406,7 +407,7 @@ public final class LiveStorefrontApi: StorefrontApi {
             "cancel_url": cancelURL.absoluteString,
             "result_url": returnURL.absoluteString,
         ]
-        let edgeBody: [String: Any] = [
+        var edgeBody: [String: Any] = [
             "sales_invoice_id": JSONValue.uuid(invoiceId),
             "method": method.rawValue,
             "return_url": returnURL.absoluteString,
@@ -415,28 +416,13 @@ public final class LiveStorefrontApi: StorefrontApi {
             "metadata": metadata,
         ]
 
-        if let fromEdge = try await tryEdgeIntent(
-            EdgeName.paynowInitiate,
-            body: edgeBody,
-            rail: .paynow
-        ) {
-            return fromEdge
+        if let amount { edgeBody["amount"] = NSDecimalNumber(decimal: amount) }
+        guard let result = try await tryEdgeIntent(EdgeName.paynowInitiate, body: edgeBody, rail: .paynow),
+              let url = result.checkoutURL, url.scheme == "https", url.port == nil, url.user == nil,
+              let host = url.host, ["www.paynow.co.zw", "paynow.co.zw", "staging.paynow.co.zw"].contains(host) else {
+            throw StorefrontError.message("Paynow checkout could not be confirmed; reconcile before retrying.")
         }
-
-        let intentId = try await client.rpcUUID(
-            RpcName.createPaynowIntent,
-            body: [
-                "p_sales_invoice_id": JSONValue.uuid(invoiceId),
-                "p_method": method.rawValue,
-                "p_metadata": metadata,
-            ]
-        )
-        return PaymentIntentResult(
-            intentId: intentId,
-            rail: .paynow,
-            checkoutURL: nil,
-            stubMessage: "Paynow intent created via RPC (no checkout_url). Settlement is webhook-only — no client PSP crypto."
-        )
+        return result
     }
 
     public func createEcocashIntent(

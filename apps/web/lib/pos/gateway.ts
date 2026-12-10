@@ -159,6 +159,7 @@ export interface PosGateway {
   startSplit(orderId: string): Promise<PosResult<SplitSession>>;
   getSplit(sessionId: string): Promise<PosResult<SplitSession>>;
   addSplitLeg(sessionId: string, tender: SplitTender, amount: number, requestId: string, reference: string | null): Promise<PosResult<SplitSession>>;
+  startSplitPaynow(legId: string, orderId: string): Promise<PosResult<string>>;
   /** The customer takes fewer items for what is already paid; the server works out the new total. */
   acceptReducedBasket(sessionId: string, items: Array<{ cartLineId: string; qty: number }>, notes: string | null): Promise<PosResult<SplitSession>>;
   /** Cancels the part-paid sale; captured parts become refunds for a manager to settle. */

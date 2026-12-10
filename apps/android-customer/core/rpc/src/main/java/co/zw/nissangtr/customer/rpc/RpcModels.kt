@@ -135,6 +135,7 @@ fun GarageVehicle.summaryLabel(): String =
 data class PaymentIntentResult(
     val intentId: String,
     val provider: String,
+    val checkoutUrl: String? = null,
 )
 
 /** Mirrors `chat_thread_kind`. */

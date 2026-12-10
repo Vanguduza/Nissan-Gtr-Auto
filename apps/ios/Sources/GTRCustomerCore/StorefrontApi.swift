@@ -71,7 +71,8 @@ public protocol StorefrontApi: AnyObject {
 
     func createPaynowIntent(
         invoiceId: UUID,
-        method: PaynowMethod
+        method: PaynowMethod,
+        amount: Decimal?
     ) async throws -> PaymentIntentResult
 
     /// EcoCash direct C2B — payerMsisdn required unless using profile/saved via nil + mode.
@@ -238,6 +239,9 @@ public protocol StorefrontApi: AnyObject {
 }
 
 public extension StorefrontApi {
+    func createPaynowIntent(invoiceId: UUID, method: PaynowMethod) async throws -> PaymentIntentResult {
+        try await createPaynowIntent(invoiceId: invoiceId, method: method, amount: nil)
+    }
     func searchProducts(query: String, limit: Int) async throws -> [CatalogListItem] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !needle.isEmpty else { return [] }
@@ -574,7 +578,8 @@ public final class FakeStorefrontApi: StorefrontApi {
 
     public func createPaynowIntent(
         invoiceId: UUID,
-        method _: PaynowMethod
+        method _: PaynowMethod,
+        amount _: Decimal? = nil
     ) async throws -> PaymentIntentResult {
         try stubIntent(invoiceId: invoiceId, rail: .paynow)
     }
