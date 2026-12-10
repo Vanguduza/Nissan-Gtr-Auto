@@ -70,13 +70,23 @@ class WorkerTests(unittest.TestCase):
 
     def test_seven_static_timers_match_reviewed_jobs(self):
         base=ROOT/"infra/nissan-workers"
-        self.assertEqual(len(list(base.glob("*.timer"))),len(M.JOBS))
+        self.assertEqual({x.name for x in base.glob("*.timer")},{"nissan-gtr-worker-"+job+".timer" for job in M.JOBS}|{"nissan-gtr-storefront-alerts.timer"})
         for job,(_,body,calendar,_) in M.JOBS.items():
             text=(base/("nissan-gtr-worker-"+job+".timer")).read_text()
             self.assertIn("OnCalendar="+calendar+"\n",text)
             self.assertIn("Unit=nissan-gtr-worker@"+job+".service\n",text)
             self.assertNotEqual(body.get("force"),True)
             self.assertNotEqual(body.get("skip_pdf"),True)
+
+    def test_storefront_sweep_targets_only_gtr_prod(self):
+        base=ROOT/"infra/nissan-workers"
+        timer=(base/"nissan-gtr-storefront-alerts.timer").read_text()
+        service=(base/"nissan-gtr-storefront-alerts.service").read_text()
+        self.assertIn("OnCalendar=*-*-* *:00/15:00 Africa/Harare",timer)
+        self.assertIn("Unit=nissan-gtr-storefront-alerts.service",timer)
+        self.assertIn('ExecStart=/usr/bin/docker exec supabase-db psql -U postgres -d gtr_prod -X -v ON_ERROR_STOP=1 -At -c "SELECT private.sweep_storefront_customer_alerts()"',service)
+        self.assertNotIn("LoadCredential",service)
+        self.assertNotIn("http",service)
 
     def test_success_and_same_slot_no_duplicate(self):
         with tempfile.TemporaryDirectory() as tmp:
