@@ -3,7 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { loadPublicProduct } from "@/lib/public-storefront";
+import { ProductPhotoGallery } from "@/components/product-photo-gallery";
+import { ProductRail } from "@/components/product-rail";
+import { recordProductView,relatedRetailProducts } from "@/lib/storefront-discovery";
+import type { CatalogListItem } from "@/lib/catalog-product";
+import { loadPublicProduct,listPublicProducts } from "@/lib/public-storefront";
 import { AddToCartButton } from "@/components/add-to-cart-button";
 import { PriceDual } from "@/components/price-dual";
 import { StockBadge } from "@/components/stock-badge";
@@ -94,6 +98,7 @@ export function PartDetail({ oem: ref }: { oem: string }) {
   const [reviewPhoto, setReviewPhoto] = useState<File | null>(null);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [photoUrls, setPhotoUrls] = useState<string[]>([]);
+  const [related,setRelated]=useState<CatalogListItem[]>([]);
   const [vehicleFit, setVehicleFit] = useState<VehicleFit>(null);
 
   useEffect(() => {
@@ -104,6 +109,7 @@ export function PartDetail({ oem: ref }: { oem: string }) {
       setActionMsg(null);
       setPhotoUrls([]);
       setVehicleFit(null);
+      setRelated([]);
       const client = createWebClient();
       if (!client) {
         if (!cancelled) {
@@ -130,6 +136,8 @@ export function PartDetail({ oem: ref }: { oem: string }) {
       }
 
       setStatus({ kind: "ready", product: result.data, signedIn });
+      if(result.data.id)recordProductView(result.data.id);
+      void listPublicProducts(client,{limit:100}).then(r=>{if(!cancelled&&r.ok)setRelated(relatedRetailProducts(r.data,result.data))}).catch(()=>{});
       if (!signedIn) return;
       setInCompare(isOemInCompare(result.data.oem));
       // Legacy part-number URLs move to the opaque id so the number never shows.
@@ -308,6 +316,7 @@ export function PartDetail({ oem: ref }: { oem: string }) {
             <Link href="/shop" className={styles.wish}>
               Shop stock
             </Link>
+            <Link href="/contact" className={styles.wish}>Request a quotation</Link>
           </div>
         </div>
       </article>
@@ -333,28 +342,7 @@ export function PartDetail({ oem: ref }: { oem: string }) {
       <div className={styles.galleryCol}>
         <div className={styles.gallery} aria-label="Product media">
           {hasPhotos ? (
-            <div className={styles.photoGallery}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                className={styles.photoHero}
-                src={displayPhotos[0]}
-                alt={p.name}
-              />
-              {displayPhotos.length > 1 ? (
-                <div className={styles.photoThumbs}>
-                  {displayPhotos.slice(1, 4).map((url) => (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img
-                      key={url}
-                      className={styles.photoThumb}
-                      src={url}
-                      alt=""
-                    />
-                  ))}
-                </div>
-              ) : null}
-              <p className={styles.photoHint}>{photoHint}</p>
-            </div>
+            <ProductPhotoGallery key={p.id} photos={displayPhotos} name={p.name} hint={photoHint}/>
           ) : (
             <div className={styles.photo}>
               <Images size={28} strokeWidth={iconStroke} aria-hidden />
@@ -435,7 +423,7 @@ export function PartDetail({ oem: ref }: { oem: string }) {
             <strong>USD {p.coreCharge.toFixed(2)}</strong> (separate cart line)
           </p>
         ) : null}
-        <div className={styles.fitment}>
+        <div className={vehicleFit?.fits===true?styles.verifiedFit:styles.fitment}>
           {vehicleFit == null ? (
             <p className={styles.muted}>
               <Link href="/vehicle">Select your vehicle</Link> to check
@@ -590,6 +578,7 @@ export function PartDetail({ oem: ref }: { oem: string }) {
           </p>
         </section>
       </div>
+      {related.length>0&&<div className={styles.related}><ProductRail title="Related parts" seeAllHref="/shop" items={related}/></div>}
     </article>
   );
 }

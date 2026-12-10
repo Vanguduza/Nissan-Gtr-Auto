@@ -19,6 +19,7 @@ import styles from "./vehicle-selector.module.css";
 type VehicleSelectorProps = {
   /** Hide the helper under VIN (homepage). Default: show. */
   showNote?: boolean;
+  initialModel?: string;
 };
 
 type LoadState =
@@ -41,7 +42,7 @@ const emptyForm: VehicleCascadeFormValue = {
  * canonical vehicle-master id plus chassis/engine context for shop filtering and EPC-backed
  * customer fitment checks. It never exposes or navigates the customer into EPC browsing.
  */
-export function VehicleSelector({ showNote = true }: VehicleSelectorProps) {
+export function VehicleSelector({ showNote = true, initialModel }: VehicleSelectorProps) {
   const router = useRouter();
   const [load, setLoad] = useState<LoadState>({ kind: "loading" });
   const [form, setForm] = useState<VehicleCascadeFormValue>(emptyForm);
@@ -69,13 +70,14 @@ export function VehicleSelector({ showNote = true }: VehicleSelectorProps) {
         return;
       }
       setLoad({ kind: "ready", rows: result.data });
+      if(initialModel && VehicleCascade.models(result.data,"Nissan").includes(initialModel))setForm({...emptyForm,maker:"Nissan",model:initialModel});
     }
 
     void loadRows();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [initialModel]);
 
   const rows = load.kind === "ready" ? load.rows : [];
   const controlsDisabled = load.kind !== "ready";

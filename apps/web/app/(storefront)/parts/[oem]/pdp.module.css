@@ -339,3 +339,23 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+.galleryStage{position:relative;}
+.photoOpen{display:block;width:100%;padding:0;background:none;border:0;cursor:zoom-in;}
+.prevPhoto,.nextPhoto{position:absolute;top:45%;min-width:44px;min-height:44px;border:1px solid #ddd;border-radius:50%;background:white;font-size:1.6rem;}
+.prevPhoto{left:.2rem}.nextPhoto{right:.2rem}
+.photoThumbs{overflow-x:auto;}
+.photoThumbs button{padding:0;border:2px solid transparent;border-radius:.35rem;background:none;flex-shrink:0;}
+.photoThumbs button[aria-pressed=true]{border-color:var(--gtr-red);}
+.photoDialog{width:min(95vw,65rem);max-width:95vw;max-height:92dvh;padding:1rem;border:0;border-radius:1rem;}
+.photoDialog::backdrop{background:#000c}
+.closePhoto{position:absolute;right:.6rem;top:.6rem;width:44px;height:44px;display:grid;place-items:center;z-index:1;background:white;border:1px solid #ddd;border-radius:50%;}
+.zoomArea{max-height:70dvh;overflow:auto;}
+.zoomArea button{background:none;border:0;display:block;min-width:100%;padding:0;}
+.zoomArea img{width:100%;max-height:66dvh;object-fit:contain;}
+.zoomArea .zoomed{width:200%;max-width:none;max-height:none;}
+.photoControls{display:flex;justify-content:space-between;align-items:center;margin-top:.5rem;}
+.photoControls button{min-height:44px;}
+.verifiedFit{background:#e1f4e9;color:#17623f;border:1px solid #8ccca9;border-radius:.5rem;padding:.55rem .7rem;}
+.related{grid-column:1/-1;min-width:0;}
+@media(max-width:800px){.stickyBar{bottom:calc(4.5rem + env(safe-area-inset-bottom));}.photoHero{max-height:14rem;}}

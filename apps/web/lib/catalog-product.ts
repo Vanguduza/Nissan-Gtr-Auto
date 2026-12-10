@@ -64,6 +64,8 @@ export type CatalogListItem = {
   qty?: number;
   createdAt?: string | null;
   discountDescription?: string | null;
+  imageUrls?: string[];
+  listUsd?: number | null;
 };
 
 export type CatalogSort =

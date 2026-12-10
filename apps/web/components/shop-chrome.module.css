@@ -8,3 +8,5 @@
 .main {
   flex: 1;
 }
+
+@media(max-width:800px){.shell{padding-bottom:calc(4.5rem + env(safe-area-inset-bottom));}}
