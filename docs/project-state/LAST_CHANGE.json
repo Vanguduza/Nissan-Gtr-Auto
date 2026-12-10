@@ -1,21 +1,18 @@
 {
   "actor": "chatgpt",
   "branch_at_record": "fix/guest-delivery-browser-acceptance-20261210",
-  "change_id": "b160e1213ece8fbd2161",
+  "change_id": "92b2a3846f1cb6ae3016",
   "changed_files": [
-    ".github/workflows/web.yml",
-    "apps/web/components/guest-cart-checkout.module.css",
-    "apps/web/components/guest-cart-checkout.tsx",
-    "tests/web/release-boundaries.spec.ts"
+    "apps/web/components/storefront-referral-panel.tsx",
+    "docs/project-state/GUEST_DELIVERY_RELEASE_RECONCILIATION_20261210.md"
   ],
-  "diff_sha256": "b160e1213ece8fbd2161178aaeae4f8babd1c1f35072a945122ac7dc8c3ba4d9",
+  "diff_sha256": "92b2a3846f1cb6ae3016ac31388ff4e65b7b44c525d8c8a3a331593d19806a96",
   "domains": [
-    "ci",
-    "repository",
+    "documentation",
     "web"
   ],
-  "intent": "Correct guest quote invalidation and disable form changes during submission; qualify mobile delivery and customer/staff boundaries",
-  "recorded_at_utc": "2026-12-10T10:49:25.211269+00:00",
+  "intent": "Avoid anonymous referral RPC and stale customer display on auth change; preserve historical merge verification failure and new source qualification requirements",
+  "recorded_at_utc": "2026-12-10T10:50:03.982913+00:00",
   "schema_version": 2,
-  "source_parent": "726f3391d37921c1dd620a2e6c67f97d3934d697"
+  "source_parent": "b6194a161fa7ee2fa04de5fe358e34b4d67d756c"
 }
