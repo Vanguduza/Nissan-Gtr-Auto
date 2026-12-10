@@ -55,7 +55,7 @@ function mock(overrides: Record<string, unknown> = {}, errorPost = false) {
 }
 Deno.test("consented text submits exactly once", async () => {
   const m = mock();
-  equal(await submitWahaCandidate(cfg, intent, m.http), {
+  equal(await submitWahaCandidate(cfg, intent, m.http, async () => true), {
     disposition: "submitted",
     messageId: "synthetic-id",
   });
@@ -73,15 +73,20 @@ Deno.test("document bytes never use external URL", async () => {
   const m = mock();
   const bytes = new TextEncoder().encode("%PDF-synthetic");
   equal(
-    await submitWahaCandidate(cfg, {
-      ...intent,
-      content: {
-        kind: "pdf",
-        bytes,
-        filename: "receipt.pdf",
-        caption: "Receipt",
+    await submitWahaCandidate(
+      cfg,
+      {
+        ...intent,
+        content: {
+          kind: "pdf",
+          bytes,
+          filename: "receipt.pdf",
+          caption: "Receipt",
+        },
       },
-    }, m.http),
+      m.http,
+      async () => true,
+    ),
     { disposition: "submitted", messageId: "synthetic-pdf" },
   );
   equal(m.calls.at(-1)?.body, {
@@ -104,7 +109,8 @@ Deno.test("no consent or invalid recipient never calls provider", async () => {
   ) {
     const m = mock();
     equal(
-      (await submitWahaCandidate(cfg, candidate, m.http)).disposition,
+      (await submitWahaCandidate(cfg, candidate, m.http, async () => true))
+        .disposition,
       "hold",
     );
     equal(m.calls.length, 0);
@@ -134,7 +140,11 @@ Deno.test("restricted, unknown, wrong engine and failed states hold before sendi
     ]
   ) {
     const m = mock(overrides);
-    equal((await submitWahaCandidate(cfg, intent, m.http)).disposition, "hold");
+    equal(
+      (await submitWahaCandidate(cfg, intent, m.http, async () => true))
+        .disposition,
+      "hold",
+    );
     equal(m.calls.filter((c) => c.method === "POST").length, 0);
   }
 });
@@ -147,7 +157,8 @@ Deno.test("unknown submission is not retried", async () => {
     ]
   ) {
     equal(
-      (await submitWahaCandidate(cfg, intent, m.http)).disposition,
+      (await submitWahaCandidate(cfg, intent, m.http, async () => true))
+        .disposition,
       "uncertain",
     );
     equal(m.calls.filter((c) => c.method === "POST").length, 1);
@@ -157,21 +168,30 @@ Deno.test("oversized responses hold before send", async () => {
   const m = mock({
     "/api/sessions/test": Response.json({ padding: "x".repeat(70000) }),
   });
-  equal((await submitWahaCandidate(cfg, intent, m.http)).disposition, "hold");
+  equal(
+    (await submitWahaCandidate(cfg, intent, m.http, async () => true))
+      .disposition,
+    "hold",
+  );
   equal(m.calls.length, 1);
 });
 Deno.test("invalid PDF or insecure origin cannot send", async () => {
   const m = mock();
   equal(
-    (await submitWahaCandidate(cfg, {
-      ...intent,
-      content: {
-        kind: "pdf",
-        bytes: new Uint8Array([1]),
-        filename: "receipt.pdf",
-        caption: "",
+    (await submitWahaCandidate(
+      cfg,
+      {
+        ...intent,
+        content: {
+          kind: "pdf",
+          bytes: new Uint8Array([1]),
+          filename: "receipt.pdf",
+          caption: "",
+        },
       },
-    }, m.http)).disposition,
+      m.http,
+      async () => true,
+    )).disposition,
     "hold",
   );
   equal(
@@ -179,6 +199,7 @@ Deno.test("invalid PDF or insecure origin cannot send", async () => {
       { ...cfg, origin: "http://waha.invalid" },
       intent,
       m.http,
+      async () => true,
     )).disposition,
     "hold",
   );
@@ -191,4 +212,17 @@ Deno.test("native and portable media encoders preserve every byte", () => {
     equal(encodeWahaMedia(bytes), encodeWahaMedia(bytes, false));
     equal(atob(encodeWahaMedia(bytes)).length, length);
   }
+});
+
+Deno.test("admission runs after preflight and denial never sends", async () => {
+  const m = mock();
+  let admissions = 0;
+  const result = await submitWahaCandidate(cfg, intent, m.http, async () => {
+    admissions++;
+    equal(m.calls.map((c) => c.method), ["GET", "GET", "GET"]);
+    return false;
+  });
+  equal(result, { disposition: "hold", reason: "ADMISSION_NOT_CONFIRMED" });
+  equal(admissions, 1);
+  equal(m.calls.length, 3);
 });

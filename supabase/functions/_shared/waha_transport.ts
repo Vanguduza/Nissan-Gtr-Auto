@@ -112,6 +112,7 @@ export async function submitWahaCandidate(
   cfg: WahaConfig,
   intent: WahaIntent,
   http: HttpClient,
+  admit: () => Promise<boolean>,
 ): Promise<WahaResult> {
   let attempted = false;
   try {
@@ -149,6 +150,13 @@ export async function submitWahaCandidate(
     const capping = await get(sessionPath + "/capping");
     if (capping.cappingStatus !== "NONE") {
       return { disposition: "hold", reason: "CAP_OR_UNKNOWN" };
+    }
+    if (signal.aborted) {
+      return { disposition: "hold", reason: "PREFLIGHT_EXPIRED" };
+    }
+    // Consume the durable one-use admission after health checks, not before them.
+    if (await admit() !== true) {
+      return { disposition: "hold", reason: "ADMISSION_NOT_CONFIRMED" };
     }
     if (signal.aborted) {
       return { disposition: "hold", reason: "PREFLIGHT_EXPIRED" };
