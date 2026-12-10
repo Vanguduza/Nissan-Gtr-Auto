@@ -68,7 +68,6 @@ function LoginForm() {
       setMessage(ctx.error);
       return;
     }
-    if (staffMode && !ctx.data?.isStaff) { await client.auth.signOut(); setMessage("Use a staff account, or choose Customer login."); return; }
     // Fresh password sign-in resets idle lock so reload after login is not locked.
     clearStaffIdleLockStorage();
     const dest = postLoginPath(

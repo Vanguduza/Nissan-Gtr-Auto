@@ -96,3 +96,40 @@ test("login defaults to sign in with POS GT-R artwork and signup link", async ({
   await expect(page.getByRole("link", { name: "Forgot password?" })).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
+
+test("customer login hides employee number until staff login is selected", async ({page}) => {
+  await page.goto("/login");
+  await expect(page.getByRole("button", {name:"Customer login"})).toHaveAttribute("aria-pressed","true");
+  await expect(page.getByRole("tab", {name:"Employee #"})).toHaveCount(0);
+  await expect(page.getByText("Email or phone for customers.",{exact:false})).toHaveCount(0);
+  const logo=page.getByRole("link",{name:"Return to shop"});
+  const form=page.getByRole("heading",{name:"Sign in",exact:true});
+  const logoBox=await logo.boundingBox();const headingBox=await form.boundingBox();
+  expect(logoBox).not.toBeNull();expect(headingBox).not.toBeNull();
+  expect(Math.abs(logoBox!.x+logoBox!.width/2-headingBox!.x-headingBox!.width/2)).toBeLessThan(3);
+  await page.getByRole("button",{name:"Staff login"}).click();
+  await expect(page.getByRole("tab",{name:"Employee #"})).toBeVisible();
+  await expect(page.getByRole("tab",{name:"Employee #"})).toHaveAttribute("aria-selected","true");
+  await expect(page.getByRole("button",{name:"Google",exact:true})).toHaveCount(0);
+  await page.getByRole("button",{name:"Customer login"}).click();
+  await expect(page.getByRole("tab",{name:"Employee #"})).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"Google",exact:true})).toBeVisible();
+});
+
+test("mobile category navigation expands without horizontal clipping", async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/shop");
+  const menu=page.getByRole("button",{name:"Menu",exact:true});
+  await expect(menu).toBeVisible();
+  await expect(menu.getByText("Menu",{exact:true})).toBeHidden();
+  const nav=page.getByRole("navigation",{name:"Parts categories"});
+  const toggle=nav.getByRole("button",{name:/Browse categories/});
+  await expect(toggle).toHaveAttribute("aria-expanded","false");
+  await expect(nav.getByRole("link",{name:"Brakes"})).toHaveCount(0);
+  await toggle.click();
+  await expect(nav.getByRole("link",{name:"Brakes"})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+  await nav.getByRole("link",{name:"Brakes"}).click();
+  await expect(page).toHaveURL(url=>url.searchParams.get("cat")==="brakes");
+  await expect(toggle).toHaveAttribute("aria-expanded","false");
+});
