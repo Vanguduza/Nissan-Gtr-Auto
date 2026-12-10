@@ -1,27 +1,16 @@
 {
   "actor": "chatgpt",
   "branch_at_record": "feature/storefront-integrated-release-20261210",
-  "change_id": "e2821334c64dc8ec6ed8",
+  "change_id": "1a8dc97a824344f89299",
   "changed_files": [
-    ".github/workflows/payment-security.yml",
-    "apps/web/components/guest-cart-checkout.tsx",
-    "apps/web/lib/guest-cart.ts",
-    "supabase/functions/_shared/payment_provider_simulation_test.ts",
-    "supabase/functions/paynow-initiate/handler.ts",
-    "supabase/functions/storefront-assistant/handler.ts",
-    "supabase/functions/storefront-assistant/handler_test.ts",
-    "supabase/functions/storefront-assistant/index.ts",
-    "supabase/migrations/20261210100000_guest_paynow_collection.sql",
-    "supabase/tests/guest_retail_checkout_smoke.sql"
+    "apps/web/components/guest-cart-checkout.tsx"
   ],
-  "diff_sha256": "e2821334c64dc8ec6ed88e26043a7fde03c1b93ed5f9ad6c5d8e3b816c17670c",
+  "diff_sha256": "1a8dc97a824344f892998d0945f059aa4266549d2c90bacc3ce9739c6d36fbfa",
   "domains": [
-    "backend",
-    "ci",
     "web"
   ],
-  "intent": "Integrate qualified storefront alert scheduler, guest Paynow and assistant regression tests in one release candidate; retain latest canonical payment lifecycle",
-  "recorded_at_utc": "2026-12-10T09:37:25.563450+00:00",
+  "intent": "Use provider-neutral public boolean checkout capability flag; retain server-only Paynow credential and enable checks",
+  "recorded_at_utc": "2026-12-10T09:39:25.605830+00:00",
   "schema_version": 2,
-  "source_parent": "b3eebd560313e7491e8f5cc443fccdee666cd11e"
+  "source_parent": "3f42a2528d2553c6c175ce88d5641abcd8cc4312"
 }
