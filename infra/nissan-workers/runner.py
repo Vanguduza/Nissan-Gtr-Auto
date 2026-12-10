@@ -245,22 +245,27 @@ def main():
     args=parser.parse_args()
     root=Path(os.environ.get("STATE_DIRECTORY","/var/lib/nissan-gtr-worker"))
     os.umask(0o077)
+    stage="reconciliation"
     try:
         if args.reconciled_slot:
             result=reconcile(args.job,root,args.reconciled_slot,args.evidence)
         else:
+            stage="credential-files"
             credentials=Path(os.environ["CREDENTIALS_DIRECTORY"])
             key=private_text(credentials/"anon-key")
             fingerprint=private_text(credentials/"anon-key-sha256")
             secret=private_text(credentials/"worker-secret")
             require(len(secret)>=32 and not any(ord(c)<33 or ord(c)>126 for c in secret),"Invalid worker secret")
             now=dt.datetime.now(dt.timezone.utc)
+            stage="credential-identity"
             validate_key(key,fingerprint,int(now.timestamp()))
+            stage="execution"
             result=run_once(args.job,root,now,lambda job:invoke(job,key,secret))
         print(json.dumps(result,sort_keys=True))
         return 0
-    except (WorkerError,OSError,ValueError,KeyError):
-        print("Worker failed or needs reconciliation; inspect its private state receipt.",file=sys.stderr)
+    except (WorkerError,OSError,ValueError,KeyError) as error:
+        # Log only fixed stage/class identifiers; exception strings can contain secrets.
+        print(f"Worker failed at {stage} ({type(error).__name__}); inspect its private state receipt.",file=sys.stderr)
         return 1
 
 if __name__=="__main__":
