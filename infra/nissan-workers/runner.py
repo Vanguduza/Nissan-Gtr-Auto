@@ -126,7 +126,8 @@ def outcome(job, response):
         summary={"status":status,"updated":updated}
         if status!="source_unavailable":
             require(isinstance(response.get("date"),str) and bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}",response["date"])) and type(response.get("rate")) in (int,float) and response["rate"]>0,"Missing official FX quote")
-            summary.update(date=response["date"],rate=response["rate"])
+            require(response.get("source") in ("rbz","idbz"),"Missing FX source provenance")
+            summary.update(date=response["date"],rate=response["rate"],source=response["source"])
         return summary,True
     if job=="reconcile-paynow":
         require(response.get("stub") is False,"Missing real Paynow recovery receipt")

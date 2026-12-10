@@ -62,7 +62,7 @@ class WorkerTests(unittest.TestCase):
     def test_half_hour_rate_worker_receipts(self):
         self.assertEqual(M.slot_key("half-hour",NOW+dt.timedelta(minutes=17)),"2026-12-08T08:30:00+02:00")
         for status in ("updated","unchanged","newer_rate_retained","source_unavailable"):
-            response={"stub":False,"status":status,"updated":status=="updated","date":"2026-12-08","rate":26.5}
+            response={"stub":False,"status":status,"updated":status=="updated","date":"2026-12-08","rate":26.5,"source":"rbz"}
             self.assertTrue(M.outcome("refresh-zig-exchange-rate",response)[1])
         with self.assertRaises(M.WorkerError):M.outcome("refresh-zig-exchange-rate",{"stub":False,"status":"updated","updated":False})
 
