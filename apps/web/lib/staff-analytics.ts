@@ -85,6 +85,7 @@ export type OpsSalesKpis = {
 export type AnalyticsInsightsResult = {
   kpis: OpsSalesKpis;
   narrative: string | null;
+  report?: Record<string,unknown> | null;
   gemini_used: boolean;
   error: string | null;
   /** True when KPIs returned but narrative unavailable (e.g. 422 gemini_unavailable). */
@@ -133,6 +134,7 @@ function parseInsightsBody(raw: unknown): AnalyticsInsightsResult | null {
   return {
     kpis: kpis as OpsSalesKpis,
     narrative,
+    report: asRecord(body.report),
     gemini_used,
     error,
     numericOnly,

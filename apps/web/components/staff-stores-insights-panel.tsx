@@ -10,6 +10,7 @@ import {
 } from "@/lib/staff-stores-insights";
 import { requireSession } from "@/lib/customer-storefront";
 import { createWebClient } from "@/lib/supabase";
+import { WarehouseAiReport } from "./warehouse-ai-report";
 
 type Boot =
   | { kind: "loading" }
@@ -79,10 +80,10 @@ export function StaffStoresInsightsPanel() {
     if (res.data.numericOnly && includeDirectives) {
       setMessage(
         res.data.error === "gemini_unavailable"
-          ? "Directives unavailable (Gemini not configured). Showing ABC / forecast KPIs only."
+          ? "AI advice is unavailable. The stock review is still available."
           : res.data.error
             ? `Directives unavailable: ${res.data.error}`
-            : "Numeric KPIs only — directives not returned.",
+            : "AI advice was not returned. The stock review is still available.",
       );
     } else {
       setMessage(null);
@@ -104,17 +105,10 @@ export function StaffStoresInsightsPanel() {
     return <p className={styles.lede}>{boot.message}</p>;
   }
 
-  const kpis = result?.kpis;
-  const classCounts = Array.isArray(kpis?.abc_class_counts)
-    ? (kpis?.abc_class_counts as { abc_class?: string; sku_count?: number }[])
-    : [];
-  const directives = result?.directives ?? [];
-
   return (
     <div className={styles.form}>
       <p className={styles.muted}>
-        ABC + open forecast suggestions. Directives are advisory — never
-        auto-create POs.
+        Review stock availability, sales-value groups and replenishment or promotion candidates. Purchase orders and discounts require staff confirmation.
       </p>
 
       <form onSubmit={onLoad}>
@@ -125,7 +119,7 @@ export function StaffStoresInsightsPanel() {
               Warehouse
               <select
                 value={warehouseId}
-                onChange={(e) => setWarehouseId(e.target.value)}
+                onChange={(e) => { setWarehouseId(e.target.value); setResult(null); }}
                 disabled={busy || warehouses.length === 0}
               >
                 {warehouses.map((w) => (
@@ -161,49 +155,7 @@ export function StaffStoresInsightsPanel() {
         </p>
       ) : null}
 
-      {classCounts.length > 0 ? (
-        <fieldset className={styles.fieldset}>
-          <legend className={styles.legend}>ABC tiers</legend>
-          <div className={styles.kpiGrid}>
-            {classCounts.map((row) => (
-              <div key={String(row.abc_class)} className={styles.kpiTile}>
-                <span className={styles.kpiLabel}>
-                  Tier {String(row.abc_class ?? "?")}
-                </span>
-                <span className={styles.kpiValue}>
-                  {String(row.sku_count ?? 0)} SKUs
-                </span>
-              </div>
-            ))}
-          </div>
-        </fieldset>
-      ) : null}
-
-      {result?.narrative ? (
-        <fieldset className={styles.fieldset}>
-          <legend className={styles.legend}>
-            Narrative{result.gemini_used ? " · Gemini" : ""}
-          </legend>
-          <p className={styles.narrative}>{result.narrative}</p>
-        </fieldset>
-      ) : null}
-
-      {directives.length > 0 ? (
-        <fieldset className={styles.fieldset}>
-          <legend className={styles.legend}>Directives</legend>
-          <ul className={styles.list}>
-            {directives.map((d, i) => (
-              <li key={`${d.action}-${d.oem ?? i}`}>
-                <strong>{d.action}</strong>
-                {d.oem ? ` · ${d.oem}` : ""}
-                {d.suggested_qty != null ? ` · qty ${d.suggested_qty}` : ""}
-                {" — "}
-                {d.rationale}
-              </li>
-            ))}
-          </ul>
-        </fieldset>
-      ) : null}
+      {result ? <WarehouseAiReport result={result} warehouseId={warehouseId} /> : null}
     </div>
   );
 }

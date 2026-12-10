@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {warehouseCandidates,purchaseReviewUrl,discountReviewUrl} from '../lib/warehouse-report.ts';
+test('warehouse review uses measured stock and forecast quantities; excludes conflicting clearance',()=>{
+ const k={tier_a_fast_movers:[{oem:'A',on_hand:1,reorder_point:3,reorder_qty:8,qty_sold:22}],open_forecast_suggestions:[{oem:'A',on_hand:1,suggested_qty:9,status:'open'},{oem:'B',suggested_qty:100,status:'closed'}],movement:{reorder_candidates:[{oem:'C',on_hand:0,reorder_point:2,qty_sold:5}],no_sales_stock:[{oem:'D',on_hand:5,qty_sold:0}],long_coverage_stock:[{oem:'A',on_hand:1,qty_sold:0},{oem:'E',on_hand:20,qty_sold:2}]},tier_c_slow_movers:[{oem:'OLD',on_hand:20}]};
+ const {replenish,clearance}=warehouseCandidates(k);assert.deepEqual(replenish.map(r=>[r.oem,r.quantity]),[['A',9],['C',null]]);assert.deepEqual(clearance.map(r=>r.oem),['D','E']);assert.match(clearance[0].reason,/No posted sales/);assert.match(clearance[1].reason,/exceeds total units/);
+ const p=new URL(purchaseReviewUrl(replenish[0],'warehouse-1'),'https://example.test');assert.equal(p.pathname,'/procurement/orders/new');assert.equal(p.searchParams.get('insight_oem'),'A');assert.equal(p.searchParams.get('insight_qty'),'9');assert.equal(p.searchParams.get('insight_warehouse'),'warehouse-1');assert.equal(new URL(discountReviewUrl('AB 12/3'),'https://example.test').searchParams.get('insight_oem'),'AB 12/3');
+});
+test('missing evidence does not create false stock or orders',()=>{
+ assert.deepEqual(warehouseCandidates(null),{replenish:[],clearance:[]});const r=warehouseCandidates({tier_a_fast_movers:[{oem:'A',on_hand:null,reorder_point:2},{oem:'BAD,QUERY',on_hand:0,reorder_point:2}],movement:{no_sales_stock:[{oem:'X',on_hand:0,qty_sold:0}],long_coverage_stock:[]}});assert.equal(r.replenish.length,0);assert.equal(r.clearance.length,0);
+});

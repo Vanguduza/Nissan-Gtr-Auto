@@ -19,6 +19,7 @@ import {
   sendWhatsAppText,
 } from "../_shared/whatsapp_cloud.ts";
 import { generateKpiNarrative } from "../_shared/gemini_narrative.ts";
+import { formatNumericBody } from "../_shared/report_delivery_text.ts";
 
 type Cadence = "daily" | "weekly" | "monthly";
 type Channel = "email" | "whatsapp";
@@ -61,20 +62,6 @@ function periodForCadence(
   return { from: from.toISOString(), to: to.toISOString() };
 }
 
-function formatNumericBody(kpis: unknown, narrative: string | null): string {
-  const lines: string[] = [
-    "Nissan GTR Auto — staff ops report",
-    "(aggregates only; tax-agnostic)",
-    "",
-  ];
-  if (narrative) {
-    lines.push(narrative, "");
-  } else {
-    lines.push("(Numeric only — AI narrative unavailable)", "");
-  }
-  lines.push(JSON.stringify(kpis, null, 2));
-  return lines.join("\n");
-}
 
 async function deliverChannels(
   supabase: SupabaseClient,

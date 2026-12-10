@@ -17,6 +17,8 @@ import {
   type OpsSalesKpis,
 } from "@/lib/staff-analytics";
 import { createWebClient } from "@/lib/supabase";
+import { Section, ReportText, record } from "./report-visuals";
+import { SpecialistAiReport } from "./specialist-ai-report";
 
 type Boot =
   | { kind: "loading" }
@@ -238,7 +240,7 @@ export function StaffAnalyticsPanel() {
               <select
                 value={kpiSet}
                 onChange={(e) =>
-                  setKpiSet(e.target.value as AnalyticsKpiSet)
+                  {setKpiSet(e.target.value as AnalyticsKpiSet);setResult(null);}
                 }
                 disabled={busy}
               >
@@ -295,7 +297,7 @@ export function StaffAnalyticsPanel() {
         </p>
       ) : null}
 
-      {result ? (
+      {result && isFinance ? <SpecialistAiReport skill="finance" evidence={{data:result.kpis,from:result.kpis.period_from,to:result.kpis.period_to}} report={result.report}/> : result ? (
         <>
           <fieldset className={styles.fieldset}>
             <legend className={styles.legend}>KPIs</legend>
@@ -310,14 +312,9 @@ export function StaffAnalyticsPanel() {
             </div>
           </fieldset>
 
-          {result.narrative ? (
-            <fieldset className={styles.fieldset}>
-              <legend className={styles.legend}>
-                Narrative{result.gemini_used ? " · AI" : ""}
-              </legend>
-              <p className={styles.narrative}>{result.narrative}</p>
-            </fieldset>
-          ) : null}
+          {includeNarrative ? <>
+            {([['sales_and_returns','Sales and returns'],['inventory_risks','Stock risks'],['customer_balances','Customer balances'],['delivery_priorities','Delivery priorities'],['daily_actions','Daily actions']] as const).map(([key,title])=><Section key={key} title={title}><ReportText value={record(result.report)[key]}/></Section>)}
+          </>:null}
 
           {!isFinance && topSkus.length > 0 ? (
             <fieldset className={styles.fieldset}>

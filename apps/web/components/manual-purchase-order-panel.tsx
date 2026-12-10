@@ -49,6 +49,7 @@ export function ManualPurchaseOrderPanel() {
   const [quoteReference, setQuoteReference] = useState("");
   const [quoteLead, setQuoteLead] = useState("");
   const [ambiguous, setAmbiguous] = useState(false);
+  const insightLoaded = useRef(false);
   const request = useRef<{ id: string; payload: string } | null>(null);
   const [qty, setQty] = useState("1");
   const [unitPrice, setUnitPrice] = useState("0");
@@ -122,6 +123,25 @@ export function ManualPurchaseOrderPanel() {
     }, 250);
     return () => clearTimeout(t);
   }, [boot.kind, itemQuery, pending]);
+
+  useEffect(() => {
+    if (boot.kind !== "ready" || insightLoaded.current) return;
+    insightLoaded.current = true;
+    const params = new URLSearchParams(window.location.search);
+    const part = params.get("insight_oem")?.trim();
+    if (!part || !/^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,63}$/.test(part)) return;
+    const selectedWarehouse = params.get("insight_warehouse");
+    if (selectedWarehouse && boot.warehouses.some(w => w.id === selectedWarehouse)) setWarehouseId(selectedWarehouse);
+    const proposed = Number(params.get("insight_qty"));
+    setQty(Number.isFinite(proposed) && proposed > 0 ? String(proposed) : "");
+    const client = createWebClient();
+    if (!client) return;
+    void (async () => {
+      const {data,error}=await client.from("stock_items").select("id, oem_part_number, description, base_uom_id").eq("oem_part_number",part).limit(2);
+      if (error || data?.length !== 1) {setItemQuery(part);setMessage("Select the exact stock item before adding the recommendation.");return;}
+      setPending(data[0]);setItemQuery(part);setUnitPrice("");setMessage("Stock insight selected. Check quantity, choose the supplier and enter a confirmed quotation before adding the line.");
+    })();
+  }, [boot]);
 
   function addLine() {
     if (!pending?.base_uom_id) {

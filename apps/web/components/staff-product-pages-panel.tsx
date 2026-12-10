@@ -3,7 +3,7 @@
 import Link from "next/link";
 import {StaffStorefrontProductContent} from "./staff-storefront-product-content";
 import {StaffStorefrontCampaigns} from "./staff-storefront-campaigns";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import styles from "@/components/account.module.css";
 import imgStyles from "@/components/staff-product-pages-panel.module.css";
 import {
@@ -27,6 +27,7 @@ type Status =
   | { kind: "ready"; rows: StaffProductPageRow[] };
 
 export function StaffProductPagesPanel() {
+  const insightLoaded=useRef(false);
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -85,9 +86,22 @@ export function StaffProductPagesPanel() {
   }, []);
 
   useEffect(() => {
-    void refresh("");
+    const part = new URLSearchParams(window.location.search).get("insight_oem")?.trim();
+    const valid=part&&/^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,63}$/.test(part)?part:"";
+    if(valid)setQuery(valid);
+    void refresh(valid);
     void reloadCarousel();
   }, [refresh, reloadCarousel]);
+
+  useEffect(() => {
+    if(status.kind!=="ready"||insightLoaded.current)return;
+    insightLoaded.current=true;
+    const part=new URLSearchParams(window.location.search).get("insight_oem")?.trim();
+    if(!part)return;
+    const matches=status.rows.filter(r=>r.oem_part_number.toUpperCase()===part.toUpperCase());
+    if(matches.length===1){setSelectedId(matches[0].stock_item_id);setMessage("Stock insight selected. Review sales margin and choose a discount only if appropriate; no pricing change has been made.");}
+    else setMessage("Select the exact stock item to review its price and discount.");
+  },[status]);
 
   useEffect(() => {
     const entry = carousel.find((c) => c.stock_item_id === selectedId);
