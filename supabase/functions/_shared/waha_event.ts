@@ -10,7 +10,7 @@ export type WahaEvent =
     messageId: string;
     text: string;
   };
-const MAX_BODY = 64 * 1024;
+export const MAX_WAHA_EVENT_BODY = 64 * 1024;
 const validId = (v: unknown): v is string =>
   typeof v === "string" && /^[a-zA-Z0-9_@.:-]{1,512}$/.test(v);
 const object = (v: unknown): Record<string, unknown> | null =>
@@ -26,14 +26,14 @@ export function advanceWahaAck(
     ? current
     : incoming;
 }
-export async function verifyWahaEvent(
+export async function authenticateWahaEvent(
   raw: Uint8Array,
   headers: Headers,
   cfg: { key: string; session: string },
   now = Date.now(),
-): Promise<WahaEvent | null> {
+): Promise<Record<string, unknown> | null> {
   if (
-    raw.length > MAX_BODY || cfg.key.length < 32 ||
+    raw.length > MAX_WAHA_EVENT_BODY || cfg.key.length < 32 ||
     !/^[a-zA-Z0-9_-]{1,64}$/.test(cfg.session) ||
     headers.get("X-Webhook-Hmac-Algorithm") !== "sha512"
   ) return null;
@@ -64,9 +64,21 @@ export async function verifyWahaEvent(
       !Number.isSafeInteger(event.timestamp) ||
       event.timestamp < now - 300000 || event.timestamp > now + 30000
     ) return null;
+    return event;
+  } catch {
+    return null;
+  }
+}
+
+/** Normalise only after authenticating the envelope. */
+export function normalizeAuthenticatedWahaEvent(
+  event: Record<string, unknown>,
+  session: string,
+): WahaEvent | null {
+  try {
     const p = object(event.payload);
-    if (!p) return null;
-    const prefix = cfg.session + ":";
+    if (!p || event.session !== session || !validId(event.id)) return null;
+    const prefix = session + ":";
     if (event.event === "session.status") {
       // Connectivity or ambiguous status may only set a hold, never clear one.
       const data = object(p.data);
@@ -120,4 +132,17 @@ export async function verifyWahaEvent(
   } catch {
     return null;
   }
+}
+
+/** Compatibility wrapper for existing callers. */
+export async function verifyWahaEvent(
+  raw: Uint8Array,
+  headers: Headers,
+  cfg: { key: string; session: string },
+  now = Date.now(),
+): Promise<WahaEvent | null> {
+  const envelope = await authenticateWahaEvent(raw, headers, cfg, now);
+  return envelope
+    ? normalizeAuthenticatedWahaEvent(envelope, cfg.session)
+    : null;
 }
