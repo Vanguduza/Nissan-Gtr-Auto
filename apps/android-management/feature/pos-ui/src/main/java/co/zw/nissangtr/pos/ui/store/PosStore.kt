@@ -695,6 +695,14 @@ class PosStore(
         when (effect) {
             is SplitEffect.Find -> launch { (g.find(effect.orderId) as? PosResult.Ok)?.let { apply(SplitEvent.Loaded(it.value)) } }
             is SplitEffect.Start -> launch { splitResult(g.start(effect.orderId)) }
+            is SplitEffect.OpenPaynow -> launch {
+                val r=g.startPaynow(effect.legId,effect.orderId)
+                (g.find(effect.orderId) as? PosResult.Ok)?.let { apply(SplitEvent.Loaded(it.value)) }
+                when(r) {
+                    is PosResult.Ok -> apply(SplitEvent.PaynowLink(effect.legId,r.value))
+                    is PosResult.Err -> apply(SplitEvent.Failed(r.error))
+                }
+            }
             is SplitEffect.AddPart -> launch {
                 val key = effect.requestId ?: newKey()
                 when (val r = g.addPart(effect.sessionId, effect.tender, effect.amount, key, effect.reference)) {

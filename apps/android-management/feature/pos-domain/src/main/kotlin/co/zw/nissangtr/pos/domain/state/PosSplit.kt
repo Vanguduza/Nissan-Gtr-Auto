@@ -18,6 +18,8 @@ import co.zw.nissangtr.pos.domain.model.TenderOutcome
 
 sealed interface SplitIntent : PosSaleIntent {
     data object Start : SplitIntent
+    data class OpenPaynow(val legId: String) : SplitIntent
+    data object RefreshPaynow : SplitIntent
     data class AddPart(val tender: SplitTender, val amount: Money, val reference: String?) : SplitIntent
     /** The customer keeps only [items] (cart line id → qty) and confirmed it. */
     data class ReduceBasket(val items: List<Pair<String, Double>>, val customerConfirmed: Boolean, val notes: String?) : SplitIntent
@@ -30,6 +32,7 @@ sealed interface SplitIntent : PosSaleIntent {
 
 sealed interface SplitEvent : PosSaleEvent {
     data class Loaded(val session: SplitSession?) : SplitEvent
+    data class PaynowLink(val legId: String,val url: String) : SplitEvent
     /** [requestId] is kept after a dropped answer so the retry returns the same part. */
     data class PartFailed(val error: PosError, val requestId: String, val network: Boolean) : SplitEvent
     data class Cancelled(val session: SplitSession) : SplitEvent
@@ -42,6 +45,7 @@ sealed interface SplitEvent : PosSaleEvent {
 
 sealed interface SplitEffect : PosSaleEffect {
     data class Find(val orderId: String) : SplitEffect
+    data class OpenPaynow(val legId: String,val orderId: String) : SplitEffect
     data class Start(val orderId: String) : SplitEffect
     /** [requestId] null: the store makes a new key for this part. */
     data class AddPart(val sessionId: String, val tender: SplitTender, val amount: Money, val requestId: String?, val reference: String?) : SplitEffect
@@ -69,9 +73,15 @@ internal fun reduceSplitIntent(state: PosState, intent: SplitIntent): Reduction 
             else -> Reduction(state.copy(splitBusy = true, feedback = null), listOf(SplitEffect.Start(co.orderId)))
         }
 
+        is SplitIntent.OpenPaynow -> when {
+            sp==null || state.splitBusy || !state.online || sp.legs.none { it.id==intent.legId && it.tender=="paynow" && it.status in setOf("planned","pending","unknown") } -> Reduction(state)
+            else -> Reduction(state.copy(splitBusy=true,splitPaynowUrl=null),listOf(SplitEffect.OpenPaynow(intent.legId,sp.orderId)))
+        }
+        SplitIntent.RefreshPaynow -> if(sp==null || !state.online || state.splitBusy) Reduction(state) else Reduction(state,listOf(SplitEffect.Find(sp.orderId)))
+
         is SplitIntent.AddPart -> when {
             // A card part runs on the card machine (TerminalIntent.PayPart), never as a plain part.
-            sp == null || state.splitBusy || !sp.open || intent.tender == SplitTender.CardTerminal -> Reduction(state)
+            sp == null || state.splitBusy || !sp.open || sp.legs.any { it.tender=="paynow" && it.status in setOf("planned","pending","unknown") } || intent.tender == SplitTender.CardTerminal -> Reduction(state)
             !state.online -> offlineRefusal(state, "online_only")
             intent.amount.minor <= 0 || intent.amount.minor > sp.availableToAllocate.minor -> failWith(state, PosError.Input("amount", "split_part"))
             intent.tender == SplitTender.Bank && intent.reference.isNullOrBlank() -> failWith(state, PosError.Input("reference", "required"))
@@ -113,6 +123,7 @@ internal fun reduceSplitIntent(state: PosState, intent: SplitIntent): Reduction 
 
 internal fun reduceSplitEvent(state: PosState, event: SplitEvent): Reduction = when (event) {
     is SplitEvent.Loaded -> loadedSplit(state.copy(splitBusy = false, splitPartKey = null), event.session)
+    is SplitEvent.PaynowLink -> Reduction(state.copy(splitBusy=false,splitPaynowLegId=event.legId,splitPaynowUrl=event.url))
 
     is SplitEvent.PartFailed -> Reduction(
         state.copy(splitBusy = false, splitPartKey = if (event.network) event.requestId else null, feedback = PosFeedback.Failure(event.error)),

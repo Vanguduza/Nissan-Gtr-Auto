@@ -390,7 +390,7 @@ Caller JWT (staff or customer). Creates intent via RPC, then:
 
 ### Webhooks (`contipay-webhook`, `paynow-webhook`)
 
-`verify_jwt = false` — AuthZ is provider HMAC / hash (`CONTIPAY_WEBHOOK_HMAC_SECRET`, `PAYNOW_INTEGRATION_KEY`), not JWT.
+`verify_jwt = false` — AuthZ is provider HMAC / hash (`CONTIPAY_WEBHOOK_HMAC_SECRET`, currency-specific Paynow integration keys), not JWT.
 
 | Secrets | Behaviour |
 |---------|-----------|
@@ -458,3 +458,7 @@ with this folder. To recover a deployed function's code, download
 `GET /v1/projects/{ref}/functions/{slug}/body` (an ESZIP v2 bundle). The function's own modules are
 stored with type annotations removed, so put the types back and compare the type-stripped result
 with the bundle before committing.
+
+### Paynow durable session recovery
+
+Initiation is bound to a persisted intent and its settlement currency/amount. An existing provider checkout is reused; an unknown initiation is quarantined, not resubmitted. `paynow_provider_sessions` is service-role only and retains the verified poll URL. The `reconcile-paynow` native timer sends a worker-authenticated request to `paynow-webhook` and polls only due records; normal callbacks must have a valid merchant hash and matching provider confirmation. Refunds/disputes are held for Finance review, never silently reversed. Do not publish secrets or use unverified production callbacks.

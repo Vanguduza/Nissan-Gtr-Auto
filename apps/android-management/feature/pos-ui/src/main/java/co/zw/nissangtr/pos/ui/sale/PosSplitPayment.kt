@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalUriHandler
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -189,6 +191,19 @@ internal fun SplitPanel(state: PosState, session: SplitSession, dispatch: (PosIn
     Spacer(Modifier.height(6.dp))
     SplitLegs(session)
 
+    val uriHandler=LocalUriHandler.current
+    val paynowLeg=session.legs.firstOrNull { it.tender=="paynow" && it.status in setOf("planned","pending","unknown") }
+    if(paynowLeg!=null) {
+        LaunchedEffect(paynowLeg.id,paynowLeg.status) {
+            while(paynowLeg.status!="planned") {delay(3000);dispatch(SplitIntent.RefreshPaynow)}
+        }
+        PosPrimaryButton(label="Create or recover Paynow checkout",enabled=!state.splitBusy,onClick={dispatch(SplitIntent.OpenPaynow(paynowLeg.id))},modifier=Modifier.fillMaxWidth())
+        if(state.splitPaynowLegId==paynowLeg.id) state.splitPaynowUrl?.let { url ->
+            PosPrimaryButton(label="Open secure Paynow checkout",enabled=!state.splitBusy,onClick={uriHandler.openUri(url)},modifier=Modifier.fillMaxWidth())
+        }
+        PosText("Wait for Paynow confirmation before taking another part.",type.bodySecondary,palette.textMuted)
+        return
+    }
     if (state.terminalBusy && state.terminalAttempt?.splitLegId != null) TerminalWaiting(state.terminalAttempt)
     if (!session.open) return
 
@@ -207,8 +222,9 @@ internal fun SplitPanel(state: PosState, session: SplitSession, dispatch: (PosIn
                     Triple(SplitTender.Bank, tenderName("bank"), null),
                     Triple(SplitTender.StoreCredit, tenderName("store_credit"), if (state.customer == null) noCustomer else null),
                     Triple(SplitTender.CardTerminal, tenderName("card_terminal"), terminalReasonText(state.terminalReason())),
+                    Triple(SplitTender.Paynow, tenderName("paynow"), state.providers?.get(co.zw.nissangtr.pos.domain.model.DigitalProvider.Paynow)),
                 ),
-                disabled = listOf(tenderName("ecocash"), tenderName("paynow"), tenderName("contipay")).map { it to (notForParts) },
+                disabled = listOf(tenderName("ecocash"), tenderName("contipay")).map { it to (notForParts) },
                 selected = tender,
                 onSelect = { tender = it },
             )
@@ -230,7 +246,7 @@ internal fun SplitPanel(state: PosState, session: SplitSession, dispatch: (PosIn
                             modifier = m,
                         )
                     }
-                    SplitTender.StoreCredit, SplitTender.CardTerminal -> Unit
+                    SplitTender.StoreCredit, SplitTender.CardTerminal, SplitTender.Paynow -> Unit
                 }
             }
             val canTake = !state.splitBusy && value != null && value.minor > 0 && value.minor <= session.availableToAllocate.minor &&

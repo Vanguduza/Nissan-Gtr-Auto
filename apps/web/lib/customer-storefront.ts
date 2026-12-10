@@ -969,6 +969,7 @@ export async function createCustomerPaynowIntent(
   orderRef: string,
   method: PaynowMethod = "ecocash",
   settlement?: StorefrontSettlementInput,
+  amount?: number,
 ): Promise<StorefrontResult<PaymentIntentResult>> {
   const returnUrl = checkoutReturnUrl(orderRef);
   const cancelUrl = checkoutCancelUrl(orderRef);
@@ -985,6 +986,7 @@ export async function createCustomerPaynowIntent(
     body: {
       commerce_order_id: orderRef,
       method,
+      ...(amount !== undefined ? { amount } : {}),
       return_url: returnUrl,
       cancel_url: cancelUrl,
       metadata,

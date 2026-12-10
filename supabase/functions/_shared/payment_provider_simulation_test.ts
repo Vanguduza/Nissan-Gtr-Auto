@@ -22,6 +22,7 @@ const env: Record<string,string> = {
   SUPABASE_ANON_KEY:ANON,
   SUPABASE_SERVICE_ROLE_KEY:ROLE,
   ENVIRONMENT:"test",
+  WORKER_SHARED_SECRET:"fixture-worker-key-not-live",
   PAYNOW_USD_INTEGRATION_ID:"fixture-integration-id",
   PAYNOW_USD_INTEGRATION_KEY:KEY,
   PAYNOW_ZIG_INTEGRATION_ID:"fixture-zig-integration-id",
@@ -60,12 +61,12 @@ async function contipaySignature(body:string){
 }
 
 type Call={name:string,body:Record<string,unknown>,authorization:string|null};
-type Fixture={calls:Call[],providerCalls:string[],pollStatus:string,pollRef:string,pollAmount:string,pollFail:boolean,providerFail:boolean,badHash:boolean,dbAmount:number,settlementCurrency:"USD"|"ZIG"|null,settlementAmount:number|null};
+type Fixture={calls:Call[],providerCalls:string[],pollStatus:string,pollRef:string,pollAmount:string,pollFail:boolean,providerFail:boolean,providerRejected:boolean,badHash:boolean,dbAmount:number,settlementCurrency:"USD"|"ZIG"|null,settlementAmount:number|null,session:Record<string,unknown>|null};
 async function withFixture(test:(f:Fixture)=>Promise<void>){
   const restore=new Map(Object.keys(env).map(k=>[k,Deno.env.get(k)]));
   for(const [k,v] of Object.entries(env))Deno.env.set(k,v);
   const realFetch=globalThis.fetch;
-  const f:Fixture={calls:[],providerCalls:[],pollStatus:"Paid",pollRef:REF,pollAmount:"40.00",pollFail:false,providerFail:false,badHash:false,dbAmount:40,settlementCurrency:null,settlementAmount:null};
+  const f:Fixture={calls:[],providerCalls:[],pollStatus:"Paid",pollRef:REF,pollAmount:"40.00",pollFail:false,providerFail:false,providerRejected:false,badHash:false,dbAmount:40,settlementCurrency:null,settlementAmount:null,session:null};
   globalThis.fetch=async (input:RequestInfo|URL,init?:RequestInit)=>{
     const req=new Request(input,init);
     const url=new URL(req.url);
@@ -89,10 +90,25 @@ async function withFixture(test:(f:Fixture)=>Promise<void>){
         }
         throw Error("Unexpected RPC "+name);
       }
+      if(url.pathname==="/rest/v1/paynow_provider_sessions"){
+        assertEquals(req.headers.get("apikey"),ROLE);
+        if(req.method==="POST"){
+          const row=await req.json();
+          if(f.session) return json([]);
+          f.session={...row};return json([{intent_id:FIXTURE}]);
+        }
+        if(req.method==="PATCH"){
+          const row=await req.json();
+          f.session={...(f.session??{intent_id:FIXTURE,state:"ready",currency:f.settlementCurrency??"USD",amount:f.settlementAmount??f.dbAmount,poll_url:POLL,provider_ref:null,checkout_url:"https://www.paynow.co.zw/Payment/ConfirmPayment/fixture"}),...row};
+          return url.searchParams.has("select")?json([{intent_id:FIXTURE}]):new Response(null,{status:204});
+        }
+        assertEquals(req.method,"GET");
+        return json([f.session??{intent_id:FIXTURE,state:"ready",currency:f.settlementCurrency??"USD",amount:f.settlementAmount??f.dbAmount,poll_url:POLL,provider_ref:null,checkout_url:"https://www.paynow.co.zw/Payment/ConfirmPayment/fixture"}]);
+      }
       if(/^\/rest\/v1\/(paynow|ecocash|contipay)_payment_intents$/.test(url.pathname)){
         if(req.method==="PATCH")return new Response(null,{status:204});
         assertEquals(req.method,"GET");
-        return json([{id:FIXTURE,external_ref:REF,amount:f.dbAmount,currency:"USD",settlement_currency:f.settlementCurrency,settlement_amount:f.settlementAmount,payer_msisdn:"263770000001",metadata:{}}]);
+        return json([{id:FIXTURE,external_ref:REF,amount:f.dbAmount,currency:"USD",settlement_currency:f.settlementCurrency,settlement_amount:f.settlementAmount,status:"pending",payer_msisdn:"263770000001",metadata:{}}]);
       }
       throw Error("Unexpected database request");
     }
@@ -106,6 +122,7 @@ async function withFixture(test:(f:Fixture)=>Promise<void>){
       assertEquals(p.get("reference"),REF);assertEquals(p.get("amount"),(f.settlementAmount??40).toFixed(2));
       assertEquals(p.get("resulturl"),env.SUPABASE_PUBLIC_URL+"/functions/v1/paynow-webhook");
       if(f.providerFail)return new Response("status=Error&error=fixture", {status:503});
+      if(f.providerRejected)return new Response("status=Error&error=fixture", {status:200});
       const raw=await paynowForm({Status:"Ok",BrowserUrl:"https://www.paynow.co.zw/Payment/ConfirmPayment/fixture",PollUrl:POLL},zig?ZIG_KEY:KEY);
       return new Response(f.badHash?raw.replace("Status=Ok","Status=Bad"):raw);
     }
@@ -164,7 +181,7 @@ Deno.test("provider failures do not fabricate success or settle an intent",()=>w
   f.providerFail=true;
   for(const start of [paynowStart,ecocashStart,contipayStart])assertEquals((await start(startRequest())).status,502);
   assertEquals(f.calls.filter(c=>c.name.startsWith("mark_")).length,0);
-  f.providerFail=false;f.badHash=true;
+  f.providerFail=false;f.badHash=true;f.session=null;
   assertEquals((await paynowStart(startRequest())).status,502);
 }));
 Deno.test("configured callback signatures accepted; invalid signatures denied without settlement",()=>withFixture(async f=>{
@@ -186,6 +203,7 @@ Deno.test("pending and unknown authenticated statuses never settle or fail payme
 Deno.test("terminal declines produce failure RPC; repeat sends identical hash for DB deduplication",()=>withFixture(async f=>{
   assertEquals((await eco("declined")).status,200);
   assertEquals((await conti("failed")).status,200);
+  f.pollStatus="Cancelled";
   assertEquals((await paynow("Cancelled")).status,200);
   assertEquals(f.calls.map(c=>c.body.p_success),[false,false,false]);
   assertEquals((await eco("declined")).status,200);
@@ -198,7 +216,7 @@ Deno.test("Paynow confirms polled identity and amount and refuses failed or fore
   f.pollRef=REF;f.pollAmount="39.00";assertEquals((await paynow("Paid",{poll:POLL})).status,409);
   f.pollAmount="40.00";f.pollFail=true;assertEquals((await paynow("Paid",{poll:POLL})).status,502);
   f.pollFail=false;const prior=f.providerCalls.length;
-  assertEquals((await paynow("Paid",{poll:"https://attacker.invalid/private"})).status,502);
+  assertEquals((await paynow("Paid",{poll:"https://attacker.invalid/private"})).status,409);
   assertEquals(f.providerCalls.length,prior);
   assertEquals((await paynow("Paid",{amount:"1.00"})).status,409);
   assertEquals(f.calls.length,count);
@@ -228,4 +246,42 @@ Deno.test("ZiG settlement uses ZiG merchant and converted amount; wrong merchant
 Deno.test("Missing ZiG pair never falls back to USD merchant",()=>withFixture(async f=>{
   f.settlementCurrency="ZIG"; f.settlementAmount=1080; Deno.env.delete("PAYNOW_ZIG_INTEGRATION_KEY");
   assertEquals((await paynowStart(startRequest())).status,503); assertEquals(f.providerCalls.length,0);
+}));
+
+Deno.test("retry reuses the verified checkout URL and never creates a second Paynow request",()=>withFixture(async f=>{
+  assertEquals((await paynowStart(startRequest())).status,200);
+  const count=f.providerCalls.length;
+  const second=await paynowStart(startRequest()); assertEquals(second.status,200);
+  assertEquals((await second.json()).reused,true);assertEquals(f.providerCalls.length,count);
+}));
+Deno.test("ambiguous initiation is quarantined and retry cannot create another provider transaction",()=>withFixture(async f=>{
+  f.providerFail=true; assertEquals((await paynowStart(startRequest())).status,502);
+  assertEquals(f.session?.state,"uncertain"); const count=f.providerCalls.length;
+  f.providerFail=false; assertEquals((await paynowStart(startRequest())).status,409);assertEquals(f.providerCalls.length,count);
+}));
+Deno.test("provider refund is held for finance review and never posts a new payment",()=>withFixture(async f=>{
+  f.pollStatus="Refunded";const response=await paynow("Refunded"); assertEquals(response.status,200);
+  assertEquals((await response.json()).review,true);assertEquals(f.session?.state,"review");
+  assertEquals(f.calls.filter(c=>c.name==="mark_paynow_settled").length,0);
+}));
+
+Deno.test("missing callback is recovered by an authenticated polling worker",()=>withFixture(async f=>{
+  assertEquals((await paynowStart(startRequest())).status,200);
+  const bad=await paynowHook(hookRequest(JSON.stringify({reconcile:true}),{"x-worker-secret":"wrong"}));
+  assertEquals(bad.status,401);
+  const response=await paynowHook(hookRequest(JSON.stringify({reconcile:true}),{"x-worker-secret":env.WORKER_SHARED_SECRET}));
+  assertEquals(response.status,200); const result=await response.json();
+  assertEquals(result.checked,1); assertEquals(result.resolved,1);
+  assertEquals(f.calls.filter(c=>c.name==="mark_paynow_settled").length,1);
+}));
+Deno.test("a paid callback cannot post when provider poll is still pending",()=>withFixture(async f=>{
+  f.pollStatus="Sent";const response=await paynow("Paid");assertEquals(response.status,200);
+  assertEquals((await response.json()).ignored,true);
+  assertEquals(f.calls.filter(c=>c.name==="mark_paynow_settled").length,0);
+}));
+
+Deno.test("explicit provider rejection fails the intent without charging or leaving it uncertain",()=>withFixture(async f=>{
+  f.providerRejected=true;assertEquals((await paynowStart(startRequest())).status,422);
+  assertEquals(f.session?.state,"terminal");
+  assertEquals(f.calls.filter(c=>c.name==="mark_paynow_settled").map(c=>c.body.p_success),[false]);
 }));

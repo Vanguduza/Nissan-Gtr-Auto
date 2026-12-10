@@ -15,17 +15,59 @@ import {
   isPaynowFailureStatus,
   isPaynowSuccessStatus,
   jsonResponse,
-  pollPaynowStatus,
+  pollPaynowStatusRaw,
   sha256Hex,
   samePaymentAmount,
   verifyPaynowMessageHash,
 } from "../_shared/payment_edge.ts";
 import { PAYNOW_CURRENCIES, paynowMerchant, paynowSettlement, type PaynowCurrency } from "../_shared/paynow_currency.ts";
+import { assertWorkerSecret } from "../_shared/worker_auth.ts";
+
+function adminClient() {
+  return createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+}
+async function reconcile() {
+  const db = adminClient();
+  const now = new Date();
+  const {error: staleError} = await db.from("paynow_provider_sessions").update({state:"uncertain",updated_at:now.toISOString()})
+    .eq("state","initiating").lt("created_at",new Date(now.getTime()-15*60_000).toISOString());
+  if (staleError) return jsonResponse({error:"Could not quarantine stale initiation"},503);
+  const {data: sessions,error} = await db.from("paynow_provider_sessions")
+    .select("intent_id,currency,poll_url").in("state",["ready","uncertain"])
+    .not("poll_url","is",null).lte("next_check_at",now.toISOString()).order("next_check_at").limit(10);
+  if (error) return jsonResponse({error:"Paynow recovery query failed"},503);
+  let resolved=0,pending=0,failed=0,review=0;
+  for (const session of sessions??[]) {
+    const merchant=paynowMerchant(session.currency);
+    try {
+      if (!merchant || !session.poll_url) throw new Error("Merchant or poll missing");
+      const result=await pollPaynowStatusRaw(session.poll_url,merchant.integrationKey);
+      const response=await handleCallback(result.raw,true,session.intent_id);
+      const body=await response.json();
+      if (!response.ok) throw new Error("Reconciliation not confirmed");
+      if (body.ignored) pending++; else if (body.review) review++; else resolved++;
+    } catch { failed++; }
+    const {error: updated} = await db.from("paynow_provider_sessions").update({next_check_at:new Date(now.getTime()+60*60_000).toISOString()})
+      .eq("intent_id",session.intent_id).in("state",["ready","uncertain"]);
+    if (updated) return jsonResponse({error:"Paynow recovery schedule update failed"},503);
+  }
+  return jsonResponse({stub:false,checked:(sessions??[]).length,resolved,pending,failed,review});
+}
 
 export async function handle(req: Request): Promise<Response> {
   if (req.method !== "POST") return jsonResponse({error:"POST required"},405);
+  if (req.headers.has("x-worker-secret")) {
+    const denied=assertWorkerSecret(req); if (denied) return denied;
+    try {
+      const body=await req.json();
+      if (body?.reconcile!==true) return jsonResponse({error:"Unknown Paynow worker request"},400);
+      return await reconcile();
+    } catch {return jsonResponse({error:"Paynow recovery failed"},500);}
+  }
+  return handleCallback(await req.text());
+}
+async function handleCallback(raw: string, alreadyPolled=false, expectedIntentId?: string): Promise<Response> {
   try {
-    const raw = await req.text();
     const merchants = PAYNOW_CURRENCIES.flatMap(currency => {
       const merchant = paynowMerchant(currency);
       return merchant ? [{ currency, ...merchant }] : [];
@@ -74,27 +116,58 @@ export async function handle(req: Request): Promise<Response> {
       const key = merchant.integrationKey;
       fields = verifiedFields;
 
-      // Optional confirm via pollurl when present (recommended by Paynow docs).
-      const pollurl = fields.pollurl?.trim();
-      if (pollurl) {
-        try {
-          const polled = await pollPaynowStatus(pollurl, key);
-          if (polled.reference !== fields.reference ||
-              polled.paynowreference !== fields.paynowreference ||
-              !samePaymentAmount(polled.amount,fields.amount) || !polled.status) {
-            return jsonResponse({error:"Paynow poll transaction identity mismatch"},409);
-          }
-          fields = { ...fields, ...polled };
-        } catch (pollErr) {
-          // Do not settle an important update when its supplied poll cannot confirm it.
-          return jsonResponse({error:"Paynow poll confirmation unavailable"},502);
-        }
-      }
+
     }
 
     const external_ref =
       fields.reference?.trim() || fields.external_ref?.trim() || "";
-    const status = fields.status ?? "";
+    let status = fields.status ?? "";
+    const supabase = adminClient();
+    let intentId: string | null = null;
+    if (!localUnverified) {
+      // Pending callbacks do not authorize any ledger effects. Terminal events must bind to a durable session.
+      const important = isPaynowSuccessStatus(status) || isPaynowFailureStatus(status);
+      if (!important) return jsonResponse({ok:true,ignored:true,status,reason:"non-terminal Paynow status"});
+      if (!external_ref || !fields.paynowreference) return jsonResponse({error:"Paynow transaction identity required"},400);
+      const {data:intent,error: lookupError} = await supabase.from("paynow_payment_intents")
+        .select("id,amount,currency,settlement_currency,settlement_amount,status").eq("external_ref",external_ref).maybeSingle();
+      const settlement=intent&&paynowSettlement(intent);
+      if (lookupError || !intent || !settlement || (expectedIntentId && intent.id!==expectedIntentId)) {
+        return jsonResponse({error:"Paynow intent lookup failed"},409);
+      }
+      if (verifiedCurrency!==settlement.currency || !samePaymentAmount(fields.amount,settlement.amount)) {
+        return jsonResponse({error:"Paynow currency or amount mismatch; reconcile transaction"},409);
+      }
+      intentId=intent.id;
+      const {data:session,error:sessionError}=await supabase.from("paynow_provider_sessions")
+        .select("currency,amount,poll_url,provider_ref,state").eq("intent_id",intentId).maybeSingle();
+      if (sessionError || !session || session.currency!==settlement.currency || !samePaymentAmount(session.amount,settlement.amount) ||
+          (session.provider_ref && session.provider_ref!==fields.paynowreference)) {
+        return jsonResponse({error:"Paynow provider session identity mismatch"},409);
+      }
+      const pollUrl=session.poll_url || fields.pollurl?.trim();
+      if (!pollUrl || (session.poll_url && fields.pollurl && new URL(session.poll_url).href!==new URL(fields.pollurl).href)) {
+        return jsonResponse({error:"Paynow polling reference missing or mismatched"},409);
+      }
+      if (!alreadyPolled) {
+        try {
+          const merchant=paynowMerchant(settlement.currency)!;
+          const {fields: polled}=await pollPaynowStatusRaw(pollUrl,merchant.integrationKey);
+          if (polled.reference!==fields.reference || polled.paynowreference!==fields.paynowreference ||
+              !samePaymentAmount(polled.amount,settlement.amount) || !polled.status) {
+            return jsonResponse({error:"Paynow poll transaction identity mismatch"},409);
+          }
+          fields={...fields,...polled}; status=fields.status;
+        } catch {return jsonResponse({error:"Paynow poll confirmation unavailable"},502);}
+      }
+      const {error:bound}=await supabase.from("paynow_provider_sessions").update({poll_url:pollUrl,provider_ref:fields.paynowreference,last_status:status,updated_at:new Date().toISOString()}).eq("intent_id",intentId);
+      if (bound) return jsonResponse({error:"Paynow session update unavailable"},503);
+      if (["refunded","disputed"].includes(status.trim().toLowerCase())) {
+        const {error:review}=await supabase.from("paynow_provider_sessions").update({state:"review"}).eq("intent_id",intentId);
+        if (review) return jsonResponse({error:"Paynow review registration failed"},503);
+        return jsonResponse({ok:true,review:true,status});
+      }
+    }
     const success = localUnverified
       ? fields.success !== "false" && status.toLowerCase() !== "failed"
       : isPaynowSuccessStatus(status);
@@ -116,21 +189,6 @@ export async function handle(req: Request): Promise<Response> {
       return jsonResponse({ error: "reference (external_ref) required" }, 400);
     }
 
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-    );
-
-    if (!localUnverified) {
-      const { data: intent, error: lookupError } = await supabase
-        .from("paynow_payment_intents").select("amount,currency,settlement_currency,settlement_amount").eq("external_ref",external_ref).maybeSingle();
-      const settlement = intent && paynowSettlement(intent);
-      if (lookupError || !settlement) return jsonResponse({error:"Paynow intent lookup failed"},409);
-      if (verifiedCurrency !== settlement.currency) return jsonResponse({error:"Paynow merchant currency mismatch"},409);
-      if (!samePaymentAmount(fields.amount,settlement.amount)) {
-        return jsonResponse({error:"Paynow payment amount mismatch; reconcile transaction"},409);
-      }
-    }
     const { data, error } = await supabase.rpc("mark_paynow_settled", {
       p_external_ref: external_ref,
       p_payload_hash: payload_hash,
@@ -149,6 +207,10 @@ export async function handle(req: Request): Promise<Response> {
       return jsonResponse({ error: error.message }, 400);
     }
 
+    if (intentId) {
+      const {error:closed}=await supabase.from("paynow_provider_sessions").update({state:"terminal",last_status:status,updated_at:new Date().toISOString()}).eq("intent_id",intentId);
+      if (closed) return jsonResponse({error:"Payment recorded; session reconciliation required"},503);
+    }
     return jsonResponse({
       ok: true,
       result: data,
@@ -156,6 +218,6 @@ export async function handle(req: Request): Promise<Response> {
       unverified_local: localUnverified,
     });
   } catch (e) {
-    return jsonResponse({ error: String(e) }, 500);
+    return jsonResponse({ error: "Paynow callback could not be processed" }, 500);
   }
 }
