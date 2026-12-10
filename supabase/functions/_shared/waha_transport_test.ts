@@ -68,6 +68,8 @@ Deno.test("consented text submits exactly once", async () => {
       session: "test",
       chatId: "263770000000@c.us",
       text: "Synthetic receipt",
+      linkPreview: false,
+      linkPreviewHighQuality: false,
     },
   }]);
 });

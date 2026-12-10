@@ -89,7 +89,16 @@ function payload(
     if (!content.text.trim() || content.text.length > 4096) {
       throw Error("Invalid text");
     }
-    return { path: "/api/sendText", body: { ...common, text: content.text } };
+    // Avoid unnecessary preview fetching and disclosure of private receipt links.
+    return {
+      path: "/api/sendText",
+      body: {
+        ...common,
+        text: content.text,
+        linkPreview: false,
+        linkPreviewHighQuality: false,
+      },
+    };
   }
   if (
     content.kind !== "pdf" || !content.bytes.length ||
