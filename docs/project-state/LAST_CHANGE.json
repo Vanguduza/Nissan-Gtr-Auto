@@ -1,42 +1,19 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feature/composable-business-intelligence-20261211",
-  "change_id": "fbbdef0cdf287269a9bb",
+  "change_id": "8a0b32ecfb5293f091b9",
   "changed_files": [
-    ".github/workflows/ci.yml",
-    ".github/workflows/payment-security.yml",
     "apps/web/components/bi-compare.tsx",
     "apps/web/components/bi-explorer.tsx",
-    "apps/web/components/bi-result.tsx",
-    "apps/web/components/specialist-followup.tsx",
-    "apps/web/components/staff-intelligence.tsx",
-    "apps/web/components/staff-stores-insights-panel.tsx",
-    "docs/plans/2026-12-11-composable-business-intelligence.md",
-    "scripts/bi/engine.sql",
-    "scripts/bi/generate.py",
-    "scripts/tests/bi_engine_fixture.sql",
-    "scripts/tests/bi_engine_fixture_assert.sql",
-    "scripts/tests/bi_engine_schema_smoke.sql",
-    "supabase/functions/_shared/business_intelligence.ts",
-    "supabase/functions/_shared/business_intelligence_test.ts",
-    "supabase/functions/_shared/business_skills/index.ts",
-    "supabase/functions/_shared/specialist_followup.ts",
-    "supabase/functions/analytics-insights/index.ts",
-    "supabase/functions/stores-insights/index.ts",
-    "supabase/migrations/20261210222534_composable_business_intelligence.sql",
-    "tests/staff/backend-fixture.mjs",
     "tests/staff/staff-reconciliation.spec.ts"
   ],
-  "diff_sha256": "fbbdef0cdf287269a9bb3093395fb28c9e7c5bced7caf10a7414d5fab420f114",
+  "diff_sha256": "8a0b32ecfb5293f091b99ae97442fe293c1208d910d458745e13294efc78c0b4",
   "domains": [
-    "backend",
-    "ci",
-    "documentation",
     "repository",
     "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-10T22:50:02.033814+00:00",
+  "recorded_at_utc": "2026-12-10T22:55:54.911897+00:00",
   "schema_version": 2,
-  "source_parent": "29ac9a38208376c33273deba650a7b0788681cf3"
+  "source_parent": "7da75fb68a2917cf2b5773157c96ab24b98e9fb2"
 }
