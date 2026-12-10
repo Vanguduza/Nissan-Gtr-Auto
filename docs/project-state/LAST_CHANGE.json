@@ -1,16 +1,24 @@
 {
-  "actor": "chatgpt",
-  "branch_at_record": "feature/storefront-integrated-release-20261210",
-  "change_id": "1a8dc97a824344f89299",
+  "actor": "ubuntu",
+  "branch_at_record": "feature/rbz-rate-sync-20261210",
+  "change_id": "76cca5cfb10ba407c43b",
   "changed_files": [
-    "apps/web/components/guest-cart-checkout.tsx"
+    "docs/migration/self-hosted-edge-additions.json",
+    "infra/nissan-workers/README.md",
+    "infra/nissan-workers/nissan-gtr-worker-refresh-zig-exchange-rate.timer",
+    "infra/nissan-workers/runner.py",
+    "scripts/tests/test_native_worker_scheduler.py",
+    "supabase/functions/refresh-zig-exchange-rate/handler.ts",
+    "supabase/functions/refresh-zig-exchange-rate/handler_test.ts"
   ],
-  "diff_sha256": "1a8dc97a824344f892998d0945f059aa4266549d2c90bacc3ce9739c6d36fbfa",
+  "diff_sha256": "76cca5cfb10ba407c43bc61b27512e53d96445783f4adf90d6c29b8401e779d6",
   "domains": [
-    "web"
+    "backend",
+    "documentation",
+    "repository"
   ],
-  "intent": "Use provider-neutral public boolean checkout capability flag; retain server-only Paynow credential and enable checks",
-  "recorded_at_utc": "2026-12-10T09:39:25.605830+00:00",
+  "intent": "automatic-file-level-record",
+  "recorded_at_utc": "2026-12-10T09:45:53.279293+00:00",
   "schema_version": 2,
-  "source_parent": "3f42a2528d2553c6c175ce88d5641abcd8cc4312"
+  "source_parent": "544236bb0249274d7bbc79e09d3d26c6598edc4b"
 }

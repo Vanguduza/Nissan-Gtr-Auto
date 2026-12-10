@@ -1,0 +1,11 @@
+[Unit]
+Description=Nissan GTR published ZiG reference exchange rate refresh
+
+[Timer]
+OnCalendar=*-*-* *:00/30:00 Africa/Harare
+Persistent=true
+AccuracySec=1s
+Unit=nissan-gtr-worker@refresh-zig-exchange-rate.service
+
+[Install]
+WantedBy=timers.target

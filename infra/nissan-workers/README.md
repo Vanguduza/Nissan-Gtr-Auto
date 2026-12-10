@@ -75,3 +75,9 @@ and the host timer. The native timer requires a successful database migration,
 a zero-due-item live sweep and installed-unit validation. The original alert
 migration was not installed on this shared tenant before this compatibility
 correction; isolated deployments with pg_cron keep their existing schedule.
+
+## Official RBZ exchange rate refresh
+
+The `refresh-zig-exchange-rate` timer checks the official RBZ USD/ZWG interbank AVG (midpoint) at :00 and :30 CAT. Publication dates are retained; the last valid rate remains available over weekends or source failures. Source errors are reported as `source_unavailable`, not as updates. The worker rejects future dates, conflicting quotes, invalid midpoints and sources more than seven days old. It never backdates a newer ERP rate or writes the same official quote twice. A new dated official rate replaces the applicable daily rate; prior payment and invoice settlement snapshots are unchanged. Inspect the latest receipt and source date when diagnosing stale rates.
+
+When the RBZ source cannot be retrieved or validated, or its publication predates the bank publication, the worker accepts the dated published USD/ZiG midpoint from the Infrastructure Development Bank of Zimbabwe (IDBZ). The fallback is labeled IDBZ in Finance notes; it is never represented as a directly retrieved RBZ quote. Same-date RBZ observations take precedence.
