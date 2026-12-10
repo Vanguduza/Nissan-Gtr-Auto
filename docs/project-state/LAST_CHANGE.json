@@ -1,42 +1,18 @@
 {
   "actor": "ubuntu",
-  "branch_at_record": "feature/module-specific-ai-reports-20261210",
-  "change_id": "f779191fa226fcc8ffca",
+  "branch_at_record": "feature/specialist-followup-qualification-20261210",
+  "change_id": "936c1eb24e8b8b6b00bd",
   "changed_files": [
-    ".github/workflows/payment-security.yml",
-    "apps/web/components/ai-report.module.css",
-    "apps/web/components/manual-purchase-order-panel.tsx",
-    "apps/web/components/report-visuals.tsx",
-    "apps/web/components/specialist-ai-report.tsx",
-    "apps/web/components/staff-analytics-panel.tsx",
-    "apps/web/components/staff-intelligence.tsx",
     "apps/web/components/staff-product-pages-panel.tsx",
-    "apps/web/components/staff-stores-insights-panel.tsx",
-    "apps/web/components/warehouse-ai-report.tsx",
-    "apps/web/lib/staff-analytics.ts",
-    "apps/web/lib/warehouse-report.ts",
-    "apps/web/tests/warehouse-report.test.ts",
-    "docs/plans/2026-12-10-module-specific-ai-reports.md",
-    "scripts/tests/warehouse_movement_fixture_assert.sql",
-    "scripts/tests/warehouse_movement_fixture_setup.sql",
-    "supabase/functions/_shared/gemini_narrative.ts",
-    "supabase/functions/_shared/report_delivery_text.ts",
-    "supabase/functions/_shared/specialist_reports.ts",
-    "supabase/functions/_shared/specialist_reports_test.ts",
-    "supabase/functions/analytics-insights/index.ts",
-    "supabase/functions/process-ai-reports/index.ts",
-    "supabase/migrations/20261210200346_warehouse_movement_report.sql"
+    "tests/staff/staff-reconciliation.spec.ts"
   ],
-  "diff_sha256": "f779191fa226fcc8ffca3b1380327d98dcede776cb0fcd3ffcd95ebd520cd961",
+  "diff_sha256": "936c1eb24e8b8b6b00bd2e3c351bdeb9fc8287a6ffebf7689badc3596673f50a",
   "domains": [
-    "backend",
-    "ci",
-    "documentation",
     "repository",
     "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-10T20:11:44.318840+00:00",
+  "recorded_at_utc": "2026-12-10T21:03:55.370738+00:00",
   "schema_version": 2,
-  "source_parent": "2c49f783af5e306e5dc84da82d6c0237a3bbc203"
+  "source_parent": "152d136238ffe2216df903f5aca9dda32489b484"
 }

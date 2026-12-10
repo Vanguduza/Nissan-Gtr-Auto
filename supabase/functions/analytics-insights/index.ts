@@ -6,6 +6,7 @@
  */
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { parseFollowup, parseFollowupAnswer, followupPrompt } from "../_shared/specialist_followup.ts";
 import { runAi } from "../_shared/ai_provider.ts";
 import { specialistPrompt, parseSpecialist, type Specialist } from "../_shared/specialist_reports.ts";
 import { requireBearerJwt } from "../_shared/payment_edge.ts";
@@ -60,6 +61,8 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const kpiSet = (body?.kpi_set as string | undefined) ?? "ops_sales_v1";
     const includeNarrative = body?.include_narrative !== false;
+    const followup = body?.followup == null ? null : parseFollowup(body.followup);
+    if(body?.followup != null && !followup) return json({error:"Enter a short business question without contact details or credentials."},400);
     const bounds = periodBounds(body?.from, body?.to);
     if (!bounds) {
       return json({ error: "valid from/to ISO timestamps required" }, 400);
@@ -86,9 +89,14 @@ Deno.serve(async (req) => {
       if (!Object.hasOwn(instructions, skill)) return json({ error: "unknown specialist" }, 400);
       const { data: evidence, error } = await supabase.rpc("get_staff_ai_skill_data", { p_skill: skill, p_from: bounds.from, p_to: bounds.to });
       if (error) return json({ error: "Specialist data access refused or unavailable." }, 403);
+      const task = skill === "finance" ? "finance" : skill === "business" ? "business" : ["stock", "procurement", "items"].includes(skill) ? "inventory" : skill === "marketing" ? "marketing" : "operations";
+      if (followup) {
+        const ai=await runAi(followupPrompt(skill as Specialist,followup,evidence),{task,json:true,maxOutputTokens:2048});
+        const answer=parseFollowupAnswer(ai.data);
+        return json({answer,model:ai.model??null,error:ai.error??(answer?null:"ai_answer_invalid")});
+      }
       if (!includeNarrative) return json({ evidence, narrative: null, error: null });
       const prompt = specialistPrompt(skill as Specialist,instructions[skill],evidence);
-      const task = skill === "finance" ? "finance" : skill === "business" ? "business" : ["stock", "procurement", "items"].includes(skill) ? "inventory" : skill === "marketing" ? "marketing" : "operations";
       const ai = await runAi(prompt, { task, json:true, maxOutputTokens:3072 });
       const report = parseSpecialist(skill as Specialist, ai.data);
       return json({ evidence, report, narrative: null, error: ai.error ?? (report ? null : "ai_report_invalid"), model: ai.model ?? null });
@@ -112,6 +120,13 @@ Deno.serve(async (req) => {
     if (kpiErr) {
       const status = /role required/i.test(kpiErr.message) ? 403 : 400;
       return json({ error: kpiErr.message }, status);
+    }
+
+    if (followup) {
+      const scope=kpiSet === "finance_performance_v1" ? "finance" : "operations";
+      const ai=await runAi(followupPrompt(scope,followup,kpis),{task:scope === "finance" ? "finance" : "operations",json:true,maxOutputTokens:2048});
+      const answer=parseFollowupAnswer(ai.data);
+      return json({answer,model:ai.model??null,error:ai.error??(answer?null:"ai_answer_invalid")});
     }
 
     if (!includeNarrative) {

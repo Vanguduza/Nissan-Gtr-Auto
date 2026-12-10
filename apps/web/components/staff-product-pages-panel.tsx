@@ -448,6 +448,7 @@ export function StaffProductPagesPanel() {
           <label className={styles.field}>
             Discount type
             <select
+              aria-label="Discount type"
               value={discountKind}
               onChange={(e) =>
                 setDiscountKind(e.target.value as "none" | "percent" | "amount")

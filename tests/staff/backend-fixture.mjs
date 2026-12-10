@@ -84,6 +84,11 @@ function dashboard(user, args) {
     inventory: inventory ? { total_skus: empty ? 0 : 5, out_of_stock: 0, low_stock: 1, in_stock: 4, quarantine: 0, on_hand_qty: empty ? 0 : 15, quarantine_qty: 0 } : {},
     delivery: logistics ? { open_jobs: 0, pending: 0, dispatched: 0, completed: 0, failed: 0 } : {} };
 }
+const warehouseId='80000000-0000-4000-8000-000000000001';
+const otherItemId='50000000-0000-4000-8000-000000000002';
+const reportFields={business:['business_health','growth_opportunities','operating_risks','management_priorities'],finance:['profit_explanation','expense_control','cash_collection','finance_actions'],marketing:['customer_mix','retention_opportunities','campaign_ideas','campaign_measurement'],hr:['workforce_overview','attendance_patterns','staffing_review','team_actions'],sales:['sales_movement','order_value','selling_opportunities','sales_actions'],items:['best_sellers','product_mix','range_opportunities','item_actions'],stock:['availability','reorder_review','quarantine_review','stock_actions'],procurement:['order_pipeline','quotation_review','supplier_coverage','buying_actions'],logistics:['delivery_progress','delivery_exceptions','dispatch_priorities','delivery_actions'],fleet:['fleet_availability','vehicle_status','inspection_priorities','fleet_actions']};
+function skillEvidence(user,body){const skill=body.skill??body.p_skill,from=body.from??body.p_from,to=body.to??body.p_to;const d=dashboard(user,{p_from:from,p_to:to});const sales={sales:d.summary.sales,previous_sales:d.summary.previous_sales,trend:[{date:'2026-11-01',revenue_usd:100,orders:1},{date:'2026-11-02',revenue_usd:125,orders:2}],top_items:d.top_products};const data={business:d,finance:{income_usd:125,expense_usd:100,net_profit_usd:25,net_margin_pct:20,top_expense_accounts:[{account_name:'Rent',expense_usd:80}],ar_aging:{invoice_aging_buckets:[{currency:'USD',bucket:'0-30',open_amount:15}]}},marketing:{customers:3,new_customers:1,previous_customers:2,segments:d.customer_segments},hr:{workforce_by_status:[{status:'active',employee_count:3}],attendance_by_event:[{event_type:'clock_in',event_count:8}]},sales,items:sales,stock:{inventory:d.inventory},procurement:{active_suppliers:1,orders_by_status:[{status:'draft',currency:'USD',order_count:2}],quotations_by_status:[{status:'received',currency:'USD',quote_count:1}]},logistics:{delivery:{open_jobs:3,pending:2,dispatched:1,completed:4,failed:1}},fleet:{vehicles_by_status:[{status:'active',vehicle_count:2}]}}[skill];return {skill,from,to,data};}
+function warehouseEvidence(){const fast={oem:'FIXTURE-OEM-1',description:'Nissan service filter',qty_sold:20,on_hand:2,reorder_point:5,reorder_qty:8,indicative_cover_days:9};const slow={oem:'FIXTURE-OEM-2',description:'Nissan air filter',qty_sold:0,on_hand:7};return {kpi_set:'stores_forecast_v1',warehouse_id:warehouseId,period_from:'2026-09-01T00:00:00Z',period_to:'2026-12-01T00:00:00Z',abc_class_counts:[{abc_class:'A',sku_count:1},{abc_class:'B',sku_count:2}],tier_a_fast_movers:[fast],tier_c_slow_movers:[],open_forecast_suggestions:[],warehouse_inventory:{on_hand_qty:9,low_stock_count:1},movement:{no_sales_count:1,no_sales_stock:[slow],long_coverage_stock:[],fast_unit_movers:[fast],reorder_candidates:[fast]}};}
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jEnkAAAAASUVORK5CYII=", "base64");
 
 const server = createServer(async (req, res) => {
@@ -129,6 +134,14 @@ const server = createServer(async (req, res) => {
     state.get(user.email).calls.push({ name: "render-branded-doc", args: body });
     return send(Buffer.from("%PDF-1.4\n% Synthetic browser download fixture; real renderer has Deno tests.\n%%EOF"), 200, "application/pdf");
   }
+  if (['/functions/v1/analytics-insights','/functions/v1/stores-insights'].includes(url.pathname)) {
+    if(!user)return send({error:'authentication required'},401);
+    const name=url.pathname.split('/').pop();state.get(user.email).calls.push({name,args:body});
+    if(body.followup)return send(body.followup.question==='Invalid response fixture'?{answer:null,error:'ai_answer_invalid'}:{answer:{answer:'Review the recorded figures before acting.',next_steps:['Check the source records.'],missing_information:['Confirm the latest figures.']},model:'fixture-only',error:null});
+    if(name==='stores-insights')return send({kpis:warehouseEvidence(),directives:[],narrative:'Review replenishment and promotion candidates.',gemini_used:true,error:null,directive_id:null});
+    if(!reportFields[body.skill])return send({error:'unknown fixture specialist'},400);
+    return send({evidence:skillEvidence(user,body),report:Object.fromEntries(reportFields[body.skill].map(key=>[key,['Review the recorded figures.']])),narrative:null,error:null,model:'fixture-only'});
+  }
   if (url.pathname.startsWith("/rest/v1/rpc/")) {
     const fn = url.pathname.split("/").pop();
     if (fn === "resolve_staff_login_email") return send(users.find((u) => u.email === body.p_identifier)?.email || null);
@@ -145,6 +158,7 @@ const server = createServer(async (req, res) => {
       return send(profile(user));
     }
     if (fn === "list_my_payslip_history") return send(user.name === "empty" ? [] : [{ payroll_line_id: lineId, payroll_run_id: runId, payslip_id: null, period_start: "2026-10-01", period_end: "2026-10-31", document_number: "PAY-FIXTURE-1", run_status: "submitted", currency: "USD", gross_amount: 100, deductions_amount: 20, net_amount: 80, funded: s.funded, storage_bucket: null, storage_path: null, generated_at: null }]);
+    if (fn === "get_staff_ai_skill_data") return send(skillEvidence(user,body));
     if (fn === "get_staff_overview_dashboard") return send(dashboard(user, body));
     if (fn === "search_staff_overview") return send([{ kind: "part", id: itemId, label: "Nissan service filter", subtitle: "FIXTURE-OEM-1", destination: "/staff/warehouse/master-stock", filter: "FIXTURE-OEM-1" }]);
     if (fn === "verify_staff_identity") return send({ employee_id: employeeId, full_name: `Fixture ${user.name}`, employee_code: "GTR-FIXTURE-1", role_title: "Staff officer", status: "active" });
@@ -160,7 +174,7 @@ const server = createServer(async (req, res) => {
       s.funded = true;
       return send({ payroll_run_id: runId, funded_count: 1, skipped_count: 0, accrual_journal_id: null, payment_journal_id: journalId, total_net: 80, currency: "USD", cash_account_code: "1100", payslip_ids: [] });
     }
-    if (fn === "list_staff_product_pages") return send(user.name === "empty" ? [] : [s.product]);
+    if (fn === "list_staff_product_pages") return send(user.name === "empty" ? [] : body.p_query==='FIXTURE-OEM-2'?[{...s.product,stock_item_id:otherItemId,oem_part_number:"FIXTURE-OEM-2",catalog_title:"Nissan air filter",qty_saleable:7}]:[s.product]);
     if (fn === "upsert_staff_product_page") {
       for (const key of ["unit_price", "discount_kind", "discount_value", "discount_description", "pin_featured", "pin_movers", "pin_newest", "pin_sort"]) s.product[key] = body[`p_${key}`];
       return send(itemId);
@@ -183,6 +197,9 @@ const server = createServer(async (req, res) => {
     if (table === "payroll_lines") return send(user.name === "empty" ? [] : [{ id: lineId, employee_id: employeeId, gross_amount: 100, deductions_amount: 20, net_amount: 80, currency: "USD", payroll_run_id: runId, funded_at: s.funded ? new Date().toISOString() : null, payment_journal_id: s.funded ? journalId : null }]);
     if (table === "payroll_deduction_lines") return send([{ id: itemId, payroll_line_id: lineId, label: "Advance", amount: 20 }]);
     if (table === "hr_payslip_schedules") return send(s.schedules);
+    if (table === "warehouses") return send([{id:warehouseId,code:"MAIN",name:"Main warehouse"}]);
+    if (table === "suppliers") return send([{id:"90000000-0000-4000-8000-000000000001",code:"FIX",name:"Fixture supplier",default_currency:"USD"}]);
+    if (table === "stock_items") return send([{id:itemId,oem_part_number:"FIXTURE-OEM-1",description:"Nissan service filter",base_uom_id:"90000000-0000-4000-8000-000000000002"}]);
     if (table === "stock_item_shop_merch") return send(s.carousel);
     return send([]);
   }
