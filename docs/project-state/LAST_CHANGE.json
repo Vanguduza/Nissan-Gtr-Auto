@@ -1,32 +1,17 @@
 {
   "actor": "chatgpt",
   "branch_at_record": "feature/storefront-retention-main-20261210",
-  "change_id": "0ab1a0c6a3d73484ab55",
+  "change_id": "9944f2f4eb612aaea32f",
   "changed_files": [
-    "apps/web/app/(account)/account/garage/page.tsx",
-    "apps/web/app/(account)/account/notifications/page.tsx",
-    "apps/web/components/customer-service-alerts.tsx",
-    "apps/web/components/home-merch.tsx",
-    "apps/web/components/order-buy-again.tsx",
-    "apps/web/components/order-detail.tsx",
-    "apps/web/components/part-detail.tsx",
-    "apps/web/components/staff-product-pages-panel.tsx",
-    "apps/web/components/staff-storefront-campaigns.tsx",
-    "apps/web/components/storefront-growth-rails.tsx",
-    "apps/web/components/storefront-growth.module.css",
-    "apps/web/lib/storefront-growth.ts",
-    "scripts/verify-database-baseline.py",
-    "supabase/migrations/20261210081615_storefront_campaigns_and_customer_discovery.sql",
-    "supabase/tests/storefront_growth_smoke.sql"
+    "supabase/migrations/20261210084000_storefront_assistant_replica_identity.sql",
+    "supabase/tests/storefront_assistant_quota_smoke.sql"
   ],
-  "diff_sha256": "0ab1a0c6a3d73484ab55a34188b875f839bbba9d75af848e79451eeca4fb53c0",
+  "diff_sha256": "9944f2f4eb612aaea32ff1c80d9002584959bbd86fa14b838c509985f2c3fd96",
   "domains": [
-    "backend",
-    "repository",
-    "web"
+    "backend"
   ],
-  "intent": "Integrate qualified retention features on current canonical main, retaining AI quota and growth SQL tests",
-  "recorded_at_utc": "2026-12-10T08:39:41.582218+00:00",
+  "intent": "Correct live all-table Realtime publication replica identity requirement for quota expiry and test actual service role",
+  "recorded_at_utc": "2026-12-10T08:42:14.972874+00:00",
   "schema_version": 2,
-  "source_parent": "b7180abc494fbe6247fa0c711b98c94e6d81816f"
+  "source_parent": "23ac86283f7febfe589b6176d654f89e7c820bff"
 }
