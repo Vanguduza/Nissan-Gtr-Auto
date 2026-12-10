@@ -1,4 +1,4 @@
-import { assertEquals } from "jsr:@std/assert@1";
+import { assertEquals, assertThrows } from "jsr:@std/assert@1";
 import { allowLocalChannelStub } from "./channel_env.ts";
 import { allowAuthOtpLocalStub } from "./auth_otp_env.ts";
 import { isLocalDevelopmentEnvironment } from "./local_env.ts";
@@ -10,6 +10,7 @@ import {
   isLocalUnverifiedAllowed,
   isPaynowFailureStatus,
   isPaynowSuccessStatus,
+  paynowRelayConfig,
   timingSafeEqualStr,
 } from "./payment_edge.ts";
 import { assertWorkerSecret } from "./worker_auth.ts";
@@ -34,6 +35,8 @@ function reset() {
       "WORKER_SHARED_SECRET",
       "CONTIPAY_WEBHOOK_CONTRACT",
       "CONTIPAY_WEBHOOK_SIGNATURE_HEADER",
+      "PAYNOW_RELAY_BASE_URL",
+      "PAYNOW_RELAY_SECRET",
       ...flags,
     ]
   ) Deno.env.delete(name);
@@ -227,5 +230,46 @@ Deno.test("Paynow status helpers distinguish success, terminal failure, and pend
   for (const status of [undefined, null, "", "Created", "Sent", "pending", "unpaid"]) {
     assertEquals(isPaynowSuccessStatus(status), false, String(status));
     assertEquals(isPaynowFailureStatus(status), false, String(status));
+  }
+});
+
+Deno.test("paynowRelayConfig validates private-tunnel or HTTPS URLs and fails closed on invalid or secretless config", () => {
+  reset();
+  assertEquals(paynowRelayConfig(), null);
+
+  Deno.env.set("PAYNOW_RELAY_BASE_URL", "https://relay.example.test");
+  assertThrows(() => paynowRelayConfig());
+
+  Deno.env.set("PAYNOW_RELAY_SECRET", "fixture-relay-secret");
+  assertEquals(paynowRelayConfig(), {
+    baseUrl: "https://relay.example.test",
+    secret: "fixture-relay-secret",
+  });
+
+  Deno.env.set("PAYNOW_RELAY_BASE_URL", "http://10.78.0.2:8443/");
+  assertEquals(paynowRelayConfig(), {
+    baseUrl: "http://10.78.0.2:8443",
+    secret: "fixture-relay-secret",
+  });
+
+  Deno.env.set("PAYNOW_RELAY_BASE_URL", "http://100.73.186.99:8443");
+  assertEquals(paynowRelayConfig(), {
+    baseUrl: "http://100.73.186.99:8443",
+    secret: "fixture-relay-secret",
+  });
+
+  for (
+    const invalidUrl of [
+      "http://198.51.100.10:8443",
+      "http://relay.example.com",
+      "ftp://10.78.0.2:8443",
+      "https://relay.example.test/prefix",
+      "https://relay.example.test?foo=1",
+      "https://relay.example.test#frag",
+      "https://user:pass@relay.example.test",
+    ]
+  ) {
+    Deno.env.set("PAYNOW_RELAY_BASE_URL", invalidUrl);
+    assertThrows(() => paynowRelayConfig(), Error, "", invalidUrl);
   }
 });

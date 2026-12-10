@@ -404,6 +404,7 @@ Caller JWT (staff or customer). Creates intent via RPC, then:
 |-----|--------------|--------|
 | `PAYNOW_USD_INTEGRATION_ID`, `PAYNOW_ZIG_INTEGRATION_ID` | Paynow initiate | Separate merchant IDs by settlement currency |
 | `PAYNOW_USD_INTEGRATION_KEY`, `PAYNOW_ZIG_INTEGRATION_KEY` | Paynow initiate + webhook | Separate SHA512 keys by settlement currency |
+| `PAYNOW_RELAY_BASE_URL`, `PAYNOW_RELAY_SECRET` | Optional Paynow egress relay | Routes outbound `initiatetransaction` and `CheckPayment` via authenticated HTTPS or private WireGuard/Tailscale relay (`X-Paynow-Relay-Secret`); zero Paynow keys reside on the relay, and configuration fails closed if `PAYNOW_RELAY_BASE_URL` lacks `PAYNOW_RELAY_SECRET` or uses public HTTP |
 | `PAYNOW_ALLOW_UNVERIFIED_LOCAL` | Local only | `1` when keys unset |
 | `CONTIPAY_API_KEY` | ContiPay initiate | Basic Auth username (token) |
 | `CONTIPAY_API_SECRET` | ContiPay initiate | Basic Auth password; falls back to `CONTIPAY_WEBHOOK_HMAC_SECRET` if unset |
