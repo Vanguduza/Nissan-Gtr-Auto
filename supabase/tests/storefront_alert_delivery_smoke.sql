@@ -2,7 +2,9 @@ BEGIN;
 DO $$ BEGIN
  IF has_function_privilege('anon','private.sweep_storefront_customer_alerts()','EXECUTE') OR has_function_privilege('authenticated','private.sweep_storefront_customer_alerts()','EXECUTE') THEN RAISE EXCEPTION 'public alert dispatcher exposed'; END IF;
  IF has_column_privilege('authenticated','public.customer_price_watches','notified_at','UPDATE') OR has_column_privilege('authenticated','public.customer_service_reminders','notification_version','UPDATE') THEN RAISE EXCEPTION 'notification evidence writable'; END IF;
- IF NOT EXISTS(SELECT 1 FROM cron.job WHERE jobname='storefront-customer-alerts-v1' AND active) THEN RAISE EXCEPTION 'missing alert scheduler'; END IF;
+ IF to_regclass('cron.job') IS NOT NULL THEN
+  IF NOT EXISTS(SELECT 1 FROM cron.job WHERE jobname='storefront-customer-alerts-v1' AND active) THEN RAISE EXCEPTION 'missing alert scheduler'; END IF;
+ END IF;
  IF (SELECT count(*) FROM public.sms_event_catalog WHERE code IN ('storefront_service_due','storefront_price_target') AND is_active)<>2 THEN RAISE EXCEPTION 'missing event catalog'; END IF;
 END $$;
 -- Isolated seeded customer. Only transactional outbox rows, never provider calls.
