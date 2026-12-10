@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import {StorefrontGrowthRails} from "./storefront-growth-rails";
 import { useEffect, useState } from "react";
 import {
   ArrowRight,
@@ -180,6 +181,7 @@ export function HomeMerch() {
               {recent.length>0&&<div><button className={chipStyles.clearHistory} type="button" onClick={clearProductHistory}>Clear browsing history</button><ProductRail title="Recently viewed" seeAllHref="/shop" items={recent}/></div>}
               {publicStock.some(p=>p.usd!=null&&p.listUsd!=null&&p.listUsd>p.usd)&&<ProductRail title="Special offers" seeAllHref="/shop" items={publicStock.filter(p=>p.usd!=null&&p.listUsd!=null&&p.listUsd>p.usd)}/>}
               <DiscoveryCollections />
+              <StorefrontGrowthRails />
               <ProductRail
                 title="Newest arrivals"
 

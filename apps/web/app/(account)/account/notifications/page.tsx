@@ -1,3 +1,4 @@
+import {CustomerServiceAlerts} from "@/components/customer-service-alerts";
 import { AccountNav } from "@/components/account-nav";
 import { NotificationsPanel } from "@/components/notifications-panel";
 import { Bell, iconSizeMd, iconStroke } from "@/components/icons";
@@ -19,6 +20,7 @@ export default function NotificationsPage() {
         <p className={styles.lede}>
           Review unread support and parts conversations from your account.
         </p>
+        <CustomerServiceAlerts/>
         <NotificationsPanel />
       </div>
     </div>
