@@ -45,7 +45,7 @@ BEGIN
   SELECT a.id,a.notification_version,c.profile_id,u.phone
   FROM public.customer_price_watches a JOIN public.customers c ON c.id=a.customer_id JOIN auth.users u ON u.id=c.profile_id
   JOIN LATERAL public.list_public_storefront_products(p_id=>a.stock_item_id,p_limit=>1) p ON true
-  WHERE a.notify_sms AND a.notified_at IS NULL
+  WHERE a.notify_sms AND a.notified_at IS NULL AND p.qty_saleable>0
    AND u.phone_confirmed_at IS NOT NULL AND u.phone ~ '^\+?[1-9][0-9]{7,14}$'
    AND (CASE WHEN p.discount_kind='percent' THEN round(p.unit_price*(1-least(greatest(p.discount_value,0),100)/100),2) WHEN p.discount_kind='amount' THEN greatest(0,p.unit_price-greatest(p.discount_value,0)) ELSE p.unit_price END)<=a.target_usd
   ORDER BY a.id LIMIT 100 FOR UPDATE OF a SKIP LOCKED
@@ -58,5 +58,11 @@ BEGIN
  RETURN n;
 END; $$;
 REVOKE ALL ON FUNCTION private.sweep_storefront_customer_alerts() FROM PUBLIC,anon,authenticated;
-SELECT cron.schedule('storefront-customer-alerts-v1','*/15 * * * *','SELECT private.sweep_storefront_customer_alerts()');
+-- Isolated Supabase instances may use pg_cron. Shared self-hosted tenants
+-- without the extension use the dedicated native timer shipped in infra/.
+DO $$ BEGIN
+ IF to_regprocedure('cron.schedule(text,text,text)') IS NOT NULL THEN
+  EXECUTE 'SELECT cron.schedule(''storefront-customer-alerts-v1'',''*/15 * * * *'',''SELECT private.sweep_storefront_customer_alerts()'')';
+ END IF;
+END $$;
 NOTIFY pgrst,'reload schema';

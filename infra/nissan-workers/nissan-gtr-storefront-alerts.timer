@@ -1,0 +1,11 @@
+[Unit]
+Description=Nissan GTR opted-in storefront alert queue sweep every 15 minutes
+
+[Timer]
+OnCalendar=*-*-* *:00/15:00 Africa/Harare
+Persistent=true
+AccuracySec=1min
+Unit=nissan-gtr-storefront-alerts.service
+
+[Install]
+WantedBy=timers.target
