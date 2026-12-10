@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh dedicated retail Meilisearch index every fifteen minutes
+
+[Timer]
+OnCalendar=*-*-* *:01/15:00 Africa/Harare
+Persistent=true
+Unit=nissan-gtr-storefront-retail.service
+
+[Install]
+WantedBy=timers.target
