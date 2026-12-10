@@ -1,16 +1,17 @@
 {
   "actor": "ubuntu",
-  "branch_at_record": "fix/paynow-worker-diagnostics-20261210",
-  "change_id": "3ee1ffe770cc81f7c3d6",
+  "branch_at_record": "fix/paynow-systemd-credentials-20261210",
+  "change_id": "677056e00e5b90f6919b",
   "changed_files": [
-    "infra/nissan-workers/runner.py"
+    "infra/nissan-workers/runner.py",
+    "scripts/tests/test_native_worker_scheduler.py"
   ],
-  "diff_sha256": "3ee1ffe770cc81f7c3d6edf8d3929a34f2563f392a6df1f921148ca8fd4be0ed",
+  "diff_sha256": "677056e00e5b90f6919b4b30671667571219bfb27882bc53771ac4a589a4985f",
   "domains": [
     "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-10T09:28:58.794604+00:00",
+  "recorded_at_utc": "2026-12-10T09:30:54.013251+00:00",
   "schema_version": 2,
-  "source_parent": "811a6510d9cb8baff803dfee07547427c236cf5d"
+  "source_parent": "3ce73413e8c80889086061830599920261ba0edd"
 }
