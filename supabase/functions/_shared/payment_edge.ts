@@ -129,6 +129,54 @@ export function stubCheckoutUrl(
   }
 }
 
+function isPrivateTunnelHost(hostname: string): boolean {
+  const bare = hostname.trim().toLowerCase();
+  if (bare === "localhost" || bare === "::1" || bare === "[::1]") return true;
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(bare);
+  if (!m) return false;
+  const [a, b, c, d] = m.slice(1).map(Number);
+  if ([a, b, c, d].some((n) => n < 0 || n > 255)) return false;
+  return (
+    a === 127 ||
+    a === 10 ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 100 && b >= 64 && b <= 127)
+  );
+}
+
+/**
+ * Optional authenticated static-egress relay for outbound Paynow API traffic.
+ * Fails closed when PAYNOW_RELAY_BASE_URL is configured without a valid secret,
+ * non-root path, credentials, or public plaintext HTTP.
+ */
+export function paynowRelayConfig(): { baseUrl: string; secret: string } | null {
+  const rawBase = Deno.env.get("PAYNOW_RELAY_BASE_URL")?.trim() ?? "";
+  if (!rawBase) return null;
+  const secret = Deno.env.get("PAYNOW_RELAY_SECRET")?.trim() ?? "";
+  if (!secret) {
+    throw new Error("PAYNOW_RELAY_SECRET required when PAYNOW_RELAY_BASE_URL is configured");
+  }
+  const url = new URL(rawBase);
+  if (
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    (url.pathname !== "/" && url.pathname !== "")
+  ) {
+    throw new Error("Invalid Paynow relay base URL");
+  }
+  if (url.protocol === "http:") {
+    if (!isPrivateTunnelHost(url.hostname)) {
+      throw new Error("Public HTTP Paynow relay prohibited");
+    }
+  } else if (url.protocol !== "https:") {
+    throw new Error("Unsupported Paynow relay protocol");
+  }
+  return { baseUrl: url.origin, secret };
+}
+
 export function formatMoney2(amount: number | string): string {
   const n = typeof amount === "number" ? amount : Number(amount);
   if (!Number.isFinite(n)) throw new Error(`invalid amount: ${amount}`);
@@ -254,10 +302,20 @@ export async function initiatePaynowTransaction(
   const body = ordered
     .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
     .join("&");
-  const res = await fetch(params.initiateUrl ?? PAYNOW_INITIATE_URL, {
+  const relay = params.initiateUrl ? null : paynowRelayConfig();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/x-www-form-urlencoded",
+  };
+  if (relay) {
+    headers["X-Paynow-Relay-Secret"] = relay.secret;
+  }
+  const fetchUrl = relay
+    ? `${relay.baseUrl}/interface/initiatetransaction`
+    : (params.initiateUrl ?? PAYNOW_INITIATE_URL);
+  const res = await fetch(fetchUrl, {
     redirect: "error",
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    headers,
     body,
   });
   const raw = await res.text();
@@ -293,10 +351,20 @@ export async function pollPaynowStatusRaw(
       !/^\/interface\/checkpayment\/?$/i.test(url.pathname)) {
     throw new Error("Untrusted Paynow poll URL");
   }
-  const res = await fetch(url, {
+  const relay = url.hostname === "staging.paynow.co.zw" ? null : paynowRelayConfig();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/x-www-form-urlencoded",
+  };
+  if (relay) {
+    headers["X-Paynow-Relay-Secret"] = relay.secret;
+  }
+  const fetchTarget: string | URL = relay
+    ? `${relay.baseUrl}${url.pathname}${url.search}`
+    : url;
+  const res = await fetch(fetchTarget, {
     redirect: "error",
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    headers,
     body: "",
   });
   const raw = await res.text();

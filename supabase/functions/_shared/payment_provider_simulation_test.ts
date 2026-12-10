@@ -16,6 +16,8 @@ const ANON = "fixture-anon-key";
 const ROLE = "fixture-service-role";
 const BEARER = "Bearer fixture-customer-token";
 const POLL = "https://www.paynow.co.zw/Interface/CheckPayment/?guid=fixture";
+const RELAY_BASE = "http://10.78.0.2:8443";
+const RELAY_SECRET = "fixture-relay-secret-not-live";
 const env: Record<string,string> = {
   SUPABASE_URL:"http://127.0.0.1:54321",
   SUPABASE_PUBLIC_URL:"https://api.nissangtrauto.co.zw",
@@ -64,8 +66,10 @@ async function contipaySignature(body:string){
 type Call={name:string,body:Record<string,unknown>,authorization:string|null};
 type Fixture={calls:Call[],providerCalls:string[],lastInitiateFields:Record<string,string>|null,pollStatus:string,pollRef:string,pollAmount:string,pollFail:boolean,providerFail:boolean,providerRejected:boolean,badHash:boolean,dbAmount:number,settlementCurrency:"USD"|"ZIG"|null,settlementAmount:number|null,session:Record<string,unknown>|null;guest:boolean};
 async function withFixture(test:(f:Fixture)=>Promise<void>){
-  const restore=new Map(Object.keys(env).map(k=>[k,Deno.env.get(k)]));
+  const restore=new Map([...Object.keys(env),"PAYNOW_RELAY_BASE_URL","PAYNOW_RELAY_SECRET"].map(k=>[k,Deno.env.get(k)]));
   for(const [k,v] of Object.entries(env))Deno.env.set(k,v);
+  Deno.env.delete("PAYNOW_RELAY_BASE_URL");
+  Deno.env.delete("PAYNOW_RELAY_SECRET");
   const realFetch=globalThis.fetch;
   const f:Fixture={calls:[],providerCalls:[],lastInitiateFields:null,pollStatus:"Paid",pollRef:REF,pollAmount:"40.00",pollFail:false,providerFail:false,providerRejected:false,badHash:false,dbAmount:40,settlementCurrency:null,settlementAmount:null,session:null,guest:false};
   globalThis.fetch=async (input:RequestInfo|URL,init?:RequestInit)=>{
@@ -128,7 +132,10 @@ async function withFixture(test:(f:Fixture)=>Promise<void>){
       throw Error("Unexpected database request");
     }
     f.providerCalls.push(url.hostname+url.pathname);
-    if(url.href==="https://www.paynow.co.zw/interface/initiatetransaction"){
+    if(url.origin===RELAY_BASE){
+      assertEquals(req.headers.get("x-paynow-relay-secret"),RELAY_SECRET);
+    }
+    if(url.href==="https://www.paynow.co.zw/interface/initiatetransaction" || url.href===`${RELAY_BASE}/interface/initiatetransaction`){
       assertEquals(req.method,"POST");const p=new URLSearchParams(await req.text());
       f.lastInitiateFields=Object.fromEntries(p.entries());
       const signature=p.get("hash");p.delete("hash");
@@ -143,7 +150,7 @@ async function withFixture(test:(f:Fixture)=>Promise<void>){
       const raw=await paynowForm({Status:"Ok",BrowserUrl:"https://www.paynow.co.zw/Payment/ConfirmPayment/fixture",PollUrl:POLL},zig?ZIG_KEY:KEY);
       return new Response(f.badHash?raw.replace("Status=Ok","Status=Bad"):raw);
     }
-    if(url.href===POLL){
+    if(url.href===POLL || url.href===`${RELAY_BASE}/Interface/CheckPayment/?guid=fixture`){
       assertEquals(req.method,"POST");
       if(f.pollFail)return new Response("fixture unavailable",{status:503});
       return new Response(await paynowForm({reference:f.pollRef,paynowreference:"fixture-provider",amount:f.pollAmount,status:f.pollStatus,pollurl:POLL},f.settlementCurrency==="ZIG"?ZIG_KEY:KEY));
@@ -400,4 +407,43 @@ Deno.test("paynowStart forwards trimmed payer authemail, authphone and authname 
   assertEquals(f.lastInitiateFields?.authemail,"buyer@example.co.zw");
   assertEquals(f.lastInitiateFields?.authphone,"+263771234567");
   assertEquals(f.lastInitiateFields?.authname,"Farai Dube");
+}));
+
+Deno.test("configured Paynow egress relay forwards initiate and reconcile polls with shared secret while preserving SHA-512 checks",()=>withFixture(async f=>{
+  Deno.env.set("PAYNOW_RELAY_BASE_URL",RELAY_BASE);
+  Deno.env.set("PAYNOW_RELAY_SECRET",RELAY_SECRET);
+  const startRes=await paynowStart(startRequest());
+  const startBody=await startRes.json();
+  assertEquals(startRes.status,200,JSON.stringify(startBody));
+  assertEquals(startBody.checkout_url,"https://www.paynow.co.zw/Payment/ConfirmPayment/fixture");
+  assertEquals(f.providerCalls,["10.78.0.2/interface/initiatetransaction"]);
+  const recRes=await paynowHook(hookRequest(JSON.stringify({reconcile:true}),{"x-worker-secret":env.WORKER_SHARED_SECRET}));
+  const recBody=await recRes.json();
+  assertEquals(recRes.status,200,JSON.stringify(recBody));
+  assertEquals(recBody.resolved,1);
+  assertEquals(f.providerCalls,["10.78.0.2/interface/initiatetransaction","10.78.0.2/Interface/CheckPayment/"]);
+  assertEquals(f.calls.filter(c=>c.name==="mark_paynow_settled").length,1);
+}));
+
+Deno.test("Paynow egress relay fails closed when PAYNOW_RELAY_SECRET is absent",()=>withFixture(async f=>{
+  Deno.env.set("PAYNOW_RELAY_BASE_URL",RELAY_BASE);
+  Deno.env.delete("PAYNOW_RELAY_SECRET");
+  const startRes=await paynowStart(startRequest());
+  assertEquals(startRes.status,502);
+  assertEquals(f.providerCalls.length,0);
+  assertEquals(f.session?.state,"uncertain");
+  f.session={intent_id:FIXTURE,state:"ready",currency:"USD",amount:40,poll_url:POLL,provider_ref:null,checkout_url:"https://www.paynow.co.zw/Payment/ConfirmPayment/fixture"};
+  const hookRes=await paynow("Paid",{poll:POLL});
+  assertEquals(hookRes.status,502);
+  assertEquals(f.providerCalls.length,0);
+  assertEquals(f.calls.filter(c=>c.name==="mark_paynow_settled").length,0);
+}));
+
+Deno.test("foreign Paynow pollurl is still rejected with 409 even when egress relay is configured",()=>withFixture(async f=>{
+  Deno.env.set("PAYNOW_RELAY_BASE_URL",RELAY_BASE);
+  Deno.env.set("PAYNOW_RELAY_SECRET",RELAY_SECRET);
+  const res=await paynow("Paid",{poll:"https://attacker.invalid/private"});
+  assertEquals(res.status,409);
+  assertEquals(f.providerCalls.length,0);
+  assertEquals(f.calls.filter(c=>c.name==="mark_paynow_settled").length,0);
 }));
