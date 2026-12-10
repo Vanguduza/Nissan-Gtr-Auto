@@ -1,31 +1,18 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feature/specialist-followup-qualification-20261210",
-  "change_id": "fca38a4026877c124f59",
+  "change_id": "936c1eb24e8b8b6b00bd",
   "changed_files": [
-    ".github/workflows/payment-security.yml",
-    "apps/web/components/ai-report.module.css",
-    "apps/web/components/specialist-ai-report.tsx",
-    "apps/web/components/specialist-followup.tsx",
-    "apps/web/components/staff-analytics-panel.tsx",
-    "apps/web/components/staff-intelligence.tsx",
-    "apps/web/components/staff-stores-insights-panel.tsx",
-    "supabase/functions/_shared/specialist_followup.ts",
-    "supabase/functions/_shared/specialist_followup_test.ts",
-    "supabase/functions/analytics-insights/index.ts",
-    "supabase/functions/stores-insights/index.ts",
-    "tests/staff/backend-fixture.mjs",
+    "apps/web/components/staff-product-pages-panel.tsx",
     "tests/staff/staff-reconciliation.spec.ts"
   ],
-  "diff_sha256": "fca38a4026877c124f5944029d434381de63d4561355a7f057b532e1e2636bad",
+  "diff_sha256": "936c1eb24e8b8b6b00bd2e3c351bdeb9fc8287a6ffebf7689badc3596673f50a",
   "domains": [
-    "backend",
-    "ci",
     "repository",
     "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-10T20:59:22.492463+00:00",
+  "recorded_at_utc": "2026-12-10T21:03:55.370738+00:00",
   "schema_version": 2,
-  "source_parent": "f039a9bfaba2de1cec768276167a3ea47c29ad38"
+  "source_parent": "152d136238ffe2216df903f5aca9dda32489b484"
 }
