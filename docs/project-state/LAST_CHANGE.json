@@ -1,29 +1,18 @@
 {
   "actor": "chatgpt",
   "branch_at_record": "feature/storefront-experience-20261210",
-  "change_id": "d5596e72ab128d38f1d2",
+  "change_id": "1fb650759aeb7f820b54",
   "changed_files": [
-    "apps/web/app/layout.tsx",
-    "apps/web/components/catalog-browse.tsx",
-    "apps/web/components/chat-fab.module.css",
-    "apps/web/components/discovery-collections.module.css",
-    "apps/web/components/discovery-search.tsx",
-    "apps/web/components/home-merch.module.css",
-    "apps/web/components/plp-filters.module.css",
-    "apps/web/components/product-rail.module.css",
-    "apps/web/components/retail-card-actions.tsx",
-    "apps/web/components/shop-chrome.module.css",
-    "apps/web/components/storefront-bottom-nav.module.css",
-    "apps/web/components/storefront-bottom-nav.tsx",
+    "apps/web/next.config.ts",
     "tests/web/release-boundaries.spec.ts"
   ],
-  "diff_sha256": "d5596e72ab128d38f1d2c8cf9f739703c4d10f815b836867d47c1c2b0e600539",
+  "diff_sha256": "1fb650759aeb7f820b54842d05f8cbc432612ce67272929fcf33b6760fd62cb2",
   "domains": [
     "repository",
     "web"
   ],
-  "intent": "Fix actual mobile viewport expansion and modal interaction; improve catalogue grid",
-  "recorded_at_utc": "2026-12-10T08:11:43.320585+00:00",
+  "intent": "Remove dev-only indicator overlay from mobile acceptance; retain explicit runtime error checks",
+  "recorded_at_utc": "2026-12-10T08:12:21.519101+00:00",
   "schema_version": 2,
-  "source_parent": "8714a41fcc2318f17f4d2122bc7c19c365eec38a"
+  "source_parent": "ffa1046b13ac3c9a3de160516142584494e60ba1"
 }

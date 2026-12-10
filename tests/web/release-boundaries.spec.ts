@@ -206,6 +206,7 @@ test("interactive product card opens and closes quick view, records local histor
 });
 
 test("mobile navigation and live product suggestions work without authentication", async ({page})=>{
+ const pageErrors:string[]=[];page.on("pageerror",error=>pageErrors.push(error.message));
  await page.setViewportSize({width:390,height:844});
  await page.goto("/");
  const nav=page.getByRole("navigation",{name:"Mobile shopping navigation"});
@@ -221,6 +222,7 @@ test("mobile navigation and live product suggestions work without authentication
  await nav.getByRole("link",{name:"Shop",exact:true}).click();
  await expect(page).toHaveURL(/\/shop$/);
  await expect(nav.getByRole("link",{name:"Shop",exact:true})).toHaveAttribute("aria-current","page");
+ expect(pageErrors).toEqual([]);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
 });
 
