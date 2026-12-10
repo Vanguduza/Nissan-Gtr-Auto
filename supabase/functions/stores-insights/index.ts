@@ -6,6 +6,8 @@
  */
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import {runAi} from "../_shared/ai_provider.ts";
+import {parseFollowup,parseFollowupAnswer,followupPrompt} from "../_shared/specialist_followup.ts";
 import { requireBearerJwt } from "../_shared/payment_edge.ts";
 import {
   generateStoresDirectives,
@@ -63,7 +65,10 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const warehouseId = body?.warehouse_id as string | undefined;
     const includeDirectives = body?.include_directives !== false;
-    const runAbc = body?.run_abc !== false;
+    const followup=body?.followup==null?null:parseFollowup(body.followup);
+    if(body?.followup!=null&&(!followup||typeof body.from!=="string"||typeof body.to!=="string"))return json({error:"Enter a short business question without contact details or credentials; select a report period."},400);
+    if(followup&&(!Number.isFinite(Date.parse(body.from))||!Number.isFinite(Date.parse(body.to))||Date.parse(body.to)<=Date.parse(body.from)||Date.parse(body.to)-Date.parse(body.from)>366*86400000))return json({error:"Invalid report period"},400);
+    const runAbc = !followup && body?.run_abc !== false;
     const bounds = periodBounds(body?.from, body?.to);
 
     if (!warehouseId) {
@@ -90,6 +95,8 @@ Deno.serve(async (req) => {
       const status = /role required/i.test(kpiErr.message) ? 403 : 400;
       return json({ error: kpiErr.message }, status);
     }
+
+    if(followup){const ai=await runAi(followupPrompt("warehouse",followup,kpis),{task:"inventory",json:true,maxOutputTokens:2048});const answer=parseFollowupAnswer(ai.data);return json({answer,model:ai.model??null,error:ai.error??(answer?null:"ai_answer_invalid")});}
 
     if (!includeDirectives) {
       return json({
@@ -155,6 +162,6 @@ Deno.serve(async (req) => {
       directive_id: directiveId,
     });
   } catch (e) {
-    return json({ error: String(e) }, 500);
+    return json({ error: "Warehouse request failed" }, 500);
   }
 });

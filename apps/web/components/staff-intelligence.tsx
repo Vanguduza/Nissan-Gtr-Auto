@@ -5,6 +5,8 @@ import { useStaffAuth } from "@/components/staff-auth-context";
 import { createWebClient } from "@/lib/supabase";
 import { overviewDateBounds, overviewDefaultDates } from "@/lib/staff-overview";
 import styles from "@/components/account.module.css";
+import { SpecialistFollowup } from "./specialist-followup";
+import { record } from "@/lib/warehouse-report";
 import { SpecialistAiReport } from "./specialist-ai-report";
 
 const skills = [
@@ -74,6 +76,7 @@ export function StaffIntelligence() {
     {result?<section className={styles.panel}><h2>Specialist findings</h2>
       {result.error?<p role="status">AI analysis unavailable ({result.error}). The verified figures are still available.</p>:null}
       {selected?<SpecialistAiReport skill={selected} evidence={result.evidence} report={result.report} model={result.model}/>:null}
+      {selected&&typeof record(result.evidence).from==="string"&&typeof record(result.evidence).to==="string"?<SpecialistFollowup key={`${selected}-${from}-${to}`} scope={selected} from={String(record(result.evidence).from)} to={String(record(result.evidence).to)}/>:null}
     </section>:null}
   </div>;
 }

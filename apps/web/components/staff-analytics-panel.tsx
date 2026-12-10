@@ -18,6 +18,7 @@ import {
 } from "@/lib/staff-analytics";
 import { createWebClient } from "@/lib/supabase";
 import { Section, ReportText, record } from "./report-visuals";
+import { SpecialistFollowup } from "./specialist-followup";
 import { SpecialistAiReport } from "./specialist-ai-report";
 
 type Boot =
@@ -345,6 +346,7 @@ export function StaffAnalyticsPanel() {
       ) : (
         <p className={styles.muted}>Choose a range and load insights.</p>
       )}
+      {result && typeof result.kpis.period_from === "string" && typeof result.kpis.period_to === "string" ? <SpecialistFollowup key={`${kpiSet}-${result.kpis.period_from}-${result.kpis.period_to}`} scope={isFinance?"finance":"operations"} kpiSet={kpiSet} from={result.kpis.period_from} to={result.kpis.period_to}/> : null}
     </div>
   );
 }

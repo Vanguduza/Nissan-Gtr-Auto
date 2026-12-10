@@ -10,6 +10,7 @@ import {
 } from "@/lib/staff-stores-insights";
 import { requireSession } from "@/lib/customer-storefront";
 import { createWebClient } from "@/lib/supabase";
+import { SpecialistFollowup } from "./specialist-followup";
 import { WarehouseAiReport } from "./warehouse-ai-report";
 
 type Boot =
@@ -63,6 +64,7 @@ export function StaffStoresInsightsPanel() {
     if (!client || !warehouseId) return;
 
     setBusy(true);
+    setResult(null);
     setMessage(null);
     const res = await fetchStoresInsights(client, {
       warehouseId,
@@ -156,6 +158,7 @@ export function StaffStoresInsightsPanel() {
       ) : null}
 
       {result ? <WarehouseAiReport result={result} warehouseId={warehouseId} /> : null}
+      {result?.kpis && typeof result.kpis.period_from === "string" && typeof result.kpis.period_to === "string" ? <SpecialistFollowup key={`${warehouseId}-${result.kpis.period_from}-${result.kpis.period_to}`} scope="warehouse" warehouseId={warehouseId} from={result.kpis.period_from} to={result.kpis.period_to}/> : null}
     </div>
   );
 }
