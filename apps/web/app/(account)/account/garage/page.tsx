@@ -1,3 +1,4 @@
+import {CustomerServiceAlerts} from "@/components/customer-service-alerts";
 import { AccountNav } from "@/components/account-nav";
 import { GaragePanel } from "@/components/garage-panel";
 import styles from "@/components/account.module.css";
@@ -11,11 +12,10 @@ export default function GarageAccountPage() {
       <div className={styles.panel}>
         <h1 className={styles.title}>My Garage</h1>
         <p className={styles.lede}>
-          Saved vehicles drive fitment filters across the shop. Service
-          reminders are not available yet — only garage vehicles are stored
-          today.
+          Saved vehicles drive fitment filters across the shop. Add service reminders for your vehicles below.
         </p>
         <GaragePanel />
+        <CustomerServiceAlerts remindersOnly/>
       </div>
     </div>
   );
