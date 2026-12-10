@@ -21,8 +21,10 @@ import {
 } from "../_shared/payment_edge.ts";
 import { PAYNOW_CURRENCIES, paynowMerchant, paynowSettlement } from "../_shared/paynow_currency.ts";
 
+function runtimeClient(){return createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});}
+
 export async function handle(req: Request): Promise<Response> {
-  const cors = corsHeaders(req);
+  const cors = {...corsHeaders(req),"Cache-Control":"no-store"};
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: cors });
   }
@@ -45,6 +47,25 @@ export async function handle(req: Request): Promise<Response> {
     }
 
     const body = await req.json();
+    const guestRequested=!!body && typeof body==="object" && ("guest_request_id" in body || "guest_token" in body);
+    let guestIntent:string|null=null;
+    let guestClient:ReturnType<typeof runtimeClient>|null=null;
+    if(guestRequested){
+      const origin=req.headers.get("Origin")??"";
+      if(!["https://www.nissangtrauto.co.zw","https://nissangtrauto.co.zw"].includes(origin))return jsonResponse({error:"Guest payment origin unavailable"},403,cors);
+      if(Deno.env.get("GUEST_PAYNOW_ENABLED")!=="1"||!paynowMerchant("USD"))return jsonResponse({error:"Online guest payment unavailable"},503,cors);
+      if(typeof body.guest_request_id!=="string"||! /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(body.guest_request_id)||typeof body.guest_token!=="string"||! /^[a-f0-9]{64}$/.test(body.guest_token))return jsonResponse({error:"Guest order unavailable"},400,cors);
+      guestClient=runtimeClient();
+      const claim=await guestClient.rpc("claim_guest_paynow_checkout",{p_request_id:body.guest_request_id,p_token:body.guest_token});
+      if(claim.error||!claim.data)return jsonResponse({error:"Guest payment reservation unavailable"},400,cors);
+      if(claim.data.state==="settled")return jsonResponse({state:"settled"},200,cors);
+      if(claim.data.state!=="claimed"||typeof claim.data.intent_id!=="string")return jsonResponse({error:"Guest payment requires review"},409,cors);
+      guestIntent=claim.data.intent_id;
+      // Only the capability-validated order may use the shared durable provider path.
+      // Discard all client-supplied amounts, targets, payment metadata and redirects.
+      for(const key of Object.keys(body))delete body[key];
+      body.method="visa";body.return_url=origin+"/cart";body.additionalinfo="Nissan GTR guest collection order";
+    }
     const {
       external_ref,
       pos_commerce_order_id,
@@ -73,7 +94,7 @@ export async function handle(req: Request): Promise<Response> {
     if (!method) {
       return jsonResponse({ error: "method required" }, 400, cors);
     }
-    if (!customerOrderRef && !pos_commerce_order_id && !pos_split_leg_id && (!external_ref || !amount)) {
+    if (!guestIntent && !customerOrderRef && !pos_commerce_order_id && !pos_split_leg_id && (!external_ref || !amount)) {
       return jsonResponse(
         {
           error:
@@ -91,7 +112,7 @@ export async function handle(req: Request): Promise<Response> {
     const returnTarget = new URL(String(return_url));
     if (returnTarget.protocol !== "https:" || returnTarget.username || returnTarget.password || returnTarget.port ||
         !["nissangtrauto.co.zw","www.nissangtrauto.co.zw"].includes(returnTarget.hostname) ||
-        returnTarget.pathname !== "/checkout/return") {
+        returnTarget.pathname !== (guestRequested?"/cart":"/checkout/return")) {
       return jsonResponse({error:"Invalid Paynow return URL"},400,cors);
     }
       } catch { return jsonResponse({error:"Invalid Paynow return URL"},400,cors); }
@@ -112,7 +133,7 @@ export async function handle(req: Request): Promise<Response> {
     if ([customerOrderRef, pos_commerce_order_id, pos_split_leg_id].filter(Boolean).length > 1) {
       return jsonResponse({error:"Specify one payment target"},400,cors);
     }
-    const { data, error } = pos_split_leg_id
+    const { data, error } = guestIntent ? {data:guestIntent,error:null} : pos_split_leg_id
       ? await supabase.rpc("create_pos_split_paynow_intent", {
         p_leg_id: pos_split_leg_id, p_method: method,
         p_external_ref: `PN-SPLIT-${pos_split_leg_id}`, p_metadata: pMetadata,
@@ -172,7 +193,7 @@ export async function handle(req: Request): Promise<Response> {
     }
 
     // Load intent for reference + amount (customer path may auto-generate both).
-    const { data: intent, error: intentErr } = await supabase
+    const { data: intent, error: intentErr } = await (guestClient??supabase)
       .from("paynow_payment_intents")
       .select("external_ref, amount, currency, settlement_currency, settlement_amount, status")
       .eq("id", intentId)
@@ -193,6 +214,7 @@ export async function handle(req: Request): Promise<Response> {
       return jsonResponse({error:"Payment intent is no longer pending"},409,cors);
     }
     const settlement = paynowSettlement(intent);
+    if (guestRequested && settlement?.currency!=="USD") return jsonResponse({error:"Guest payment requires reconciliation"},409,cors);
     if (!settlement) return jsonResponse({ error: "Invalid persisted Paynow settlement" }, 409, cors);
     const merchant = paynowMerchant(settlement.currency);
     if (!merchant) return jsonResponse({ error: "Paynow unavailable for selected settlement currency" }, 503, cors);
@@ -209,7 +231,7 @@ export async function handle(req: Request): Promise<Response> {
       );
     }
 
-    const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const admin = guestClient??createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
     const {data: claim, error: claimError} = await admin.from("paynow_provider_sessions").upsert({
       intent_id: intentId, state:"initiating", currency:settlement.currency, amount:settlement.amount,
     }, {onConflict:"intent_id",ignoreDuplicates:true}).select("intent_id").maybeSingle();
