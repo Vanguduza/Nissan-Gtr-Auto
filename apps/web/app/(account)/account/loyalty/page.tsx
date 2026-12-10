@@ -1,4 +1,5 @@
 import { AccountNav } from "@/components/account-nav";
+import { StorefrontReferralPanel } from "@/components/storefront-referral-panel";
 import { LoyaltyPanel } from "@/components/loyalty-panel";
 import styles from "@/components/account.module.css";
 
@@ -15,6 +16,7 @@ export default function LoyaltyPage() {
           after store credit, before redemption at counter.
         </p>
         <LoyaltyPanel />
+        <StorefrontReferralPanel />
       </div>
     </div>
   );

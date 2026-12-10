@@ -1,3 +1,4 @@
+import { StaffStorefrontReferralPanel } from "@/components/storefront-referral-panel";
 import { StaffFinancePanel } from "@/components/staff-finance-panel";
 import { StaffNav } from "@/components/staff-nav";
 import { Banknote, iconSizeMd, iconStroke } from "@/components/icons";
@@ -23,6 +24,7 @@ export default function StaffFinancePage() {
         </header>
         <div className={styles.pageBody}>
           <StaffFinancePanel />
+          <StaffStorefrontReferralPanel />
         </div>
       </div>
     </div>
