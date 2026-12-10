@@ -1,20 +1,29 @@
 {
   "actor": "chatgpt",
-  "branch_at_record": "fix/guest-saleable-warehouse-20261210",
-  "change_id": "34aa22164651a86155cd",
+  "branch_at_record": "feature/storefront-content-20261210",
+  "change_id": "3defa2af1c8c24d7a05c",
   "changed_files": [
-    "apps/web/components/guest-cart-checkout.tsx",
-    "apps/web/lib/guest-cart.ts",
-    "supabase/migrations/20261210090000_guest_saleable_warehouse.sql",
-    "supabase/tests/guest_retail_checkout_smoke.sql"
+    "apps/web/app/(storefront)/parts/[oem]/pdp.module.css",
+    "apps/web/components/discovery-collections.module.css",
+    "apps/web/components/discovery-collections.tsx",
+    "apps/web/components/home-merch.tsx",
+    "apps/web/components/part-detail.tsx",
+    "apps/web/components/staff-product-pages-panel.tsx",
+    "apps/web/components/staff-storefront-product-content.tsx",
+    "apps/web/components/storefront-product-content.tsx",
+    "apps/web/lib/storefront-model-art.ts",
+    "scripts/verify-database-baseline.py",
+    "supabase/migrations/20261210091000_storefront_product_content.sql",
+    "supabase/tests/storefront_product_content_smoke.sql"
   ],
-  "diff_sha256": "34aa22164651a86155cde2c2b37d548582d627078b01fe47e44b6d52a982435d",
+  "diff_sha256": "3defa2af1c8c24d7a05ca9892ac8b84ee13775169f1eb9e76ffbff905a354adc",
   "domains": [
     "backend",
+    "repository",
     "web"
   ],
-  "intent": "Correct actual production stock warehouse mismatch; choose a single saleable collection location, preserve token and stock protections",
-  "recorded_at_utc": "2026-12-10T08:53:09.357901+00:00",
+  "intent": "Reuse canonical Nissan illustrations, preserve recent history outside initial stock page and add CRM-owned verified product editorial content",
+  "recorded_at_utc": "2026-12-10T08:55:25.995167+00:00",
   "schema_version": 2,
-  "source_parent": "98bd0b543c2dda057f6855f6c10f51415b72dcf6"
+  "source_parent": "8a353f3e19b89e59ae96083fc3b578e0c95ebc24"
 }

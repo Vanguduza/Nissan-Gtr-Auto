@@ -17,3 +17,10 @@
 @media(max-width:800px){.track a,.models a{min-height:5.2rem;padding:.55rem}.ownership a{padding:.55rem;font-size:.78rem}.ownership small{font-size:.65rem}}
 .collections{grid-template-columns:minmax(0,1fr);max-width:100%;}
 .collections>section,.collections>div,.track,.models{min-width:0;max-width:100%;}
+
+.models a{width:9.3rem;max-width:9.3rem;padding:.45rem;min-height:0;}
+.modelArt{display:grid;place-items:center;width:100%;aspect-ratio:2/1;overflow:hidden;border-radius:.45rem;background:#e9edf0;}
+.modelArt img{display:block;width:100%;height:100%;object-fit:contain;}
+.models strong{padding-inline:.15rem;line-height:1.2;}
+.models small{padding-inline:.15rem;}
+@media(max-width:800px){.models a{width:7.6rem;max-width:7.6rem;min-height:0;}}
