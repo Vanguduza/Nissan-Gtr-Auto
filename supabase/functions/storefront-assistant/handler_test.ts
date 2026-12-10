@@ -4,12 +4,12 @@ import { handle } from "./handler.ts";
 const ID="00000000-0000-4000-8000-000000000101", OTHER="00000000-0000-4000-8000-000000000102";
 const env={SUPABASE_URL:"http://127.0.0.1:54321",SUPABASE_ANON_KEY:"fixture-anon",SUPABASE_SERVICE_ROLE_KEY:"fixture-runtime",GEMINI_API_KEY:"fixture-ai",GEMINI_MODEL:"fixture-model",MEILI_HOST:"",MEILI_SEARCH_KEY:"",MEILI_MASTER_KEY:"",CATALOG_SEARCH_BACKEND:"fts"};
 const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{"content-type":"application/json"}});
-type State={auth:boolean;quota:boolean;provider:boolean;calls:string[];image:boolean;semantic:boolean;fitment?:string};
+type State={auth:boolean;quota:boolean;provider:boolean;calls:string[];image:boolean;semantic:boolean;paymentRequired:boolean;fitment?:string};
 async function fixture(fn:(s:State)=>Promise<void>){
  const old=new Map(Object.keys(env).map(k=>[k,Deno.env.get(k)]));
  for(const [k,v] of Object.entries(env))Deno.env.set(k,v);
  const realFetch=globalThis.fetch;
- const state:State={auth:true,quota:true,provider:true,calls:[],image:false,semantic:true};
+ const state:State={auth:true,quota:true,provider:true,calls:[],image:false,semantic:true,paymentRequired:false};
  globalThis.fetch=async(input,init)=>{
   const req=new Request(input,init),url=new URL(req.url);
   state.calls.push(url.pathname);
@@ -31,7 +31,7 @@ async function fixture(fn:(s:State)=>Promise<void>){
   if(url.hostname==="generativelanguage.googleapis.com"){
    assertEquals(req.headers.get("x-goog-api-key"),"fixture-ai");
    const body=await req.json();
-   if(url.pathname.endsWith(":embedContent"))return json({embedding:{values:Array.from({length:768},(_,i)=>i===0?1:0)}});
+   if(url.pathname.endsWith(":embedContent"))return state.paymentRequired?json({error:"fixture payment required"},402):json({embedding:{values:Array.from({length:768},(_,i)=>i===0?1:0)}});
    const parts=body.contents[0].parts;
    if(parts[0].text.startsWith("Extract"))return state.provider?json({candidates:[{content:{parts:[{text:JSON.stringify({terms:["filter"]})}]}}]}):json({error:"fixture unavailable"},503);
    assert(parts[0].text.includes("Nissan oil filter"));assert(!parts[0].text.includes("Out of stock part"));
@@ -81,4 +81,11 @@ Deno.test("public suggestions never call AI and return only stock IDs",()=>fixtu
  const response=await handle(new Request("http://fixture.invalid/storefront-assistant?mode=suggest",{method:"POST",body:JSON.stringify({query:"filter"})}));
  assertEquals(response.status,200);assertEquals((await response.json()).matches,[{id:ID,name:"Nissan oil filter",category:"Filters"}]);
  assert(!s.calls.some(x=>x.includes("generateContent")||x.includes("embedContent")));
+}));
+
+Deno.test("embedding HTTP 402 retains stock-only retrieval when extraction remains available",()=>fixture(async s=>{
+ s.paymentRequired=true;const response=await handle(request({query:"filter",consent:true}));
+ assertEquals(response.status,200);assertEquals((await response.json()).matches,[{id:ID,name:"Nissan oil filter",category:"Filters"}]);
+ assertEquals(s.calls.filter(x=>x.endsWith(":embedContent")).length,1);
+ assert(!s.calls.some(x=>x.endsWith("/search_storefront_embeddings")));
 }));

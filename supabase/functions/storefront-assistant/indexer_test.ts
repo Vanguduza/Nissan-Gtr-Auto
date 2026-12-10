@@ -1,16 +1,17 @@
-import { assertEquals,assert } from "jsr:@std/assert@1";
+import { assertEquals,assert,assertRejects } from "jsr:@std/assert@1";
 import { indexPage } from "./indexer.ts";
-import { EMBEDDING_VERSION } from "./embedding.ts";
+import { EMBEDDING_VERSION,EmbeddingPaymentRequired } from "./embedding.ts";
+import { runScheduledPage } from "./scheduler.ts";
 const ID="00000000-0000-4000-8000-000000000150";
 const PHOTO="photo:fixture";
 const env={SUPABASE_URL:"http://127.0.0.1:54321",SUPABASE_SERVICE_ROLE_KEY:"fixture-service",SUPABASE_ANON_KEY:"fixture-anon"};
-type State={existing:{stock_item_id:string;source_key:string;source_revision:string}[];writes:Record<string,unknown>[];deleted:number;embeds:number;photo:boolean;fail:boolean;empty:boolean};
+type State={existing:{stock_item_id:string;source_key:string;source_revision:string}[];writes:Record<string,unknown>[];deleted:number;embeds:number;photo:boolean;fail:boolean;paymentRequired:boolean;empty:boolean};
 const json=(v:unknown)=>new Response(JSON.stringify(v),{headers:{"content-type":"application/json"}});
 async function fixture(fn:(s:State)=>Promise<void>){
  const before=new Map(Object.keys(env).map(k=>[k,Deno.env.get(k)]));
  for(const [k,v] of Object.entries(env))Deno.env.set(k,v);
  const real=globalThis.fetch;
- const s:State={existing:[],writes:[],deleted:0,embeds:0,photo:false,fail:false,empty:false};
+ const s:State={existing:[],writes:[],deleted:0,embeds:0,photo:false,fail:false,paymentRequired:false,empty:false};
  globalThis.fetch=async(input,init)=>{
   const req=new Request(input,init),url=new URL(req.url);
   if(url.origin===env.SUPABASE_URL){
@@ -31,7 +32,7 @@ async function fixture(fn:(s:State)=>Promise<void>){
    s.embeds++;const body=await req.json();
    assertEquals(body.output_dimensionality,768);
    if(body.content.parts.some((p:{inlineData?:unknown})=>p.inlineData))s.photo=true;
-   return s.fail?new Response(null,{status:503}):json({embedding:{values:Array.from({length:768},(_,i)=>i===0?1:0)}});
+   return s.paymentRequired?new Response(null,{status:402}):s.fail?new Response(null,{status:503}):json({embedding:{values:Array.from({length:768},(_,i)=>i===0?1:0)}});
   }
   throw new Error("Unexpected fixture endpoint");
  };
@@ -60,4 +61,12 @@ Deno.test("changed sources with failed re-embedding discard stale vectors",()=>f
  s.existing=[{stock_item_id:ID,source_key:"text",source_revision:"t1"},{stock_item_id:ID,source_key:PHOTO,source_revision:"p1"}];
  s.fail=true;const result=await indexPage(null,1);
  assertEquals(result.failed,2);assertEquals(s.deleted,2);assertEquals(s.writes.length,0);
+}));
+
+Deno.test("payment required stops provider calls, preserves cursor and removes stale vectors",()=>fixture(async s=>{
+ s.paymentRequired=true;
+ s.existing=[{stock_item_id:ID,source_key:"text",source_revision:"t1"},{stock_item_id:ID,source_key:PHOTO,source_revision:"p1"}];
+ let persisted=false;
+ await assertRejects(()=>runScheduledPage(null,indexPage,async()=>{persisted=true;}),EmbeddingPaymentRequired);
+ assertEquals(s.embeds,1);assertEquals(s.photo,false);assertEquals(s.deleted,2);assertEquals(s.writes.length,0);assertEquals(persisted,false);
 }));

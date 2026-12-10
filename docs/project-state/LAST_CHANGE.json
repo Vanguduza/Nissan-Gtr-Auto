@@ -1,18 +1,19 @@
 {
   "actor": "ubuntu",
-  "branch_at_record": "fix/storefront-embedding-observability-20261210",
-  "change_id": "036f3d2c81cb9dfbd636",
+  "branch_at_record": "fix/storefront-embedding-billing-stop-20261210",
+  "change_id": "570efc28f5ffed8adb8a",
   "changed_files": [
     "supabase/functions/storefront-assistant/embedding.ts",
+    "supabase/functions/storefront-assistant/handler_test.ts",
     "supabase/functions/storefront-assistant/indexer.ts",
     "supabase/functions/storefront-assistant/indexer_test.ts"
   ],
-  "diff_sha256": "036f3d2c81cb9dfbd6369eea6db97ba716c4ec2d5a4317d8b2f62d998228c98e",
+  "diff_sha256": "570efc28f5ffed8adb8a27cd45ff94fe7d505b02d00fa0c72d63fe55aa120113",
   "domains": [
     "backend"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-10T15:56:56.926408+00:00",
+  "recorded_at_utc": "2026-12-10T17:01:21.837374+00:00",
   "schema_version": 2,
-  "source_parent": "08f877732eae19a0af75851dd25d332bcf314eba"
+  "source_parent": "1bc8875c94f0025d8db9e97f295bf19b30066ffa"
 }
