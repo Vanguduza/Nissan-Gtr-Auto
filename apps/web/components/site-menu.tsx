@@ -103,9 +103,9 @@ export function SiteMenu() {
         onClick={toggle}
       >
         {open ? (
-          <X size={iconSizeMd} strokeWidth={iconStroke} aria-hidden />
+          <X size={26} strokeWidth={iconStroke} aria-hidden />
         ) : (
-          <Menu size={iconSizeMd} strokeWidth={iconStroke} aria-hidden />
+          <Menu size={26} strokeWidth={iconStroke} aria-hidden />
         )}
         <span className={styles.triggerLabel}>Menu</span>
       </button>

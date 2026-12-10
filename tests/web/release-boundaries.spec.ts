@@ -13,7 +13,7 @@ test.beforeEach(async ({ page }) => {
       catalog_title: "Nissan service filter", qty_saleable: 5, unit_price: 12.5,
       currency: "USD", created_at: "2026-11-01T00:00:00Z", reorder_point: 1,
       discount_kind: "none", discount_value: 0, discount_description: null,
-    }] : [];
+    }] : url.pathname.endsWith("/list_public_storefront_products") ? [{ stock_item_id: itemId, title: "Nissan service filter", qty_saleable: 5, unit_price: 12.5, currency: "USD", created_at: "2026-11-01T00:00:00Z", reorder_point: 1, category: "Filters", discount_kind: "none", discount_value: 0, discount_description: null, image_paths: [] }] : [];
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(data), headers });
   });
 });
@@ -50,13 +50,49 @@ test("guest checkout cannot submit a financial mutation", async ({ page }) => {
   expect(mutations).toEqual([]);
 });
 
-test("Google sign-in keeps the callback on this app and rejects an external continuation", async ({ page }) => {
+test("Google sign-in keeps the callback on this app and rejects an external continuation", async ({ page, baseURL }) => {
   await page.goto("/login?next=" + encodeURIComponent("/\\attacker.invalid"));
   await page.getByRole("button", { name: "Google", exact: true }).click();
   await expect(page).toHaveURL((url) => url.hostname === "api.nissangtrauto.co.zw" && url.pathname === "/auth/v1/authorize");
   const oauth = new URL(page.url());
   const callback = new URL(oauth.searchParams.get("redirect_to")!);
-  expect(callback.origin).toBe("http://127.0.0.1:3000");
+  expect(callback.origin).toBe(baseURL);
   expect(callback.pathname).toBe("/auth/callback");
   expect(callback.searchParams.has("next")).toBe(false);
+});
+
+test("home chrome removes redundant bars and keeps product prices on carousel cards", async ({ page }) => {
+  await page.goto("/");
+  const hero = page.getByRole("region", { name: "Featured parts", exact: true }).first();
+  await expect(hero.getByRole("link", { name: /Nissan service filter: view part/ })).toContainText("12.50");
+  await expect(page.getByRole("navigation", { name: "Parts categories" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Shop actions" }).getByRole("link", { name: "Alerts" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Shop actions" }).getByRole("link", { name: "Wishlist" })).toHaveCount(0);
+  await expect(page.getByText("FEATURED, NEWEST & TOP MOVERS", { exact: false })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Select vehicle/ })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search parts" }).or(page.getByRole("textbox", { name: "Search parts" }))).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Categories", exact: true })).toBeVisible();
+});
+
+test("anonymous shoppers can search and view a priced product without login", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "Search parts" }).fill("filter");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page).toHaveURL(url => url.pathname === "/shop" && url.searchParams.get("q") === "filter");
+  await expect(page.getByText("Nissan service filter", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  await page.getByRole("link", { name: "View", exact: true }).click();
+  await expect(page).toHaveURL(url => url.pathname === `/parts/${itemId}`);
+  await expect(page.getByRole("heading", { name: "Nissan service filter" })).toBeVisible();
+  await expect(page.getByText("USD 12.50", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Sign in to add to cart or wishlist" })).toBeVisible();
+});
+
+test("login defaults to sign in with POS GT-R artwork and signup link", async ({ page }) => {
+  await page.goto("/login");
+  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Nissan GT-R" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Create an account" })).toHaveAttribute("href", "/signup");
+  await expect(page.getByRole("link", { name: "Forgot password?" })).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });

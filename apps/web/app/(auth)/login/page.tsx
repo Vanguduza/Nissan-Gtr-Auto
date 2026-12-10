@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { AuthSplitShell } from "@/components/auth-split-shell";
 import Link from "next/link";
 import { FormEvent, Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -92,6 +92,7 @@ function LoginForm() {
     const client = createWebClient();
     if (!client) { setMessage("Supabase client is not configured."); setBusy(false); return; }
 
+    try {
     if (method === "employee") {
       const loggedIn = await signInWithStaffIdentifier(client, employeeCode, password);
       if (!loggedIn.ok) { setBusy(false); setMessage(loggedIn.error); return; }
@@ -104,7 +105,7 @@ function LoginForm() {
       if (!loggedIn.ok) { setBusy(false); setMessage(loggedIn.error); return; }
     }
     await finishStaffRedirect(client);
-    setBusy(false);
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Sign-in failed. Please retry."); } finally { setBusy(false); }
   }
 
   async function onOAuth(provider: CustomerOAuthProvider) {
@@ -112,8 +113,10 @@ function LoginForm() {
     setMessage(null);
     const client = createWebClient();
     if (!client) { setMessage("Supabase client is not configured."); setBusy(false); return; }
-    const started = await startCustomerOAuth(client, provider, next);
-    if (!started.ok) { setBusy(false); setMessage(started.error); }
+    try {
+      const started = await startCustomerOAuth(client, provider, next);
+      if (!started.ok) { setBusy(false); setMessage(started.error); }
+    } catch { setBusy(false); setMessage("Unable to start Google sign-in. Please try again."); }
   }
 
   const showCustomerOAuth = method !== "employee";
@@ -121,6 +124,7 @@ function LoginForm() {
   return (
     <div className={styles.form}>
       <h1 className={styles.title}>Sign in</h1>
+      {method !== "employee" && <p className={styles.alt}>New customer? <Link href="/signup">Create an account</Link></p>}
       {next ? <p className={styles.alt}>Continue to <code>{next}</code> after sign-in.</p> : null}
       <p className={styles.alt}>Email or phone for customers. Staff may use employee #, email, or phone.</p>
 
@@ -164,26 +168,14 @@ function LoginForm() {
       ) : null}
 
       {message ? <p className={styles.message}>{message}</p> : null}
-      {method !== "employee" ? (
-        <p className={styles.alt}>
-          No account? <Link href="/signup">Create one</Link>
-          {" · "}
-          <Link href="/forgot-password">Forgot password?</Link>
-        </p>
-      ) : (
-        <p className={styles.alt}>
-          <Link href="/forgot-password">Forgot password?</Link>
-        </p>
-      )}
     </div>
   );
 }
 
 export default function LoginPage() {
   return (
-    <div className={styles.shell}>
-      <Link href="/" className={styles.brand}><Image src="/brand/logo.png" alt="Nissan GTR Auto" width={88} height={88} className={styles.brandLogo} priority /></Link>
+    <AuthSplitShell>
       <Suspense fallback={<p className={styles.message}>Loading…</p>}><LoginForm /></Suspense>
-    </div>
+    </AuthSplitShell>
   );
 }

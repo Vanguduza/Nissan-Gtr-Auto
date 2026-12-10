@@ -93,3 +93,21 @@
   background: color-mix(in srgb, var(--gtr-red) 10%, white);
   color: var(--gtr-red);
 }
+
+/* Prevent the intrinsic width of the stock table widening the mobile grid.
+ * On small screens the product row becomes a compact, fully tappable card. */
+.results { min-width: 0; }
+@media (max-width: 800px) {
+  .productTableWrap { overflow: visible; border: 0; background: transparent; box-shadow: none; }
+  .productTableWrap table, .productTableWrap tbody { display: block; width: 100%; }
+  .productTableWrap thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .productTableWrap tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .35rem .75rem; padding: .9rem; margin-bottom: .65rem; background: white; border: 1px solid #dfe2e7; border-radius: .6rem; }
+  .productTableWrap tbody tr td { display: block; min-width: 0; padding: .2rem 0; border: 0; overflow-wrap: anywhere; }
+  .productTableWrap tbody tr td:first-child { grid-column: 1 / -1; font-weight: 700; }
+  .productTableWrap tbody tr td:nth-child(2) { grid-column: 1 / -1; color: #575d65; font-size: .85rem; }
+  .productTableWrap tbody tr td:last-child { grid-column: 1 / -1; }
+  .productTableWrap tbody tr td:last-child a { display: flex; justify-content: center; min-height: 44px; scroll-margin-block: 10rem 4rem; }
+  .productTableWrap tbody tr:hover td { background: transparent; }
+  .priceRow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .priceRow input { min-width: 0; }
+}

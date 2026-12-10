@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import type { ShopFacetOption } from "@gtr/shared";
 import { PriceDual } from "@/components/price-dual";
+import { listPublicProducts } from "@/lib/public-storefront";
 import { StockBadge } from "@/components/stock-badge";
 import {
   applyCatalogFiltersAndSort,
@@ -79,7 +80,6 @@ function facetsFromItems(items: CatalogListItem[]): ShopFacetOption[] {
 
 type Status =
   | { kind: "loading" }
-  | { kind: "auth" }
   | { kind: "error"; message: string }
   | {
       kind: "ready";
@@ -150,14 +150,10 @@ export function CatalogBrowse({
       }
 
       const { data: sessionData } = await client.auth.getSession();
-      if (!sessionData.session) {
-        if (!cancelled) setStatus({ kind: "auth" });
-        return;
-      }
 
       const selected = loadCustomerVehicle();
       const vehicleId = selected?.vehicleMasterId?.trim();
-      if (vehicleId && !query) {
+      if (sessionData.session && vehicleId && !query) {
         try {
           const payload = await catalogGatewayGet<CustomerStockResponse>(
             client,
@@ -195,7 +191,7 @@ export function CatalogBrowse({
       }
 
       // No vehicle context: commercial browse is allowed, but no compatibility claim is made.
-      const result = await listCatalogProducts(client, {
+      const result = await (sessionData.session ? listCatalogProducts : listPublicProducts)(client, {
         query: query ?? null,
         category: category ?? null,
         subcategory: subcategory ?? null,
@@ -284,18 +280,6 @@ export function CatalogBrowse({
     );
   }
 
-  if (status.kind === "auth") {
-    return (
-      <div className={styles.page}>
-        <h1 className={styles.title}>Shop</h1>
-        <p className={styles.lede}>
-          Sign in to browse live stock and verified vehicle fitment. {" "}
-          <Link href={`/login?next=${encodeURIComponent("/shop")}`}>Sign in</Link>
-        </p>
-      </div>
-    );
-  }
-
   if (status.kind === "error") {
     return (
       <div className={styles.page}>
@@ -324,7 +308,7 @@ export function CatalogBrowse({
         {fitmentVerified ? (
           <>Showing parts in stock that fit your {vehicle?.model ?? "selected vehicle"}.</>
         ) : (
-          <>Browse parts in stock. <Link href="/vehicle">Select your vehicle</Link> to see only parts that fit.</>
+          <>Browse parts in stock. {vehicle ? <>Fitment is not verified for these results.</> : <Link href="/vehicle">Select your vehicle</Link>}</>
         )}
       </p>
       {catalogEmpty ? (
@@ -367,7 +351,7 @@ export function CatalogBrowse({
           <Link href="/shop" className={styles.rowCta}>Clear</Link>
         </aside>
 
-        <div>
+        <div className={filterStyles.results}>
           <div className={filterStyles.toolbar}>
             <label className={filterStyles.sort}>
               Sort
@@ -378,7 +362,7 @@ export function CatalogBrowse({
             <p className={styles.muted}>{displayItems.length} part{displayItems.length === 1 ? "" : "s"}</p>
           </div>
 
-          <div className={styles.tableWrap}>
+          <div className={`${styles.tableWrap} ${filterStyles.productTableWrap}`}>
             <table className={styles.table}>
               <thead>
                 <tr>
@@ -408,7 +392,7 @@ export function CatalogBrowse({
                   displayItems.map((p) => (
                     <tr key={p.id ?? p.oem}>
                       <td>{p.name}</td>
-                      <td>{fitmentVerified ? "Verified for selected vehicle" : "Select vehicle to confirm"}</td>
+                      <td>{fitmentVerified ? "Verified for selected vehicle" : "Fitment not verified"}</td>
                       <td><StockBadge state={p.stock} /></td>
                       <td>
                         {p.usd != null ? <PriceDual usd={p.usd} zig={p.zig} /> : <span className={styles.muted}>On request</span>}

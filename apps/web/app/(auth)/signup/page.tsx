@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { AuthSplitShell } from "@/components/auth-split-shell";
 import Link from "next/link";
 import { FormEvent, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -205,18 +205,14 @@ export default function SignupPage() {
       setBusy(false);
       return;
     }
-    const started = await startCustomerOAuth(client, provider, "/account");
-    if (!started.ok) {
-      setBusy(false);
-      setMessage(started.error);
-    }
+    try {
+      const started = await startCustomerOAuth(client, provider, "/account");
+      if (!started.ok) { setBusy(false); setMessage(started.error); }
+    } catch { setBusy(false); setMessage("Unable to start Google sign-in. Please try again."); }
   }
 
   return (
-    <div className={styles.shell}>
-      <Link href="/" className={styles.brand}>
-        <Image src="/brand/logo.png" alt="Nissan GTR Auto" width={88} height={88} className={styles.brandLogo} priority />
-      </Link>
+    <AuthSplitShell>
       <div className={styles.form}>
         <h1 className={styles.title}>Create account</h1>
         <p className={styles.alt}>
@@ -272,6 +268,6 @@ export default function SignupPage() {
         {message ? <p className={styles.message}>{message}</p> : null}
         <p className={styles.alt}>Already registered? <Link href="/login">Sign in</Link></p>
       </div>
-    </div>
+    </AuthSplitShell>
   );
 }

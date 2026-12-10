@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { HomeBannerCarousel } from "@/components/home-banner-carousel";
 import {
   ArrowRight,
   ArrowUpDown,
@@ -122,10 +121,8 @@ export function HomeMerch() {
 
   return (
     <>
-      <section className={styles.section} aria-label="Promotions and categories">
+      <section className={styles.section} aria-label="Categories">
         <div className={styles.band}>
-          <HomeBannerCarousel />
-
           <div className={chipStyles.catsBlock}>
             <div className={chipStyles.catsHead}>
               <h2 className={styles.sectionTitle}>
