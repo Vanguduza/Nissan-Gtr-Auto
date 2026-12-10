@@ -1,17 +1,22 @@
 {
-  "actor": "ubuntu",
-  "branch_at_record": "fix/paynow-systemd-credentials-20261210",
-  "change_id": "677056e00e5b90f6919b",
+  "actor": "chatgpt",
+  "branch_at_record": "feature/guest-paynow-final-20261210",
+  "change_id": "3446c0e5179355847c80",
   "changed_files": [
-    "infra/nissan-workers/runner.py",
-    "scripts/tests/test_native_worker_scheduler.py"
+    "apps/web/components/guest-cart-checkout.tsx",
+    "apps/web/lib/guest-cart.ts",
+    "supabase/functions/_shared/payment_provider_simulation_test.ts",
+    "supabase/functions/paynow-initiate/handler.ts",
+    "supabase/migrations/20261210100000_guest_paynow_collection.sql",
+    "supabase/tests/guest_retail_checkout_smoke.sql"
   ],
-  "diff_sha256": "677056e00e5b90f6919b4b30671667571219bfb27882bc53771ac4a589a4985f",
+  "diff_sha256": "3446c0e5179355847c807808180019274b58630c79254f70fb72f1bc0d0b3810",
   "domains": [
-    "repository"
+    "backend",
+    "web"
   ],
-  "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-10T09:30:54.013251+00:00",
+  "intent": "Preserve latest worker credential fixes alongside qualified guest Paynow lifecycle integration",
+  "recorded_at_utc": "2026-12-10T09:36:05.236903+00:00",
   "schema_version": 2,
-  "source_parent": "3ce73413e8c80889086061830599920261ba0edd"
+  "source_parent": "8741fcf8f3504d6d3ed52f11998e48b800e6f023"
 }
