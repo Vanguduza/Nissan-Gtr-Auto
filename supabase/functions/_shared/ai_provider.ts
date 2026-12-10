@@ -1,7 +1,8 @@
+import { runFreeOpenRouter, type AiTask } from "./openrouter_routing.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 export type AiConfiguration = { provider: "gemini" | "openai" | "openrouter"; model: string; api_key: string };
-export type AiResult = { text: string | null; data: unknown | null; error: string | null; used: boolean };
+export type AiResult = { text: string | null; data: unknown | null; error: string | null; used: boolean; model?: string };
 
 /** Never return credentials to the requesting browser or put them in a URL or a log. */
 export async function loadAiConfiguration(): Promise<AiConfiguration | null> {
@@ -22,16 +23,17 @@ export async function loadAiConfiguration(): Promise<AiConfiguration | null> {
   const legacy = Deno.env.get("GEMINI_API_KEY")?.trim();
   return legacy ? { provider: "gemini", model: Deno.env.get("GEMINI_MODEL")?.trim() || "gemini-2.0-flash", api_key: legacy } : null;
 }
-export async function runAi(prompt: string, options: { json?: boolean; temperature?: number; maxOutputTokens?: number; model?: string; image?: { mimeType: "image/jpeg"; base64: string } } = {}): Promise<AiResult> {
+export async function runAi(prompt: string, options: { task?: AiTask; json?: boolean; temperature?: number; maxOutputTokens?: number; model?: string; image?: { mimeType: "image/jpeg"; base64: string } } = {}): Promise<AiResult> {
   const fail = (error: string): AiResult => ({ text: null, data: null, error, used: false });
   try {
     const config = await loadAiConfiguration();
     if (!config) return fail("gemini_unavailable");
+    if (config.provider === "openrouter") return await runFreeOpenRouter(config.api_key, prompt, options);
     // An explicitly saved provider/model is authoritative, not a legacy model override.
     const model = config.model;
     const gemini = config.provider === "gemini";
     const endpoint = gemini ? "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent" :
-      config.provider === "openai" ? "https://api.openai.com/v1/chat/completions" : "https://openrouter.ai/api/v1/chat/completions";
+      "https://api.openai.com/v1/chat/completions";
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (gemini) headers["x-goog-api-key"] = config.api_key;
     else headers.Authorization = "Bearer " + config.api_key;

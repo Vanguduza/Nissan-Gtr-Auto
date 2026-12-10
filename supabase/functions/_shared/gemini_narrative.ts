@@ -6,6 +6,7 @@
  */
 
 import { runAi } from "./ai_provider.ts";
+import type { AiTask } from "./openrouter_routing.ts";
 
 export type GeminiNarrativeResult = {
   narrative: string | null;
@@ -20,7 +21,7 @@ export type GeminiJsonResult = {
   error: string | null;
 };
 
-async function callGemini(prompt: string, opts?: { model?: string; temperature?: number; maxOutputTokens?: number; json?: boolean }): Promise<GeminiJsonResult> {
+async function callGemini(prompt: string, opts?: { task?: AiTask; model?: string; temperature?: number; maxOutputTokens?: number; json?: boolean }): Promise<GeminiJsonResult> {
   const result = await runAi(prompt, opts);
   return { data: result.data, text: result.text, gemini_used: result.used, error: result.error };
 }
@@ -45,6 +46,7 @@ export async function generateKpiNarrative(
       `KPI JSON:\n${JSON.stringify(kpis)}`;
 
   const result = await callGemini(prompt, {
+    task: mode === "finance" ? "finance" : "operations",
     model: opts?.model,
     temperature: 0.3,
     maxOutputTokens: 1024,
@@ -74,6 +76,7 @@ export async function generatePromoCopy(
     `Payload:\n${JSON.stringify(input)}`;
 
   const result = await callGemini(prompt, {
+    task: "marketing",
     model: opts?.model,
     temperature: 0.5,
     maxOutputTokens: 256,
@@ -121,6 +124,7 @@ export async function generateStoresDirectives(
     `KPI JSON:\n${JSON.stringify(kpis)}`;
 
   const result = await callGemini(prompt, {
+    task: "inventory",
     model: opts?.model,
     temperature: 0.2,
     maxOutputTokens: 1536,

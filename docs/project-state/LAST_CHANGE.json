@@ -1,19 +1,33 @@
 {
   "actor": "ubuntu",
-  "branch_at_record": "fix/storefront-embedding-billing-stop-20261210",
-  "change_id": "570efc28f5ffed8adb8a",
+  "branch_at_record": "feature/openrouter-capability-routing-20261210",
+  "change_id": "b5fdaf890de44002fc50",
   "changed_files": [
+    ".github/workflows/payment-security.yml",
+    "docs/plans/2026-12-10-openrouter-task-routing.md",
+    "infra/nissan-workers/nissan-gtr-storefront-vector.service",
+    "scripts/tests/storefront_vector_fixture_assert.sql",
+    "supabase/functions/_shared/ai_provider.ts",
+    "supabase/functions/_shared/gemini_narrative.ts",
+    "supabase/functions/_shared/openrouter_routing.ts",
+    "supabase/functions/_shared/openrouter_routing_test.ts",
+    "supabase/functions/analytics-insights/index.ts",
     "supabase/functions/storefront-assistant/embedding.ts",
-    "supabase/functions/storefront-assistant/handler_test.ts",
+    "supabase/functions/storefront-assistant/embedding_openrouter_test.ts",
+    "supabase/functions/storefront-assistant/handler.ts",
     "supabase/functions/storefront-assistant/indexer.ts",
-    "supabase/functions/storefront-assistant/indexer_test.ts"
+    "supabase/functions/storefront-assistant/retrieval.ts",
+    "supabase/migrations/20261210183234_storefront_openrouter_embedding_space.sql"
   ],
-  "diff_sha256": "570efc28f5ffed8adb8a27cd45ff94fe7d505b02d00fa0c72d63fe55aa120113",
+  "diff_sha256": "b5fdaf890de44002fc50a2c67fd5c3e7710651d8d9e21532a9b0b1054e3f7f73",
   "domains": [
-    "backend"
+    "backend",
+    "ci",
+    "documentation",
+    "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-10T17:01:21.837374+00:00",
+  "recorded_at_utc": "2026-12-10T18:36:23.554429+00:00",
   "schema_version": 2,
-  "source_parent": "1bc8875c94f0025d8db9e97f295bf19b30066ffa"
+  "source_parent": "f3bd31e573e7c74ed79a75e5a66c3be0926236a6"
 }

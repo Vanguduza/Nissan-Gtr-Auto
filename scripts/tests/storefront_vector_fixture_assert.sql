@@ -26,5 +26,16 @@ DO $$ DECLARE n integer; photo text; hit uuid; changed text; BEGIN
  IF n<>2 THEN RAISE EXCEPTION 'vector source deduplication failed'; END IF;
  RAISE NOTICE 'PASS: cursor, published image, unavailable exclusion, vector ranking and deduplication';
 END $$;
+DO $$ DECLARE n integer; hit uuid; BEGIN
+ IF has_function_privilege('anon','public.search_storefront_embeddings_model(extensions.vector,text,integer)','EXECUTE') OR has_function_privilege('authenticated','public.search_storefront_embeddings_model(extensions.vector,text,integer)','EXECUTE') THEN RAISE EXCEPTION 'public OpenRouter vector RPC'; END IF;
+ INSERT INTO public.storefront_search_embeddings(stock_item_id,source_key,source_revision,model,embedding) VALUES ('00000000-0000-4000-8000-000000000001','text','fixture','openrouter:nemotron-3.5-embed-1b:768:v1',('['||'1,'||repeat('0,',766)||'0]')::extensions.vector);
+ SELECT stock_item_id INTO hit FROM public.search_storefront_embeddings_model(('['||'1,'||repeat('0,',766)||'0]')::extensions.vector,'openrouter:nemotron-3.5-embed-1b:768:v1',2) LIMIT 1;
+ IF hit IS DISTINCT FROM '00000000-0000-4000-8000-000000000001'::uuid THEN RAISE EXCEPTION 'OpenRouter model space incorrect'; END IF;
+ SELECT count(*) INTO n FROM public.search_storefront_embeddings_model(('['||'1,'||repeat('0,',766)||'0]')::extensions.vector,'openrouter:nemotron-3.5-embed-1b:768:v1',10);
+ IF n<>1 THEN RAISE EXCEPTION 'model spaces mixed'; END IF;
+ SELECT stock_item_id INTO hit FROM public.search_storefront_embeddings(('['||'1,'||repeat('0,',766)||'0]')::extensions.vector,2) LIMIT 1;
+ IF hit IS DISTINCT FROM '00000000-0000-4000-8000-000000000150'::uuid THEN RAISE EXCEPTION 'Gemini ranking changed'; END IF;
+ RAISE NOTICE 'PASS: vector model isolation and service-only access';
+END $$;
 RESET ROLE;
 SELECT 'PASS: service-only vector access';

@@ -1,5 +1,6 @@
+import { loadAiConfiguration } from "../_shared/ai_provider.ts";
 import { retailMeiliIds } from "./retail_meili.ts";
-import { embed, type EmbeddingPhoto } from "./embedding.ts";
+import { embed, embeddingVersion, OPENROUTER_EMBEDDING_VERSION, type EmbeddingPhoto } from "./embedding.ts";
 import { anonClient, serviceClient } from "../_shared/auth_edge.ts";
 import { meiliConfig, searchMeiliCatalog, catalogSearchBackend } from "../_shared/meili_search.ts";
 
@@ -49,9 +50,11 @@ async function indexedRows(term:string,limit:number):Promise<RetailRow[]>{
  return await hydrate(ordered);
 }
 export async function semanticRows(query:string,photo?:EmbeddingPhoto):Promise<RetailRow[]>{
- const vector=await embed(query,photo);
+ const cfg=await loadAiConfiguration();const version=embeddingVersion(cfg);
+ if(!version)throw new Error("Embedding provider unavailable");
+ const vector=await embed(query,photo,false,cfg);
  if(!vector)throw new Error("Embedding provider unavailable");
- const {data,error}=await serviceClient().rpc("search_storefront_embeddings",{p_embedding:JSON.stringify(vector),p_limit:30});
+ const {data,error}=version===OPENROUTER_EMBEDDING_VERSION?await serviceClient().rpc("search_storefront_embeddings_model",{p_embedding:JSON.stringify(vector),p_model:version,p_limit:30}):await serviceClient().rpc("search_storefront_embeddings",{p_embedding:JSON.stringify(vector),p_limit:30});
  if(error||!Array.isArray(data))throw new Error("Semantic index unavailable");
  // Candidate similarity never implies fitment or saleability. Hydrate every result.
  const ids=[...new Set(data.filter(r=>typeof r.stock_item_id==="string"&&Number.isFinite(Number(r.similarity))).map(r=>String(r.stock_item_id)))].slice(0,30);
