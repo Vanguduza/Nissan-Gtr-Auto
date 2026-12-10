@@ -1,22 +1,23 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/hybrid-waha-transport-20261210",
-  "change_id": "a1fb991e5097ff4f100c",
+  "change_id": "10c87b3a1ed0f6b218a4",
   "changed_files": [
-    ".github/workflows/hybrid-gows-profile.yml",
+    ".github/workflows/hybrid-waha-tls.yml",
     "services/whatsapp-runtime-profile/.gitignore",
-    "services/whatsapp-runtime-profile/Dockerfile",
     "services/whatsapp-runtime-profile/README.md",
-    "services/whatsapp-runtime-profile/profile.py",
-    "services/whatsapp-runtime-profile/test_profile.py"
+    "services/whatsapp-runtime-profile/patches/0001-verify-webhook-tls.patch",
+    "services/whatsapp-runtime-profile/test_webhook_tls.cjs",
+    "services/whatsapp-runtime-profile/tls-fixture/package-lock.json",
+    "services/whatsapp-runtime-profile/tls-fixture/package.json"
   ],
-  "diff_sha256": "a1fb991e5097ff4f100cd08172a260400878dbb181a3b2f371d986ae90119a78",
+  "diff_sha256": "10c87b3a1ed0f6b218a480e9d53cdbc9157554c1689bc1dd4ce7d817140a38b8",
   "domains": [
     "ci",
     "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-10T21:58:36.226592+00:00",
+  "recorded_at_utc": "2026-12-10T22:10:19.069268+00:00",
   "schema_version": 2,
-  "source_parent": "62fb82f331d55e5ce62837eb39ca670631295938"
+  "source_parent": "ffedbaeb132033bdb07be1ec04d216a8159083b7"
 }

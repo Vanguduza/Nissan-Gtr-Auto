@@ -1,3 +1,5 @@
 gows-fixture
 __pycache__/
 profile-result*.json
+tls-fixture/node_modules/
+tls-fixture/src/
