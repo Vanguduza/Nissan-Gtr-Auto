@@ -54,7 +54,7 @@ export function GuestCartCheckout(){
   function change(id:string,qty:number){
     setMessage("");
     const next=lines.flatMap(x=>x.id!==id?[x]:qty>0?[{...x,qty}]:[]);
-    try{writeGuestCart(next);setLines(next);}catch(e){setMessage(e instanceof Error?e.message:"Unable to update cart.");}
+    try{writeGuestCart(next);setQuote(null);setLines(next);}catch(e){setMessage(e instanceof Error?e.message:"Unable to update cart.");}
   }
   async function place(e:FormEvent){
     e.preventDefault();if(!quote||busy)return;
@@ -85,9 +85,9 @@ export function GuestCartCheckout(){
       <form className={guest.panel} onSubmit={e=>void place(e)}>
         <h2>Guest checkout</h2><p>{zone?"Delivery · online payment before dispatch.":"Click & collect · Pay at the parts counter."} Stock is reserved for 20 minutes. {process.env.NEXT_PUBLIC_GUEST_ONLINE_CHECKOUT_ENABLED==="1"?"Online payment is available after reservation.":""}</p>
         {quote?.pickup_location&&<p>Collection stock location: <strong>{quote.pickup_location}</strong></p>}
-        {process.env.NEXT_PUBLIC_GUEST_ONLINE_CHECKOUT_ENABLED==="1"&&zones.length>0&&<><label>Fulfilment<select value={zone} onChange={e=>{setZone(e.target.value);setQuote(null);setMessage("");}}><option value="">Click & collect</option>{zones.map(z=><option key={z.id} value={z.id}>Delivery — {z.city} ({money(z.fee_usd)})</option>)}</select></label>{zone&&<><label>Street address<input required minLength={5} maxLength={200} autoComplete="address-line1" value={line1} onChange={e=>setLine1(e.target.value)}/></label><label>Suburb / additional details<input maxLength={200} autoComplete="address-line2" value={line2} onChange={e=>setLine2(e.target.value)}/></label></>}</>}
-        <label>Full name<input autoComplete="name" value={name} onChange={e=>setName(e.target.value)} required minLength={2} maxLength={100}/></label>
-        <label>Contact phone<input type="tel" autoComplete="tel" placeholder="+263771234567" value={phone} onChange={e=>setPhone(e.target.value)} required pattern="[+][1-9][0-9]{7,14}"/></label>
+        {process.env.NEXT_PUBLIC_GUEST_ONLINE_CHECKOUT_ENABLED==="1"&&zones.length>0&&<><label>Fulfilment<select disabled={busy} value={zone} onChange={e=>{setZone(e.target.value);setQuote(null);setMessage("");}}><option value="">Click & collect</option>{zones.map(z=><option key={z.id} value={z.id}>Delivery — {z.city} ({money(z.fee_usd)})</option>)}</select></label>{zone&&<><label>Street address<input required minLength={5} maxLength={200} autoComplete="address-line1" disabled={busy} value={line1} onChange={e=>setLine1(e.target.value)}/></label><label>Suburb / additional details<input maxLength={200} autoComplete="address-line2" disabled={busy} value={line2} onChange={e=>setLine2(e.target.value)}/></label></>}</>}
+        <label>Full name<input autoComplete="name" disabled={busy} value={name} onChange={e=>setName(e.target.value)} required minLength={2} maxLength={100}/></label>
+        <label>Contact phone<input type="tel" autoComplete="tel" disabled={busy} placeholder="+263771234567" value={phone} onChange={e=>setPhone(e.target.value)} required pattern="[+][1-9][0-9]{7,14}"/></label>
         <button type="submit" className={styles.button} disabled={busy||!quote}>{busy?"Placing order…":"Place guest order"}</button>
         <Link href="/shop">Continue shopping</Link>
       </form>

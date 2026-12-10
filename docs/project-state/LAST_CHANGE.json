@@ -1,17 +1,21 @@
 {
   "actor": "chatgpt",
-  "branch_at_record": "feature/guest-delivery-20261210",
-  "change_id": "b56c527968c2edcb26a0",
+  "branch_at_record": "fix/guest-delivery-browser-acceptance-20261210",
+  "change_id": "b160e1213ece8fbd2161",
   "changed_files": [
-    "supabase/migrations/20261210112000_guest_delivery_checkout.sql",
-    "supabase/tests/guest_delivery_checkout_smoke.sql"
+    ".github/workflows/web.yml",
+    "apps/web/components/guest-cart-checkout.module.css",
+    "apps/web/components/guest-cart-checkout.tsx",
+    "tests/web/release-boundaries.spec.ts"
   ],
-  "diff_sha256": "b56c527968c2edcb26a03190d3547bb2fb21d21aca92a083c5ffdf8ac6a1d578",
+  "diff_sha256": "b160e1213ece8fbd2161178aaeae4f8babd1c1f35072a945122ac7dc8c3ba4d9",
   "domains": [
-    "backend"
+    "ci",
+    "repository",
+    "web"
   ],
-  "intent": "Keep internal service SKU out of ordinary seeded retail selection and check private grants from privileged test context",
-  "recorded_at_utc": "2026-12-10T10:40:23.422357+00:00",
+  "intent": "Correct guest quote invalidation and disable form changes during submission; qualify mobile delivery and customer/staff boundaries",
+  "recorded_at_utc": "2026-12-10T10:49:25.211269+00:00",
   "schema_version": 2,
-  "source_parent": "024a21c084d1498c3912e80ec9109fb5c3450e06"
+  "source_parent": "726f3391d37921c1dd620a2e6c67f97d3934d697"
 }
