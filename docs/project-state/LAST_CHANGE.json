@@ -1,18 +1,19 @@
 {
   "actor": "ubuntu",
-  "branch_at_record": "feature/evidence-backed-specialist-skills-20261210",
-  "change_id": "a4f517cbff4890996ee4",
+  "branch_at_record": "feature/composable-business-intelligence-20261211",
+  "change_id": "8a0b32ecfb5293f091b9",
   "changed_files": [
-    "supabase/functions/_shared/business_skills/finance.ts",
-    "supabase/functions/_shared/business_skills/index.ts",
-    "supabase/functions/_shared/business_skills_test.ts"
+    "apps/web/components/bi-compare.tsx",
+    "apps/web/components/bi-explorer.tsx",
+    "tests/staff/staff-reconciliation.spec.ts"
   ],
-  "diff_sha256": "a4f517cbff4890996ee467a6a697f4e255fd03eb187c4f976207c4359c7c67c5",
+  "diff_sha256": "8a0b32ecfb5293f091b99ae97442fe293c1208d910d458745e13294efc78c0b4",
   "domains": [
-    "backend"
+    "repository",
+    "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-10T22:08:56.885121+00:00",
+  "recorded_at_utc": "2026-12-10T22:55:54.911897+00:00",
   "schema_version": 2,
-  "source_parent": "8c2b9fa70e191f3ac6040c834c001fe5de3edb0c"
+  "source_parent": "7da75fb68a2917cf2b5773157c96ab24b98e9fb2"
 }

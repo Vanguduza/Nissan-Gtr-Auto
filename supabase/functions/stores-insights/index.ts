@@ -96,7 +96,7 @@ Deno.serve(async (req) => {
       return json({ error: kpiErr.message }, status);
     }
 
-    if(followup){return json(await answerQuestion("warehouse",kpis,followup,bounds,"inventory",async(oem)=>{const r=await supabase.rpc("get_staff_ai_part_evidence",{p_skill:"warehouse",p_from:bounds.from,p_to:bounds.to,p_oem:oem,p_warehouse_id:warehouseId});if(r.error)throw new Error("Part evidence unavailable");return r.data;}));}
+    if(followup){return json(await answerQuestion("warehouse",kpis,followup,bounds,"inventory",async(oem)=>{const r=await supabase.rpc("get_staff_ai_part_evidence",{p_skill:"warehouse",p_from:bounds.from,p_to:bounds.to,p_oem:oem,p_warehouse_id:warehouseId});if(r.error)throw new Error("Part evidence unavailable");return r.data;},{catalog:async()=>{const r=await supabase.rpc("get_staff_bi_catalog",{p_scope:"warehouse",p_from:bounds.from,p_to:bounds.to,p_warehouse_id:warehouseId});if(r.error)throw new Error("BI catalogue unavailable");return r.data;},query:async(query,period)=>{const r=await supabase.rpc("query_staff_bi",{p_scope:"warehouse",p_from:period.from,p_to:period.to,p_warehouse_id:warehouseId,p_query:query});if(r.error)throw new Error("BI query unavailable");return r.data;},compare:async(plan)=>{const r=await supabase.rpc("compare_staff_bi",{p_scope:"warehouse",p_from:plan.period.from,p_to:plan.period.to,p_warehouse_id:warehouseId,p_left:plan.left,p_right:plan.right,p_left_metric:plan.left_metric,p_right_metric:plan.right_metric,p_operation:plan.operation});if(r.error)throw new Error("BI comparison unavailable");return r.data;}}));}
 
     if (!includeDirectives) {
       return json({

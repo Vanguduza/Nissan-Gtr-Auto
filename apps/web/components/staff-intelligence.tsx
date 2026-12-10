@@ -8,6 +8,7 @@ import styles from "@/components/account.module.css";
 import { SpecialistFollowup } from "./specialist-followup";
 import { record } from "@/lib/warehouse-report";
 import { SpecialistAiReport } from "./specialist-ai-report";
+import { BiExplorer } from "./bi-explorer";
 
 const skills = [
   ["business", "Business intelligence", "Growth, profitability and operations", ["admin","finance"], ["analytics"]],
@@ -55,6 +56,7 @@ export function StaffIntelligence() {
     } catch (e) { setMessage(e instanceof Error ? e.message : "Analysis failed."); }
     finally { setBusy(false); }
   }
+  const explorerRange=overviewDateBounds(from,to);
   return <div className={styles.pageBody}>
     <p className={styles.lede}>Choose a specialist and reporting period. Each specialist runs its own verified calculations on permitted business data. Custom questions select supported evidence queries; review evidence limits before acting.</p>
     {admin ? <p><Link href="/staff/intelligence/settings">AI provider settings</Link></p> : null}
@@ -73,10 +75,11 @@ export function StaffIntelligence() {
       </div>
     </fieldset>
     {message?<p role="alert">{message}</p>:null}
+    {selected&&explorerRange.ok?<BiExplorer key={`${selected}-${from}-${to}`} scope={selected} from={explorerRange.data.from} to={explorerRange.data.to}/>:null}
     {result?<section className={styles.panel}><h2>Specialist findings</h2>
       {result.error?<p role="status">AI analysis unavailable ({result.error}). The verified figures are still available.</p>:null}
       {selected?<SpecialistAiReport skill={selected} evidence={result.evidence} report={result.report} analysis={result.analysis} model={result.model}/>:null}
-      {selected&&typeof record(result.evidence).from==="string"&&typeof record(result.evidence).to==="string"?<SpecialistFollowup key={`${selected}-${from}-${to}`} scope={selected} from={String(record(result.evidence).from)} to={String(record(result.evidence).to)}/>:null}
+      {selected&&typeof record(result.evidence).from==="string"&&typeof record(result.evidence).to==="string"?<SpecialistFollowup key={`${selected}-${from}-${to}`} scope={selected} showExplorer={false} from={String(record(result.evidence).from)} to={String(record(result.evidence).to)}/>:null}
     </section>:null}
   </div>;
 }

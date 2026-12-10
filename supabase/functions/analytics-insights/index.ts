@@ -7,6 +7,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { parseFollowup } from "../_shared/specialist_followup.ts";
+import type { BiContext } from "../_shared/business_intelligence.ts";
 import { answerQuestion, buildReport, modules, type Scope } from "../_shared/business_skills/index.ts";
 import { requireBearerJwt } from "../_shared/payment_edge.ts";
 import {
@@ -71,6 +72,7 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_ANON_KEY")!,
       { global: { headers: { Authorization: authHeader } }, auth: { persistSession: false, autoRefreshToken: false } },
     );
+    const biContext=(scope:string):BiContext=>({catalog:async()=>{const r=await supabase.rpc("get_staff_bi_catalog",{p_scope:scope,p_from:bounds.from,p_to:bounds.to});if(r.error)throw new Error("BI catalogue unavailable");return r.data;},query:async(query,period)=>{const r=await supabase.rpc("query_staff_bi",{p_scope:scope,p_from:period.from,p_to:period.to,p_query:query});if(r.error)throw new Error("BI query unavailable");return r.data;},compare:async(plan)=>{const r=await supabase.rpc("compare_staff_bi",{p_scope:scope,p_from:plan.period.from,p_to:plan.period.to,p_left:plan.left,p_right:plan.right,p_left_metric:plan.left_metric,p_right_metric:plan.right_metric,p_operation:plan.operation});if(r.error)throw new Error("BI comparison unavailable");return r.data;}});
     if (body?.skill != null) {
       const skill = typeof body.skill === "string" ? body.skill : "";
       if (!Object.hasOwn(modules,skill)||skill==="warehouse"||skill==="operations") return json({error:"unknown specialist"},400);
@@ -79,7 +81,7 @@ Deno.serve(async (req) => {
       if (error) return json({ error: "Specialist data access refused or unavailable." }, 403);
       const task = skill === "finance" ? "finance" : skill === "business" ? "business" : ["stock", "procurement", "items"].includes(skill) ? "inventory" : skill === "marketing" ? "marketing" : "operations";
       if (followup) {
-        return json(await answerQuestion(scope,evidence?.data,followup,bounds,task,async(oem)=>{const r=await supabase.rpc("get_staff_ai_part_evidence",{p_skill:scope,p_from:bounds.from,p_to:bounds.to,p_oem:oem});if(r.error)throw new Error("Part evidence unavailable");return r.data;}));
+        return json(await answerQuestion(scope,evidence?.data,followup,bounds,task,async(oem)=>{const r=await supabase.rpc("get_staff_ai_part_evidence",{p_skill:scope,p_from:bounds.from,p_to:bounds.to,p_oem:oem});if(r.error)throw new Error("Part evidence unavailable");return r.data;},biContext(scope)));
       }
       if (!includeNarrative) return json({ evidence, narrative:null,error:null });
       return json({evidence,...buildReport(scope,evidence?.data),narrative:null,error:null,model:null});
@@ -107,7 +109,7 @@ Deno.serve(async (req) => {
 
     if (followup) {
       const scope=kpiSet === "finance_performance_v1" ? "finance" : "operations";
-      return json(await answerQuestion(scope,kpis,followup,bounds,scope,async()=>null));
+      return json(await answerQuestion(scope,kpis,followup,bounds,scope,async()=>null,biContext(scope)));
     }
 
     if (!includeNarrative) {

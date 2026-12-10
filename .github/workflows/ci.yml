@@ -216,6 +216,19 @@ jobs:
           python3 scripts/verify-database-baseline.py \
             --container "${{ steps.db.outputs.container }}" --smoke \
             --logs-dir "${{ runner.temp }}/database-acceptance"
+      - name: Qualify generated BI catalogue and composable query engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/bi/generate.py
+          git diff --exit-code -- supabase/migrations/20261210222534_composable_business_intelligence.sql
+          DB="${{ steps.db.outputs.container }}"
+          docker exec -i "$DB" psql -U postgres -d postgres -X -v ON_ERROR_STOP=1 -f - < scripts/tests/bi_engine_schema_smoke.sql
+          docker exec "$DB" createdb -U postgres gtr_bi_fixture_20261211
+          trap 'docker exec "$DB" dropdb -U postgres gtr_bi_fixture_20261211' EXIT
+          docker exec -i "$DB" psql -U postgres -d gtr_bi_fixture_20261211 -X -v ON_ERROR_STOP=1 -f - < scripts/tests/bi_engine_fixture.sql
+          docker exec -i "$DB" psql -U postgres -d gtr_bi_fixture_20261211 -X -v ON_ERROR_STOP=1 -f - < supabase/migrations/20261210222534_composable_business_intelligence.sql
+          docker exec -i "$DB" psql -U postgres -d gtr_bi_fixture_20261211 -X -v ON_ERROR_STOP=1 -f - < scripts/tests/bi_engine_fixture_assert.sql | tee "${{ runner.temp }}/database-acceptance/bi-engine.log"
       - name: Verify native concurrent courier decisions
         shell: bash
         run: |

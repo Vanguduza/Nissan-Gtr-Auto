@@ -12,6 +12,7 @@ import { requireSession } from "@/lib/customer-storefront";
 import { createWebClient } from "@/lib/supabase";
 import { SpecialistFollowup } from "./specialist-followup";
 import { WarehouseAiReport } from "./warehouse-ai-report";
+import { BiExplorer } from "./bi-explorer";
 
 type Boot =
   | { kind: "loading" }
@@ -157,8 +158,9 @@ export function StaffStoresInsightsPanel() {
         </p>
       ) : null}
 
+      {warehouseId?<BiExplorer key={warehouseId} scope="warehouse" warehouseId={warehouseId}/>:null}
       {result ? <WarehouseAiReport result={result} warehouseId={warehouseId} /> : null}
-      {result?.kpis && typeof result.kpis.period_from === "string" && typeof result.kpis.period_to === "string" ? <SpecialistFollowup key={`${warehouseId}-${result.kpis.period_from}-${result.kpis.period_to}`} scope="warehouse" warehouseId={warehouseId} from={result.kpis.period_from} to={result.kpis.period_to}/> : null}
+      {result?.kpis && typeof result.kpis.period_from === "string" && typeof result.kpis.period_to === "string" ? <SpecialistFollowup key={`${warehouseId}-${result.kpis.period_from}-${result.kpis.period_to}`} scope="warehouse" showExplorer={false} warehouseId={warehouseId} from={result.kpis.period_from} to={result.kpis.period_to}/> : null}
     </div>
   );
 }
