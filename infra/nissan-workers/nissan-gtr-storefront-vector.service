@@ -1,0 +1,23 @@
+[Unit]
+Description=Nissan GTR storefront vector reconciliation (one bounded page)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=nissan-gtr-worker
+Group=nissan-gtr-worker
+StateDirectory=nissan-gtr-storefront-vector
+StateDirectoryMode=0700
+CacheDirectory=nissan-gtr-storefront-vector
+CacheDirectoryMode=0700
+UMask=0077
+Environment=DENO_DIR=/var/cache/nissan-gtr-storefront-vector
+EnvironmentFile=/etc/nissan-gtr/storefront-index/vector.env
+ExecStart=/usr/local/bin/deno run --config /opt/nissan-gtr/storefront-index/supabase/functions/deno.json --frozen --cached-only --allow-env=SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY,GEMINI_API_KEY,GEMINI_MODEL --allow-net=api.nissangtrauto.co.zw,generativelanguage.googleapis.com --allow-read=/var/lib/nissan-gtr-storefront-vector --allow-write=/var/lib/nissan-gtr-storefront-vector /opt/nissan-gtr/storefront-index/supabase/functions/storefront-assistant/scheduler.ts /var/lib/nissan-gtr-storefront-vector/cursor.json
+TimeoutStartSec=4min
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

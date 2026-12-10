@@ -13,7 +13,7 @@ permissions:
 jobs:
   web:
     name: Web build and browser boundaries
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       NEXT_PUBLIC_SUPABASE_URL: https://api.nissangtrauto.co.zw
       # Structural build fixture, not a deployed credential. Provider acceptance
@@ -23,6 +23,7 @@ jobs:
       GTR_COMPILE_FIXTURE_ONLY: "1"
       # Exercise the configured delivery branch against isolated HTTP fixtures.
       NEXT_PUBLIC_GUEST_ONLINE_CHECKOUT_ENABLED: "1"
+      NEXT_PUBLIC_STOREFRONT_ASSISTANT_ENABLED: "1"
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

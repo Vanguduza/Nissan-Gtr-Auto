@@ -6,7 +6,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import type { ShopFacetOption } from "@gtr/shared";
 import { ProductMedia,RetailCardActions } from "@/components/retail-card-actions";
 import { PriceDual } from "@/components/price-dual";
-import { listPublicProducts } from "@/lib/public-storefront";
+import { listPublicProducts,searchPublicProducts } from "@/lib/public-storefront";
 import { StockBadge } from "@/components/stock-badge";
 import {
   applyCatalogFiltersAndSort,
@@ -155,14 +155,15 @@ export function CatalogBrowse({
 
       const selected = loadCustomerVehicle();
       const vehicleId = selected?.vehicleMasterId?.trim();
-      if (sessionData.session && vehicleId && !query) {
+      if (sessionData.session && vehicleId) {
         try {
           const payload = await catalogGatewayGet<CustomerStockResponse>(
             client,
-            "customer-stock",
+            query?"customer-search":"customer-stock",
             {
               maker: "nissan",
               vehicle_id: vehicleId,
+              q:query||null,
               category: subcategory || category || null,
               limit: 100,
             },
@@ -197,7 +198,7 @@ export function CatalogBrowse({
       }
 
       // No vehicle context: commercial browse is allowed, but no compatibility claim is made.
-      const result = await (sessionData.session ? listCatalogProducts : listPublicProducts)(client, {
+      const options = {
         query: query ?? null,
         category: category ?? null,
         subcategory: subcategory ?? null,
@@ -205,13 +206,14 @@ export function CatalogBrowse({
         minUsd: Number.isFinite(minUsd) ? minUsd : null,
         maxUsd: Number.isFinite(maxUsd) ? maxUsd : null,
         limit: 60,
-      });
+      };
+      const result = query?await searchPublicProducts(client,query,60,options):await (sessionData.session ? listCatalogProducts : listPublicProducts)(client,options);
       if (cancelled) return;
       if (!result.ok) {
         setStatus({ kind: "error", message: result.error });
         return;
       }
-      if(sessionData.session){const photos=await listPublicProducts(client,{query:query??null,category:category??null,subcategory:subcategory??null,limit:100});if(cancelled)return;const images=new Map((photos.ok?photos.data:[]).map(p=>[p.id,p.imageUrls]));for(const item of result.data)item.imageUrls=images.get(item.id);}
+      if(sessionData.session&&!query){const photos=await listPublicProducts(client,{query:query??null,category:category??null,subcategory:subcategory??null,limit:100});if(cancelled)return;const images=new Map((photos.ok?photos.data:[]).map(p=>[p.id,p.imageUrls]));for(const item of result.data)item.imageUrls=images.get(item.id);}
       setStatus({
         kind: "ready",
         items: result.data,

@@ -1,0 +1,20 @@
+[Unit]
+Description=Nissan GTR dedicated public retail Meilisearch reconciliation
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=nissan-gtr-worker
+Group=nissan-gtr-worker
+UMask=0077
+EnvironmentFile=/etc/nissan-gtr/storefront-index/retail.env
+LoadCredential=supabase-service-key:/etc/nissan-gtr/storefront-index/supabase-service-key
+LoadCredential=meili-retail-index-key:/etc/nissan-gtr/storefront-index/meili-retail-index-key
+ExecStart=/usr/bin/python3 /opt/nissan-gtr/storefront-index/scripts/storefront_retail_index.py
+TimeoutStartSec=4min
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

@@ -68,3 +68,6 @@
 @media(prefers-reduced-motion:no-preference){.loadingCards span{animation:gtr-shimmer 1.3s infinite linear}@keyframes gtr-shimmer{to{background-position:-200% 0}}}
 .rails{grid-template-columns:minmax(0,1fr);}
 .rails>*{min-width:0;max-width:100%;}
+
+.catsHead{justify-content:flex-end;}
+@media(max-width:800px){.categories{display:none;}}

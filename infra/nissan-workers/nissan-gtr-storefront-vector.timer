@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh one storefront vector-index page every five minutes
+
+[Timer]
+OnCalendar=*-*-* *:03/5:00 Africa/Harare
+Persistent=true
+Unit=nissan-gtr-storefront-vector.service
+
+[Install]
+WantedBy=timers.target

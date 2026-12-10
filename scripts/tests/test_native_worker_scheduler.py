@@ -75,15 +75,33 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(M.slot_key("five-minutes-offset",local(2026,12,8,0,1)),"2026-12-07T23:57:00+02:00")
         self.assertEqual(M.slot_key("hourly",local(2026,12,8,8,9)),"2026-12-08T07:10:00+02:00")
 
-    def test_seven_static_timers_match_reviewed_jobs(self):
+    def test_static_timers_match_reviewed_jobs(self):
         base=ROOT/"infra/nissan-workers"
-        self.assertEqual({x.name for x in base.glob("*.timer")},{"nissan-gtr-worker-"+job+".timer" for job in M.JOBS}|{"nissan-gtr-storefront-alerts.timer"})
+        self.assertEqual({x.name for x in base.glob("*.timer")},{"nissan-gtr-worker-"+job+".timer" for job in M.JOBS}|{"nissan-gtr-storefront-alerts.timer","nissan-gtr-storefront-vector.timer","nissan-gtr-storefront-retail.timer"})
         for job,(_,body,calendar,_) in M.JOBS.items():
             text=(base/("nissan-gtr-worker-"+job+".timer")).read_text()
             self.assertIn("OnCalendar="+calendar+"\n",text)
             self.assertIn("Unit=nissan-gtr-worker@"+job+".service\n",text)
             self.assertNotEqual(body.get("force"),True)
             self.assertNotEqual(body.get("skip_pdf"),True)
+
+    def test_storefront_index_timers_and_isolated_services(self):
+        base=ROOT/"infra/nissan-workers"
+        for name,calendar,entry in (("vector","*-*-* *:03/5:00 Africa/Harare","storefront-assistant/scheduler.ts"),("retail","*-*-* *:01/15:00 Africa/Harare","scripts/storefront_retail_index.py")):
+            stem="nissan-gtr-storefront-"+name
+            timer=(base/(stem+".timer")).read_text()
+            service=(base/(stem+".service")).read_text()
+            self.assertIn("OnCalendar="+calendar+"\n",timer)
+            self.assertIn("Unit="+stem+".service\n",timer)
+            for line in ("Type=oneshot", "User=nissan-gtr-worker", "NoNewPrivileges=yes", "ProtectSystem=strict", "ProtectHome=yes"):
+                self.assertIn(line+"\n",service)
+            self.assertIn(entry,service)
+        vector=(base/"nissan-gtr-storefront-vector.service").read_text()
+        self.assertIn("StateDirectoryMode=0700",vector)
+        self.assertIn("--frozen --cached-only",vector)
+        retail=(base/"nissan-gtr-storefront-retail.service").read_text()
+        self.assertIn("LoadCredential=meili-retail-index-key:",retail)
+        self.assertNotIn("MEILI_MASTER_KEY",retail)
 
     def test_storefront_sweep_targets_only_gtr_prod(self):
         base=ROOT/"infra/nissan-workers"

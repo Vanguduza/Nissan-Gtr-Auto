@@ -1,19 +1,16 @@
 {
   "actor": "ubuntu",
-  "branch_at_record": "feat/paynow-egress-relay-20261210",
-  "change_id": "efcdbd061a77eb97d4a3",
+  "branch_at_record": "feature/storefront-unified-hero-20261210",
+  "change_id": "23d830b6220caa83f053",
   "changed_files": [
-    "supabase/functions/README.md",
-    "supabase/functions/_shared/payment_edge.ts",
-    "supabase/functions/_shared/payment_provider_simulation_test.ts",
-    "supabase/functions/_shared/payment_security_test.ts"
+    "scripts/tests/test_native_worker_scheduler.py"
   ],
-  "diff_sha256": "efcdbd061a77eb97d4a391f12785d57e826c5bb6822680a5292339f85063e947",
+  "diff_sha256": "23d830b6220caa83f0532bd76ede05017afb9c34c67ef9fee42c1d664ccd926d",
   "domains": [
-    "backend"
+    "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-10T13:37:34.270732+00:00",
+  "recorded_at_utc": "2026-12-10T15:40:39.516610+00:00",
   "schema_version": 2,
-  "source_parent": "c98502cf599089326e1670b34aa1c860e583dda9"
+  "source_parent": "acc13bf51433cca556cb2adc2822ed5e4699d476"
 }

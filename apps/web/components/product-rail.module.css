@@ -181,3 +181,5 @@
 .quickDialog .close{position:static;justify-self:end;margin-bottom:-.35rem;}
 .rail{grid-template-columns:minmax(0,1fr);max-width:100%;}
 .track{min-width:0;max-width:100%;}
+
+@media(max-width:800px){.actions{gap:.15rem;padding:.1rem .3rem .25rem;}.actions button{min-height:32px;border-radius:.3rem;}.actions button svg{width:15px;height:15px;}.thumb img{max-height:6rem;}.thumb{min-height:4.5rem;}}

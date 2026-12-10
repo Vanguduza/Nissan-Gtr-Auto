@@ -1,0 +1,66 @@
+import { retailMeiliIds } from "./retail_meili.ts";
+import { embed, type EmbeddingPhoto } from "./embedding.ts";
+import { anonClient, serviceClient } from "../_shared/auth_edge.ts";
+import { meiliConfig, searchMeiliCatalog, catalogSearchBackend } from "../_shared/meili_search.ts";
+
+export type RetailRow={stock_item_id:string;title:string;category:string|null;qty_saleable:number;unit_price?:number;currency?:string;created_at?:string;reorder_point?:number|null;discount_kind?:string;discount_value?:number;discount_description?:string|null;image_paths?:string[]|null};
+const clean=(v:unknown)=>typeof v==="string"?v.trim().replace(/\s+/g," ").slice(0,120):"";
+export function retrievalTerms(query:string,raw:unknown):string[]{
+ const suggested=raw&&typeof raw==="object"?(raw as {terms?:unknown}).terms:null;
+ const terms=[clean(query),...(Array.isArray(suggested)?suggested.slice(0,8).map(clean):[])];
+ return [...new Set(terms.filter(t=>t.length>=2))].slice(0,5);
+}
+export function mergeRetail(groups:RetailRow[][],limit=40):RetailRow[]{
+ const byId=new Map<string,RetailRow>(),scores=new Map<string,number>();
+ for(const group of groups){const seen=new Set<string>();for(const [i,r] of group.entries()){
+  if(!r||typeof r.stock_item_id!=="string"||typeof r.title!=="string"||!(Number(r.qty_saleable)>0))continue;
+  if(seen.has(r.stock_item_id))continue;seen.add(r.stock_item_id);
+  byId.set(r.stock_item_id,r);scores.set(r.stock_item_id,(scores.get(r.stock_item_id)??0)+1/(20+i));
+ }}
+ return [...byId.values()].sort((a,b)=>(scores.get(b.stock_item_id)??0)-(scores.get(a.stock_item_id)??0)).slice(0,limit);
+}
+async function publicRows(query:string|null,id:string|null,limit:number):Promise<RetailRow[]>{
+ const {data,error}=await anonClient().rpc("list_public_storefront_products",{p_id:id,p_query:query,p_category_needles:[],p_sort:"name",p_min_usd:null,p_max_usd:null,p_limit:limit});
+ if(error||!Array.isArray(data))throw new Error("Retail retrieval unavailable");
+ return data as RetailRow[];
+}
+async function hydrate(ids:string[]):Promise<RetailRow[]>{
+ if(!ids.length)return [];
+ const {data,error}=await serviceClient().rpc("resolve_storefront_search_products",{p_ids:ids.slice(0,60)});
+ if(error||!Array.isArray(data))throw new Error("Stock hydration unavailable");
+ return data as RetailRow[];
+}
+async function indexedRows(term:string,limit:number):Promise<RetailRow[]>{
+ // Retail-only IDs from Meilisearch are never trusted as stock/price records.
+ if(Deno.env.get("MEILI_RETAIL_SEARCH_KEY")?.trim()){
+  try {
+   const ids=await retailMeiliIds(term,limit);
+   return await hydrate(ids);
+  }catch{/* The existing technical Meili path and public database remain fallbacks. */}
+ }
+ if(!meiliConfig()||catalogSearchBackend()==="fts")throw new Error("Index unavailable");
+ const hits=await searchMeiliCatalog("part",term,{limit:Math.min(limit*2,50)});
+ const oems=[...new Set(hits.results.flatMap(h=>h.type==="part"&&h.oem_part_number?[h.oem_part_number]:[]))];
+ if(!oems.length)return [];
+ const {data,error}=await serviceClient().from("stock_items").select("id,oem_part_number").in("oem_part_number",oems).limit(50);
+ if(error||!data)throw new Error("Index lookup unavailable");
+ const ids=new Map(data.map(x=>[String(x.oem_part_number),String(x.id)]));
+ const ordered=oems.flatMap(o=>ids.has(o)?[ids.get(o)!]:[]).slice(0,limit);
+ return await hydrate(ordered);
+}
+export async function semanticRows(query:string,photo?:EmbeddingPhoto):Promise<RetailRow[]>{
+ const vector=await embed(query,photo);
+ if(!vector)throw new Error("Embedding provider unavailable");
+ const {data,error}=await serviceClient().rpc("search_storefront_embeddings",{p_embedding:JSON.stringify(vector),p_limit:30});
+ if(error||!Array.isArray(data))throw new Error("Semantic index unavailable");
+ // Candidate similarity never implies fitment or saleability. Hydrate every result.
+ const ids=[...new Set(data.filter(r=>typeof r.stock_item_id==="string"&&Number.isFinite(Number(r.similarity))).map(r=>String(r.stock_item_id)))].slice(0,30);
+ return await hydrate(ids);
+}
+export async function retrieveRetail(terms:string[],limit=40,semantic?:Promise<RetailRow[]>):Promise<RetailRow[]>{
+ if(!terms.length&&!semantic)return [];
+ const results=await Promise.allSettled([...terms.slice(0,5).flatMap(t=>[publicRows(t,null,Math.min(limit,60)),indexedRows(t,Math.min(limit,50))]),...(semantic?[semantic]:[])]);
+ const groups=results.flatMap(r=>r.status==="fulfilled"?[r.value]:[]);
+ if(!groups.length)throw new Error("Retail retrieval unavailable");
+ return mergeRetail(groups,limit);
+}
