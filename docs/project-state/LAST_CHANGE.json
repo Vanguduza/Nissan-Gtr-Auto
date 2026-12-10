@@ -1,17 +1,16 @@
 {
-  "actor": "ubuntu",
-  "branch_at_record": "fix/paynow-systemd-credentials-20261210",
-  "change_id": "677056e00e5b90f6919b",
+  "actor": "chatgpt",
+  "branch_at_record": "feature/storefront-integrated-release-20261210",
+  "change_id": "1a8dc97a824344f89299",
   "changed_files": [
-    "infra/nissan-workers/runner.py",
-    "scripts/tests/test_native_worker_scheduler.py"
+    "apps/web/components/guest-cart-checkout.tsx"
   ],
-  "diff_sha256": "677056e00e5b90f6919b4b30671667571219bfb27882bc53771ac4a589a4985f",
+  "diff_sha256": "1a8dc97a824344f892998d0945f059aa4266549d2c90bacc3ce9739c6d36fbfa",
   "domains": [
-    "repository"
+    "web"
   ],
-  "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-10T09:30:54.013251+00:00",
+  "intent": "Use provider-neutral public boolean checkout capability flag; retain server-only Paynow credential and enable checks",
+  "recorded_at_utc": "2026-12-10T09:39:25.605830+00:00",
   "schema_version": 2,
-  "source_parent": "3ce73413e8c80889086061830599920261ba0edd"
+  "source_parent": "3f42a2528d2553c6c175ce88d5641abcd8cc4312"
 }

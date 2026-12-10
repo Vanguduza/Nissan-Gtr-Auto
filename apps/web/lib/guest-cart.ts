@@ -66,3 +66,14 @@ export function checkoutGuestCart(client:SupabaseClient,req:Request,lines:GuestL
 export function guestCheckoutStatus(client:SupabaseClient,req:Request) {
   return rpc<GuestReceipt|null>(client,"guest_checkout_status",{p_request_id:req.id,p_token:req.token});
 }
+
+export async function initiateGuestPaynow(client:SupabaseClient,req:Request){
+ const {data,error}=await client.functions.invoke("paynow-initiate",{body:{guest_request_id:req.id,guest_token:req.token}});
+ if(error||!data)throw new Error("Online payment could not be confirmed. Refresh your order or contact the parts counter.");
+ if(data.state==="settled")return null;
+ const value=data.checkout_url;
+ if(data.stub!==false||typeof value!=="string")throw new Error("Payment requires review.");
+ const url=new URL(value);
+ if(url.protocol!=="https:"||url.username||url.password||url.port||!["www.paynow.co.zw","paynow.co.zw"].includes(url.hostname))throw new Error("Invalid payment redirect.");
+ return url.href;
+}

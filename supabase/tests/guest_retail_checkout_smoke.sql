@@ -51,4 +51,36 @@ BEGIN
  IF has_schema_privilege('anon','private','USAGE') OR has_table_privilege('anon','private.guest_checkout_requests','SELECT') OR has_function_privilege('anon','private.prepare_storefront_checkout_for_customer(uuid,uuid,uuid,interval)','EXECUTE') THEN RAISE EXCEPTION 'private guest scope exposed'; END IF;
  IF has_function_privilege('authenticated','public.checkout_guest_cart(uuid,text,jsonb,numeric,text,text)','EXECUTE') THEN RAISE EXCEPTION 'registered session can bypass checkout'; END IF;
 END $$;
+DO $$ BEGIN
+ IF has_function_privilege('anon','public.claim_guest_paynow_checkout(uuid,text)','EXECUTE')
+ OR has_function_privilege('authenticated','public.claim_guest_paynow_checkout(uuid,text)','EXECUTE')
+ OR has_table_privilege('anon','public.paynow_provider_sessions','SELECT')
+ OR has_table_privilege('authenticated','public.paynow_provider_sessions','SELECT') THEN RAISE EXCEPTION 'guest payment runtime exposed'; END IF;
+END $$;
+SET LOCAL ROLE service_role;
+SELECT set_config('request.jwt.claim.role','service_role',true);
+SELECT set_config('request.jwt.claims','{"role":"service_role"}',true);
+DO $$
+DECLARE r jsonb; request uuid:=current_setting('test.guest_request')::uuid; i uuid;
+BEGIN
+ BEGIN
+  PERFORM public.claim_guest_paynow_checkout(request,repeat('b',64));
+  RAISE EXCEPTION 'wrong guest payment token accepted';
+ EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM<>'Guest order unavailable' THEN RAISE; END IF;
+ END;
+ r:=public.claim_guest_paynow_checkout(request,repeat('a',64));
+ IF r->>'state'<>'claimed' THEN RAISE EXCEPTION 'guest payment claim failed'; END IF;
+ i:=(r->>'intent_id')::uuid;
+ IF public.claim_guest_paynow_checkout(request,repeat('a',64))->>'intent_id' IS DISTINCT FROM i::text THEN RAISE EXCEPTION 'duplicate guest payment intent'; END IF;
+ PERFORM set_config('test.guest_intent',i::text,true);
+END $$;
+RESET ROLE;
+DO $$
+DECLARE o uuid:=(current_setting('test.guest_receipt')::jsonb->>'order_id')::uuid;
+BEGIN
+ IF (SELECT count(*) FROM public.paynow_payment_intents WHERE commerce_order_id=o)<>1 THEN RAISE EXCEPTION 'duplicate payment intent'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.paynow_payment_intents WHERE id=current_setting('test.guest_intent')::uuid AND commerce_order_id=o AND amount=60 AND currency='USD' AND status='pending') THEN RAISE EXCEPTION 'guest payment did not use persisted amount'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.commerce_orders WHERE id=o AND state='payment_processing' AND total=60 AND settled_payment_entry_id IS NULL AND sales_invoice_id IS NULL) THEN RAISE EXCEPTION 'unverified payment was settled'; END IF;
+END $$;
 ROLLBACK;
