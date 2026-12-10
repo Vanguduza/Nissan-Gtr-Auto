@@ -1,16 +1,18 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/hybrid-waha-transport-20261210",
-  "change_id": "ca11a250b789840a690b",
+  "change_id": "524cc512ebe0d4f6e95d",
   "changed_files": [
-    "docs/decisions/2026-12-10-hybrid-waha-gows.md"
+    ".github/workflows/hybrid-waha-unlinked.yml",
+    "services/whatsapp-runtime-profile/verify_waha_unlinked.cjs"
   ],
-  "diff_sha256": "ca11a250b789840a690b55cccacc644e77dbdaf85895e5eb3a8d64544ecea1e9",
+  "diff_sha256": "524cc512ebe0d4f6e95ddf30aabbdcd358374983393b6c921955846c4ac463fe",
   "domains": [
-    "documentation"
+    "ci",
+    "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-10T22:11:07.481342+00:00",
+  "recorded_at_utc": "2026-12-10T22:14:21.900441+00:00",
   "schema_version": 2,
-  "source_parent": "752b378cc4633b38084c82a864f5cd6ff04bfb4d"
+  "source_parent": "b28e388792c0a2c5be4d2e2fffb4ad5997c8f49b"
 }
