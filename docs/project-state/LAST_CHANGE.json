@@ -1,16 +1,25 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/hybrid-waha-transport-20261210",
-  "change_id": "80706dedae1b0ddcf8a7",
+  "change_id": "931c6a4dc381f0203975",
   "changed_files": [
-    "docs/decisions/2026-12-10-hybrid-waha-gows.md"
+    ".github/workflows/hybrid-native-media.yml",
+    "services/whatsapp-native-media/README.md",
+    "services/whatsapp-native-media/go/go.mod",
+    "services/whatsapp-native-media/go/media.go",
+    "services/whatsapp-native-media/go/media_test.go",
+    "services/whatsapp-native-media/rust/Cargo.toml",
+    "services/whatsapp-native-media/rust/examples/benchmark.rs",
+    "services/whatsapp-native-media/rust/src/lib.rs",
+    "services/whatsapp-native-media/rust/tests/media.rs"
   ],
-  "diff_sha256": "80706dedae1b0ddcf8a7ee6aa3f6289d95962a15cac2dea042662e05b891de10",
+  "diff_sha256": "931c6a4dc381f0203975d19399c37574775d0969b3ac032541817d9cc13ece41",
   "domains": [
-    "documentation"
+    "ci",
+    "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-10T20:40:59.917346+00:00",
+  "recorded_at_utc": "2026-12-10T20:57:09.118297+00:00",
   "schema_version": 2,
-  "source_parent": "c22be6afa87577f58ebf7bbee94f73d82ec5286e"
+  "source_parent": "a8b036bdaf212890c0e6c7675cc0a1184c747872"
 }

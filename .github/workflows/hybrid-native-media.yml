@@ -1,0 +1,52 @@
+name: Hybrid native media qualification
+on:
+  push:
+    branches: [feat/hybrid-waha-transport-20261210]
+    paths:
+      - 'services/whatsapp-native-media/**'
+      - '.github/workflows/hybrid-native-media.yml'
+  pull_request:
+    paths:
+      - 'services/whatsapp-native-media/**'
+      - '.github/workflows/hybrid-native-media.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-candidates:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Go unit tests
+        working-directory: services/whatsapp-native-media/go
+        env:
+          GOPROXY: 'off'
+          GOTOOLCHAIN: local
+        run: go test -v ./...
+      - name: Go synthetic benchmark
+        working-directory: services/whatsapp-native-media/go
+        env:
+          GOPROXY: 'off'
+          GOTOOLCHAIN: local
+        run: go test -run '^$' -bench=. -benchmem -benchtime=300ms -count=3
+      - name: Resolve Rust candidate dependencies
+        working-directory: services/whatsapp-native-media/rust
+        run: cargo generate-lockfile
+      - name: Rust candidate tests
+        working-directory: services/whatsapp-native-media/rust
+        run: cargo test --locked --release
+      - name: Rust synthetic benchmark
+        working-directory: services/whatsapp-native-media/rust
+        run: cargo run --locked --release --example benchmark
+      - name: Retain candidate dependency lock
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rust-candidate-lock-${{ matrix.runner }}
+          path: services/whatsapp-native-media/rust/Cargo.lock
