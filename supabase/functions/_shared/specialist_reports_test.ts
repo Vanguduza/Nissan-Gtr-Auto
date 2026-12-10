@@ -15,3 +15,13 @@ Deno.test('scheduled finance and operations reports contain readable headings an
  const f=formatNumericBody({kpi_set:'finance_performance_v1',income_usd:120,expense_usd:40,net_profit_usd:80,net_margin_pct:66.67,sales:{order_count:2,by_currency:[{currency:'ZiG',revenue:50}]},ar_aging:{}},null);assert(f.includes('Finance performance'));assert(f.includes('Net profit: USD 80'));assert(f.includes('Revenue: ZiG 50'));assert(!f.includes('Stock risks'));assert(!f.includes('{'));
  const o=formatNumericBody({kpi_set:'ops_sales_v1',inventory:{low_stock_count:3},sales:{order_count:5}},null);assert(o.includes('Low-stock items: 3'));assert(o.includes('Orders: 5'));assert(!o.includes('Profit and loss'));assert(!o.includes('{'));
 });
+
+Deno.test('warehouse AI quantities are derived from qualified demand planning only',()=>{
+ const fixture={planning:{coverage_risk:[{oem:'FILTER-A',review_qty:7},{oem:'FILTER-B',review_qty:null}]},tier_a_fast_movers:[{oem:'FILTER-C',reorder_qty:100}]};
+ const directives=normalizeDirectives({directives:['A','B','C'].map(x=>({action:'restock',oem:'FILTER-'+x,suggested_qty:999,rationale:'Check demand.'}))},fixture);
+ assertEquals(directives.map(x=>x.suggested_qty),[7,null,null]);
+});
+Deno.test('warehouse prompt retains qualified evidence and excludes internal identifiers',async()=>{
+ const {warehousePromptEvidence}=await import('./warehouse_evidence.ts');const list=Array.from({length:12},(_,i)=>({oem:'PART-'+i,stock_item_id:'private-id',review_qty:i,description:'extra'}));
+ const p=warehousePromptEvidence({planning:{coverage_risk:list,history_eligible_count:12}},'Check PART-11');const raw=JSON.stringify(p);assert(raw.includes('PART-11'));assert(!raw.includes('private-id'));assert(!raw.includes('PART-10'));assert(raw.includes('history_eligible_count'));
+});

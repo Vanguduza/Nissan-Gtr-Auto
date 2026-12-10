@@ -9,3 +9,8 @@ test('warehouse review uses measured stock and forecast quantities; excludes con
 test('missing evidence does not create false stock or orders',()=>{
  assert.deepEqual(warehouseCandidates(null),{replenish:[],clearance:[]});const r=warehouseCandidates({tier_a_fast_movers:[{oem:'A',on_hand:null,reorder_point:2},{oem:'BAD,QUERY',on_hand:0,reorder_point:2}],movement:{no_sales_stock:[{oem:'X',on_hand:0,qty_sold:0}],long_coverage_stock:[]}});assert.equal(r.replenish.length,0);assert.equal(r.clearance.length,0);
 });
+
+test('demand planning outranks static reorder settings and prevents unsupported purchase quantities',()=>{
+ const k={tier_a_fast_movers:[{oem:'A',on_hand:1,reorder_point:3,reorder_qty:8}],open_forecast_suggestions:[{oem:'B',suggested_qty:100,status:'open'}],planning:{history_first_record:'2024-01-01',coverage_risk:[{oem:'C',on_hand:10,sold_90d:120,reorder_point:5,review_qty:12},{oem:'D',on_hand:1,sold_90d:90,review_qty:null}]}};
+ const c=warehouseCandidates(k).replenish;assert.deepEqual(c.map(x=>[x.oem,x.quantity]),[['A',null],['B',null],['C',12],['D',null]]);assert.equal(new URL(purchaseReviewUrl(c[0],'warehouse-1'),'https://example.test').searchParams.has('insight_qty'),false);assert.equal(new URL(purchaseReviewUrl(c[2],'warehouse-1'),'https://example.test').searchParams.get('insight_qty'),'12');
+});

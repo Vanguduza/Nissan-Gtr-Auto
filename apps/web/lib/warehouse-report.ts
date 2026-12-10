@@ -16,6 +16,12 @@ export function warehouseCandidates(kpis:unknown):{replenish:WarehouseCandidate[
   const part=oem(r.oem),qty=number(r.suggested_qty);if(!part||qty===null||qty<=0||r.status!=='open')continue;
   const existing=replenish.get(part.toUpperCase());replenish.set(part.toUpperCase(),{oem:part,onHand:number(r.on_hand)??existing?.onHand??null,sold:existing?.sold??null,reorderPoint:existing?.reorderPoint??null,quantity:qty,reason:'An open replenishment forecast recommends this quantity. Check supplier lead time and existing orders.',kind:'replenish'});
  }
+ const planning=record(d.planning);
+ if('history_first_record' in planning){
+   // Legacy thresholds are secondary review signals. Never prefill their quantities when strategic planning is available.
+   for(const c of replenish.values()){c.quantity=null;c.reason+=' Check the demand strategy and outstanding orders; the threshold alone does not establish a purchase quantity.';}
+   for(const r of rows(planning.coverage_risk)){const part=oem(r.oem);if(!part)continue;const qty=number(r.review_qty);replenish.set(part.toUpperCase(),{oem:part,onHand:number(r.on_hand),sold:number(r.sold_90d),reorderPoint:number(r.reorder_point),quantity:qty!==null&&qty>0?qty:null,reason:'Review current coverage, demand and incoming orders. A calculated quantity is shown only where supported.',kind:'replenish'});}
+ }
  const actualMovement=Array.isArray(movement.no_sales_stock)&&Array.isArray(movement.long_coverage_stock);
  for(const r of actualMovement?[...rows(movement.no_sales_stock),...rows(movement.long_coverage_stock)]:rows(d.tier_c_slow_movers)){
   const part=oem(r.oem),onHand=number(r.on_hand),sold=number(r.qty_sold);if(!part||onHand===null||onHand<=0||replenish.has(part.toUpperCase()))continue;
