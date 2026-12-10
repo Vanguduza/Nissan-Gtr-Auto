@@ -13,7 +13,7 @@ permissions:
 jobs:
   web:
     name: Web build and browser boundaries
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       NEXT_PUBLIC_SUPABASE_URL: https://api.nissangtrauto.co.zw
       # Structural build fixture, not a deployed credential. Provider acceptance
