@@ -33,7 +33,7 @@ export async function indexPage(after:string|null,limit=10){
    const vector=await embed("title: "+s.title+" | text: "+s.document_text,image,true);
    if(!vector)throw new Error("Embedding unavailable");
    const {error:writeError}=await db.from("storefront_search_embeddings").upsert({stock_item_id:s.stock_item_id,source_key:s.source_key,source_revision:s.source_revision,model:EMBEDDING_VERSION,embedding:JSON.stringify(vector),indexed_at:new Date().toISOString()},{onConflict:"stock_item_id,source_key,model"});
-   if(writeError)throw new Error("Index write failed");
+   if(writeError){const code=typeof writeError.code==="string"&&/^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/.test(writeError.code)?writeError.code:"unknown";console.warn("storefront_embedding_write_"+code);throw new Error("Index write failed");}
    indexed++;
   }catch{
    failed++;
