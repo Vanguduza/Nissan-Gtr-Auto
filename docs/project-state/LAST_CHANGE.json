@@ -1,16 +1,28 @@
 {
-  "actor": "chatgpt",
-  "branch_at_record": "feature/storefront-integrated-release-20261210",
-  "change_id": "1a8dc97a824344f89299",
+  "actor": "ubuntu",
+  "branch_at_record": "HEAD",
+  "change_id": "c94153dc520681faa48f",
   "changed_files": [
-    "apps/web/components/guest-cart-checkout.tsx"
+    ".github/workflows/payment-security.yml",
+    "docs/migration/self-hosted-edge-additions.json",
+    "infra/nissan-workers/README.md",
+    "infra/nissan-workers/nissan-gtr-worker-refresh-zig-exchange-rate.timer",
+    "infra/nissan-workers/runner.py",
+    "scripts/tests/test_native_worker_scheduler.py",
+    "supabase/config.toml",
+    "supabase/functions/refresh-zig-exchange-rate/handler.ts",
+    "supabase/functions/refresh-zig-exchange-rate/handler_test.ts",
+    "supabase/functions/refresh-zig-exchange-rate/index.ts"
   ],
-  "diff_sha256": "1a8dc97a824344f892998d0945f059aa4266549d2c90bacc3ce9739c6d36fbfa",
+  "diff_sha256": "c94153dc520681faa48f90400b4ee7dfdf30f7f8f28b7d831803cc28c4ea2d42",
   "domains": [
-    "web"
+    "backend",
+    "ci",
+    "documentation",
+    "repository"
   ],
-  "intent": "Use provider-neutral public boolean checkout capability flag; retain server-only Paynow credential and enable checks",
-  "recorded_at_utc": "2026-12-10T09:39:25.605830+00:00",
+  "intent": "automatic-file-level-record",
+  "recorded_at_utc": "2026-12-10T09:44:14.238257+00:00",
   "schema_version": 2,
-  "source_parent": "3f42a2528d2553c6c175ce88d5641abcd8cc4312"
+  "source_parent": "b8e904557a51821e29353af95763a7bfd3204721"
 }
