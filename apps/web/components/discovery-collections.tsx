@@ -15,6 +15,7 @@ export function DiscoveryCollections(){
  setModels(preferred.flatMap(p=>{const match=all.find(m=>m.toLowerCase().includes(p));return match?[match]:[];}).filter((v,i,a)=>a.indexOf(v)===i).slice(0,8));
  }).catch(()=>{});return()=>{active=false};},[]);
  return <div className={styles.collections}>
+ {process.env.NEXT_PUBLIC_STOREFRONT_ASSISTANT_ENABLED==="1"&&<section aria-label="AI parts assistant"><header><h2>Find a part with AI</h2><Link href="/parts-assistant">Describe or upload a photo →</Link></header></section>}
  <section aria-label="Shop by maintenance task"><header><h2>Shop by maintenance task</h2><Link href="/kits">Service kits →</Link></header>
  <ul className={styles.track}>{tasks.map(({title,cat,Icon})=><li key={cat}><Link href={"/shop?cat="+cat}><Icon size={27} aria-hidden/><strong>{title}</strong><small>Explore parts →</small></Link></li>)}</ul></section>
  {models.length>0&&<section aria-label="Shop by Nissan model"><header><h2>Shop by Nissan model</h2><Link href="/vehicle">All vehicles →</Link></header>

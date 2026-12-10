@@ -1,31 +1,18 @@
 {
   "actor": "chatgpt",
   "branch_at_record": "feature/storefront-intelligence-main-20261210",
-  "change_id": "f6c30ce08ba825dfd298",
+  "change_id": "7d0d3dc9af9d92468b37",
   "changed_files": [
-    "apps/web/app/(storefront)/parts-assistant/assistant.module.css",
-    "apps/web/app/(storefront)/parts-assistant/page.tsx",
-    "docs/migration/self-hosted-edge-additions.json",
-    "scripts/check_edge_bundles.py",
-    "scripts/check_edge_inventory.py",
-    "scripts/verify-database-baseline.py",
-    "supabase/config.toml",
-    "supabase/functions/_shared/ai_provider.ts",
-    "supabase/functions/storefront-assistant/contract.ts",
-    "supabase/functions/storefront-assistant/contract_test.ts",
-    "supabase/functions/storefront-assistant/index.ts",
-    "supabase/migrations/20261210080319_storefront_assistant_quota.sql",
-    "supabase/tests/storefront_assistant_quota_smoke.sql"
+    ".github/workflows/payment-security.yml",
+    "apps/web/components/discovery-collections.tsx"
   ],
-  "diff_sha256": "f6c30ce08ba825dfd298043c74db1dc833a08791bd2c68875f8a63e2d169d0aa",
+  "diff_sha256": "7d0d3dc9af9d92468b37f7112cec82dac0d12a2b450f0c128bc0c5d6493b79d7",
   "domains": [
-    "backend",
-    "documentation",
-    "repository",
+    "ci",
     "web"
   ],
-  "intent": "Reapply assistant changes to qualified live storefront preserving canonical ledger ancestry",
-  "recorded_at_utc": "2026-12-10T08:24:35.821732+00:00",
+  "intent": "Qualify assistant contract and gate homepage discovery until provider activation",
+  "recorded_at_utc": "2026-12-10T08:27:06.525709+00:00",
   "schema_version": 2,
-  "source_parent": "714a3eee9dfb4e8447772898a776e2d6bf090682"
+  "source_parent": "01f3a7ef140e2a461f60c48a709b226356989e43"
 }
