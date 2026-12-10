@@ -251,3 +251,69 @@ Deno.test("wrong or unknown linked account is held before admission", async () =
     equal(m.calls.map((c) => c.method), ["GET"]);
   }
 });
+
+Deno.test("stalled provider response body holds before submission", async () => {
+  let cancelled = false;
+  const m = mock({
+    "/api/sessions/test": new Response(
+      new ReadableStream({
+        cancel() {
+          cancelled = true;
+        },
+      }),
+    ),
+  });
+  const keepAlive = setTimeout(() => {}, 1000);
+  try {
+    equal(
+      (await submitWahaCandidate(cfg, intent, m.http, async () => true, 30))
+        .disposition,
+      "hold",
+    );
+    equal(m.calls.length, 1);
+    equal(cancelled, true);
+  } finally {
+    clearTimeout(keepAlive);
+  }
+});
+Deno.test("late admission cannot initiate a submission", async () => {
+  const m = mock();
+  let release: (value: boolean) => void = () => {};
+  const pending = new Promise<boolean>((resolve) => {
+    release = resolve;
+  });
+  const keepAlive = setTimeout(() => {}, 1000);
+  try {
+    equal(
+      (await submitWahaCandidate(cfg, intent, m.http, () => pending, 50))
+        .disposition,
+      "hold",
+    );
+    release(true);
+    await Promise.resolve();
+    equal(m.calls.filter((c) => c.method === "POST").length, 0);
+  } finally {
+    release(false);
+    clearTimeout(keepAlive);
+  }
+});
+Deno.test("stalled submission is uncertain and never retried", async () => {
+  const m = mock();
+  let sends = 0;
+  const http: HttpClient = (url, init) => {
+    if (init.method !== "POST") return m.http(url, init);
+    sends++;
+    return new Promise<Response>(() => {});
+  };
+  const keepAlive = setTimeout(() => {}, 1000);
+  try {
+    equal(
+      (await submitWahaCandidate(cfg, intent, http, async () => true, 100))
+        .disposition,
+      "uncertain",
+    );
+    equal(sends, 1);
+  } finally {
+    clearTimeout(keepAlive);
+  }
+});

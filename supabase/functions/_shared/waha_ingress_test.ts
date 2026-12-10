@@ -1,4 +1,4 @@
-import { acceptWahaWebhook } from "./waha_ingress.ts";
+import { acceptWahaWebhook, createWahaWebhookHandler } from "./waha_ingress.ts";
 import { MAX_WAHA_EVENT_BODY, type WahaEvent } from "./waha_event.ts";
 const cfg = {
   key: "synthetic-ingress-test-key-not-a-credential",
@@ -184,4 +184,68 @@ Deno.test("signed message from a different linked account never reaches the sink
   );
   equal(response.status, 204);
   equal(writes, 0);
+});
+
+Deno.test("stalled body times out without persistence", async () => {
+  let cancelled = false;
+  const stream = new ReadableStream<Uint8Array>({
+    cancel() {
+      cancelled = true;
+    },
+  });
+  const keepAlive = setTimeout(() => {}, 1000);
+  try {
+    const response = await acceptWahaWebhook(
+      new Request("https://fixture.invalid", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: stream,
+      }),
+      cfg,
+      () => {
+        throw Error("unexpected persistence");
+      },
+      now,
+      30,
+    );
+    equal(response.status, 408);
+    equal(cancelled, true);
+  } finally {
+    clearTimeout(keepAlive);
+  }
+});
+Deno.test("timed-out persistence retains capacity until actual settlement", async () => {
+  let release: (result: "stored") => void = () => {};
+  const pending = new Promise<"stored">((resolve) => {
+    release = resolve;
+  });
+  let writes = 0;
+  const handler = createWahaWebhookHandler(
+    cfg,
+    async (_event, signal) => {
+      writes++;
+      if (writes === 1) {
+        equal(signal.aborted, false);
+        return await pending;
+      }
+      return "stored";
+    },
+    1,
+    100,
+  );
+  const event = { ...envelope, timestamp: Date.now() };
+  const keepAlive = setTimeout(() => {}, 2000);
+  try {
+    equal((await handler(await request(event))).status, 503);
+    equal(writes, 1);
+    equal((await handler(await request(event))).status, 503);
+    equal(writes, 1);
+    release("stored");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    equal((await handler(await request(event))).status, 204);
+    equal(writes, 2);
+  } finally {
+    release("stored");
+    clearTimeout(keepAlive);
+  }
 });

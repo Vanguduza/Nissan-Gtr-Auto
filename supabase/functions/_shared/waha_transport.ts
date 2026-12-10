@@ -4,6 +4,7 @@ import {
   validWahaIdentity,
   type WahaIdentity,
 } from "./waha_identity.ts";
+import { withinDeadline } from "./waha_deadline.ts";
 export type WahaConfig = Readonly<
   { origin: string; apiKey: string } & WahaIdentity
 >;
@@ -39,9 +40,9 @@ function record(v: unknown): Record<string, unknown> {
   }
   return v as Record<string, unknown>;
 }
-async function readObject(response: Response) {
+async function readObject(response: Response, signal: AbortSignal) {
   if (!response.ok || !response.body) {
-    await response.body?.cancel();
+    void response.body?.cancel().catch(() => {});
     throw Error("Response unavailable");
   }
   const reader = response.body.getReader();
@@ -49,7 +50,7 @@ async function readObject(response: Response) {
   let size = 0, json = "";
   try {
     while (true) {
-      const { done, value } = await reader.read();
+      const { done, value } = await withinDeadline(reader.read(), signal);
       if (done) break;
       size += value.byteLength;
       if (size > MAX_RESPONSE) throw Error("Response too large");
@@ -57,7 +58,7 @@ async function readObject(response: Response) {
     }
     return record(JSON.parse(json + decoder.decode()));
   } finally {
-    await reader.cancel().catch(() => {});
+    void reader.cancel().catch(() => {});
     reader.releaseLock();
   }
 }
@@ -127,6 +128,7 @@ export async function submitWahaCandidate(
   intent: WahaIntent,
   http: HttpClient,
   admit: () => Promise<boolean>,
+  timeoutMs = 15000,
 ): Promise<WahaResult> {
   let attempted = false;
   try {
@@ -141,16 +143,21 @@ export async function submitWahaCandidate(
       "X-Api-Key": cfg.apiKey,
       "Content-Type": "application/json",
     };
-    const signal = AbortSignal.timeout(15000);
-    const get = async (path: string) =>
-      readObject(
-        await http(url.origin + path, {
-          headers,
-          signal,
-          method: "GET",
-          redirect: "error",
-        }),
-      );
+    if (
+      !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000
+    ) throw Error("Invalid transport timeout");
+    const signal = AbortSignal.timeout(timeoutMs);
+    const exchange = async (path: string, init: RequestInit) => {
+      if (signal.aborted) throw Error("Operation deadline exceeded");
+      const pending = http(url.origin + path, { ...init, signal });
+      // If an injected client ignores cancellation, discard any late response.
+      void pending.then((response) => {
+        if (signal.aborted) void response.body?.cancel().catch(() => {});
+      }, () => {});
+      return readObject(await withinDeadline(pending, signal), signal);
+    };
+    const get = (path: string) =>
+      exchange(path, { headers, method: "GET", redirect: "error" });
     const sessionPath = "/api/sessions/" + cfg.session;
     const state = await get(sessionPath);
     if (
@@ -172,22 +179,19 @@ export async function submitWahaCandidate(
       return { disposition: "hold", reason: "PREFLIGHT_EXPIRED" };
     }
     // Consume the durable one-use admission after health checks, not before them.
-    if (await admit() !== true) {
+    if (await withinDeadline(admit(), signal) !== true) {
       return { disposition: "hold", reason: "ADMISSION_NOT_CONFIRMED" };
     }
     if (signal.aborted) {
       return { disposition: "hold", reason: "PREFLIGHT_EXPIRED" };
     }
     attempted = true;
-    const response = await readObject(
-      await http(url.origin + request.path, {
-        headers,
-        signal,
-        method: "POST",
-        redirect: "error",
-        body: JSON.stringify(request.body),
-      }),
-    );
+    const response = await exchange(request.path, {
+      headers,
+      method: "POST",
+      redirect: "error",
+      body: JSON.stringify(request.body),
+    });
     const id = response.id;
     if (typeof id !== "string" || !id.trim() || id.length > 512) {
       throw Error("Missing message id");
