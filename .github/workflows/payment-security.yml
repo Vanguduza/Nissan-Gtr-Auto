@@ -74,7 +74,7 @@ jobs:
       - name: Qualify storefront assistant request contract
         run: |
           deno check --config supabase/functions/deno.json --frozen supabase/functions/storefront-assistant/index.ts
-          deno test --config supabase/functions/deno.json --frozen supabase/functions/storefront-assistant/contract_test.ts
+          deno test --config supabase/functions/deno.json --frozen --allow-env supabase/functions/storefront-assistant/contract_test.ts supabase/functions/storefront-assistant/handler_test.ts
       - name: Compile checksum-bound Edge release candidate
         shell: bash
         run: |

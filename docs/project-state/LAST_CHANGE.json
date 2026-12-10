@@ -1,17 +1,20 @@
 {
-  "actor": "ubuntu",
-  "branch_at_record": "fix/paynow-systemd-credentials-20261210",
-  "change_id": "677056e00e5b90f6919b",
+  "actor": "chatgpt",
+  "branch_at_record": "test/storefront-assistant-final-20261210",
+  "change_id": "ee766b22a538e9563835",
   "changed_files": [
-    "infra/nissan-workers/runner.py",
-    "scripts/tests/test_native_worker_scheduler.py"
+    ".github/workflows/payment-security.yml",
+    "supabase/functions/storefront-assistant/handler.ts",
+    "supabase/functions/storefront-assistant/handler_test.ts",
+    "supabase/functions/storefront-assistant/index.ts"
   ],
-  "diff_sha256": "677056e00e5b90f6919b4b30671667571219bfb27882bc53771ac4a589a4985f",
+  "diff_sha256": "ee766b22a538e95638353249500c35414adf7965c9918b278c5760e4351ab6af",
   "domains": [
-    "repository"
+    "backend",
+    "ci"
   ],
-  "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-10T09:30:54.013251+00:00",
+  "intent": "Integrate assistant handler tests on current main preserving Paynow and worker improvements",
+  "recorded_at_utc": "2026-12-10T09:36:29.996550+00:00",
   "schema_version": 2,
-  "source_parent": "3ce73413e8c80889086061830599920261ba0edd"
+  "source_parent": "8741fcf8f3504d6d3ed52f11998e48b800e6f023"
 }
