@@ -1,21 +1,24 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "b897273be0442a529ff9",
+  "change_id": "0777d8c20307051e886a",
   "changed_files": [
-    ".github/workflows/hybrid-waha-regression.yml",
+    "apps/web/components/bi-explorer.tsx",
+    "apps/web/components/bi-forecast.tsx",
     "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
-    "supabase/tests/run_waha_postgrest_lifecycle.sh",
-    "supabase/tests/waha_edge_postgrest_lifecycle.ts"
+    "packages/shared/src/bi-models.test.ts",
+    "packages/shared/src/bi-models.ts",
+    "tests/staff/backend-fixture.mjs",
+    "tests/staff/staff-reconciliation.spec.ts"
   ],
-  "diff_sha256": "b897273be0442a529ff99ea74c0d5850ba4ebf2b3b0d2b2fd1863b1f03d2a173",
+  "diff_sha256": "0777d8c20307051e886ad9b2c869883895ec31b11c3d1f5ef5a32bc49e8ef346",
   "domains": [
-    "backend",
-    "ci",
-    "documentation"
+    "documentation",
+    "repository",
+    "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-11T10:24:42.788671+00:00",
+  "recorded_at_utc": "2026-12-11T10:25:14.145403+00:00",
   "schema_version": 2,
-  "source_parent": "191fd8fcc9a6a49397a70ba608f7f919dcfdfbbb"
+  "source_parent": "4e2e27628af9582bb6226020e16f5a42be989722"
 }

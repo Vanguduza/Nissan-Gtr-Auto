@@ -289,3 +289,20 @@ test("staff can review distinct WhatsApp product-match conversations", async ({ 
   await page.getByLabel("Activity period").selectOption("7");
   await expect(page.getByText("No product matches in this period.")).toBeVisible();
 });
+
+
+test('extended monthly history enables annual forecast through the governed explorer',async({page})=>{
+ await login(page,'admin','/staff/intelligence');
+ await page.getByRole('button',{name:/^Business intelligence/}).first().click();
+ await page.getByRole('button',{name:'Open data explorer',exact:true}).click();
+ await expect(page.getByLabel('Dataset',{exact:true})).toHaveValue('invoices');
+ await page.getByLabel('Analysis from',{exact:true}).fill('2025-01-01');
+ await page.getByLabel('Analysis to',{exact:true}).fill('2025-12-31');
+ await page.getByLabel('Month',{exact:true}).check();
+ await page.getByRole('button',{name:'Run custom query',exact:true}).click();
+ await page.getByRole('button',{name:'Open forecast',exact:true}).click();
+ await page.getByRole('button',{name:'Load multi-year history',exact:true}).click();
+ await expect(page.getByText('Extended historical results loaded.',{exact:true})).toBeVisible();
+ await expect(page.getByText('Annual seasonal pattern',{exact:true})).toBeVisible();
+ await expect(page.getByText(/36 observed periods/)).toBeVisible();
+});
