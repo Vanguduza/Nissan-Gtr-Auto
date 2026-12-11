@@ -1,5 +1,6 @@
 import { StaffNav } from "@/components/staff-nav";
 import { StaffChatPanel } from "@/components/staff-chat-panel";
+import { WahaStaffInbox } from "@/components/waha-staff-inbox";
 import { iconSizeMd, iconStroke, MessageCircle } from "@/components/icons";
 import styles from "@/components/account.module.css";
 
@@ -23,6 +24,7 @@ export default function StaffChatPage() {
         </header>
         <div className={styles.pageBody}>
           <StaffChatPanel />
+          {process.env.WAHA_STAFF_INBOX_ENABLED === "true" && <WahaStaffInbox />}
         </div>
       </div>
     </div>

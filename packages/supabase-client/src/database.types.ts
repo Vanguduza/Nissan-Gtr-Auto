@@ -12658,6 +12658,34 @@ export type Database = {
       }
     }
     Functions: {
+      list_gtr_waha_support_conversations: {
+        Args: { p_limit?: number }
+        Returns: {
+          id: string
+          contact_suffix: string
+          last_message_at: string
+          assigned_to: string | null
+          ownership_version: number
+        }[]
+      }
+      list_gtr_waha_support_messages: {
+        Args: { p_conversation_id: string; p_limit?: number }
+        Returns: {
+          received_at: string
+          message_text: string
+          draft_kind: string | null
+          draft_text: string | null
+        }[]
+      }
+      set_gtr_waha_support_ownership: {
+        Args: {
+          p_conversation_id: string
+          p_expected_version: number
+          p_take_over: boolean
+        }
+        Returns: number | null
+      }
+
       _adjust_consignment_level: {
         Args: {
           p_currency: Database["public"]["Enums"]["currency_code"]

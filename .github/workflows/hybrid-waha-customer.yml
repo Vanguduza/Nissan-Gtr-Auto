@@ -1,12 +1,22 @@
-name: WAHA customer receipt candidate
+name: WAHA web integration checks
 on:
   push:
-    branches: [feat/hybrid-waha-transport-20261210]
+    branches: [feat/hybrid-waha-transport-20261210, feat/omnichannel-customer-service-20261211]
     paths:
       - 'apps/web/components/order-detail.tsx'
       - 'apps/web/components/order-whatsapp-receipt.tsx'
       - 'apps/web/lib/waha-receipt-status.ts'
       - 'apps/web/tests/waha-receipt-status.test.ts'
+      - 'apps/web/components/waha-staff-inbox.tsx'
+      - 'apps/web/app/(staff)/staff/chat/page.tsx'
+      - 'packages/supabase-client/src/database.types.ts'
+      - '.github/workflows/hybrid-waha-customer.yml'
+  pull_request:
+    paths:
+      - 'apps/web/components/order-whatsapp-receipt.tsx'
+      - 'apps/web/components/waha-staff-inbox.tsx'
+      - 'apps/web/app/(staff)/staff/chat/page.tsx'
+      - 'packages/supabase-client/src/database.types.ts'
       - '.github/workflows/hybrid-waha-customer.yml'
   workflow_dispatch:
 permissions:

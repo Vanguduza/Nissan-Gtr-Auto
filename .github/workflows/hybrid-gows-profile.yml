@@ -1,7 +1,7 @@
 name: GOWS offline runtime profile
 on:
   push:
-    branches: [feat/hybrid-waha-transport-20261210]
+    branches: [feat/hybrid-waha-transport-20261210, feat/omnichannel-customer-service-20261211]
     paths:
       - 'services/whatsapp-runtime-profile/**'
       - '.github/workflows/hybrid-gows-profile.yml'

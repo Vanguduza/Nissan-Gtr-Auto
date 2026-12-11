@@ -1,24 +1,31 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "b9c1270d1b36e33c390b",
+  "change_id": "97b0271c07c9c4955190",
   "changed_files": [
-    ".github/workflows/hybrid-waha-regression.yml",
+    ".github/workflows/hybrid-gows-profile.yml",
+    ".github/workflows/hybrid-waha-customer.yml",
+    "apps/web/app/(staff)/staff/chat/page.tsx",
+    "apps/web/components/waha-staff-inbox.tsx",
+    "docs/migration/self-hosted-edge-additions.json",
     "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
-    "supabase/migrations/20261211074200_waha_receipt_cancel_admission_boundary.sql",
+    "packages/supabase-client/src/database.types.ts",
+    "services/whatsapp-runtime-profile/Dockerfile",
+    "supabase/migrations/20261211075200_waha_staff_conversation_ownership.sql",
     "supabase/tests/run_waha_postgrest_lifecycle.sh",
-    "supabase/tests/waha_customer_receipt_status_seed.sql",
     "supabase/tests/waha_postgrest_lifecycle.py",
     "supabase/tests/waha_receipt_route_schema_fixture.sql"
   ],
-  "diff_sha256": "b9c1270d1b36e33c390be1954c41954bbbb6f45c2c05a58655b1a3d6a96a396f",
+  "diff_sha256": "97b0271c07c9c49551906f7a58f1c8c36dbe99d375758ae4887d8c5b8a7b6530",
   "domains": [
     "backend",
     "ci",
-    "documentation"
+    "documentation",
+    "repository",
+    "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-11T07:46:54.916384+00:00",
+  "recorded_at_utc": "2026-12-11T07:56:09.619747+00:00",
   "schema_version": 2,
-  "source_parent": "cdbfd95fae0be58b2eeb039633b360cd1e7e39d4"
+  "source_parent": "beed8024a01c1f8e2be7c9472c6a7e51599e2213"
 }

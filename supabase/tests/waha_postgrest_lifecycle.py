@@ -66,6 +66,9 @@ def test(base, secret):
     other = fixture_jwt(secret, "authenticated", sub=OTHER_CUSTOMER)
     anonymous = fixture_jwt(secret, "authenticated", sub=OWNER, is_anonymous=True)
     service = fixture_jwt(secret, "service_role")
+    staff_id = "00000000-0000-4000-8000-000000000041"
+    staff = fixture_jwt(secret, "authenticated", sub=staff_id, fixture_staff_role="sales")
+    colleague = fixture_jwt(secret, "authenticated", sub="00000000-0000-4000-8000-000000000042", fixture_staff_role="warehouse")
     invoice = {"p_invoice_id": INVOICE}
     outbox = {"p_outbox_id": OUTBOX}
 
@@ -105,9 +108,28 @@ def test(base, secret):
     print("PASS customer cannot access draft inbox")
     equal("worker receives exact inbound message", rpc(base, "next_gtr_waha_support_event", BINDING, service), message)
     draft = {**BINDING, "p_event_key": message["key"], "p_kind": "handoff", "p_text": "Synthetic draft"}
+    rpc(base, "list_gtr_waha_support_conversations", {}, owner, expected_status=403)
+    print("PASS customer cannot access staff conversations")
+    conversations = rpc(base, "list_gtr_waha_support_conversations", {}, staff)
+    equal("staff receives one unlinked conversation", len(conversations), 1)
+    thread = conversations[0]
+    equal("staff contact display is masked", thread["contact_suffix"], "123")
+    thread_id = {"p_conversation_id": thread["id"]}
+    messages = rpc(base, "list_gtr_waha_support_messages", thread_id, staff)
+    equal("staff receives exact inbound content", messages[0]["message_text"], message["text"])
+    takeover = {**thread_id, "p_expected_version": thread["ownership_version"], "p_take_over": True}
+    equal("staff takes ownership", rpc(base, "set_gtr_waha_support_ownership", takeover, staff), 2)
+    equal("stale version cannot take ownership", rpc(base, "set_gtr_waha_support_ownership", takeover, staff), None)
+    release = {**takeover, "p_expected_version": 2, "p_take_over": False}
+    equal("other staff cannot release assignment", rpc(base, "set_gtr_waha_support_ownership", release, colleague), None)
+    equal("human ownership pauses draft selection", rpc(base, "next_gtr_waha_support_event", BINDING, service), None)
+    equal("draft already in progress is suppressed", rpc(base, "store_gtr_waha_support_draft", draft, service), "conflict")
+    equal("assigned staff can restore draft processing", rpc(base, "set_gtr_waha_support_ownership", release, staff), 3)
     equal("review draft persisted", rpc(base, "store_gtr_waha_support_draft", draft, service), "stored")
     equal("draft replay deduplicated", rpc(base, "store_gtr_waha_support_draft", draft, service), "duplicate")
     equal("drafted event no longer queued", rpc(base, "next_gtr_waha_support_event", BINDING, service), None)
+    messages = rpc(base, "list_gtr_waha_support_messages", thread_id, staff)
+    equal("staff can review the saved draft", messages[0]["draft_text"], draft["p_text"])
 
 
 if __name__ == "__main__":

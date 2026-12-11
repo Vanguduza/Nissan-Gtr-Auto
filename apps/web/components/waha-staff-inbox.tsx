@@ -1,0 +1,225 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import type { Database } from "@gtr/supabase-client";
+import { useStaffAuth } from "@/components/staff-auth-context";
+import { createWebClient } from "@/lib/supabase";
+import styles from "@/components/chat.module.css";
+
+type Rpcs = Database["public"]["Functions"];
+type Conversation =
+  Rpcs["list_gtr_waha_support_conversations"]["Returns"][number];
+type Message = Rpcs["list_gtr_waha_support_messages"]["Returns"][number];
+
+export function WahaStaffInbox() {
+  const userId = useStaffAuth()?.userId;
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [refresh, setRefresh] = useState(0);
+  const [listLoading, setListLoading] = useState(true);
+  const [messageLoading, setMessageLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [listError, setListError] = useState("");
+  const [messageError, setMessageError] = useState("");
+  const [ownershipFeedback, setOwnershipFeedback] = useState("");
+
+  useEffect(() => {
+    const client = createWebClient();
+    if (!client || !userId) return;
+    const request = new AbortController();
+    void (async () => {
+      setListLoading(true);
+      setListError("");
+      const result = await client.rpc("list_gtr_waha_support_conversations", {
+        p_limit: 50,
+      }).abortSignal(request.signal);
+      if (request.signal.aborted) return;
+      setListLoading(false);
+      if (result.error) {
+        setConversations([]);
+        setListError("The WhatsApp inbox is unavailable.");
+        return;
+      }
+      setConversations(result.data ?? []);
+    })();
+    return () => request.abort();
+  }, [refresh, userId]);
+
+  useEffect(() => {
+    const client = createWebClient();
+    if (!client || !userId || !selectedId) return;
+    const request = new AbortController();
+    void (async () => {
+      setMessageLoading(true);
+      setMessageError("");
+      const result = await client.rpc("list_gtr_waha_support_messages", {
+        p_conversation_id: selectedId,
+        p_limit: 50,
+      }).abortSignal(request.signal);
+      if (request.signal.aborted) return;
+      setMessageLoading(false);
+      if (result.error) {
+        setMessages([]);
+        setMessageError("The conversation could not be loaded.");
+        return;
+      }
+      setMessages([...(result.data ?? [])].reverse());
+    })();
+    return () => request.abort();
+  }, [refresh, selectedId, userId]);
+
+  const selected = conversations.find((item) => item.id === selectedId);
+  const ownedByMe = selected?.assigned_to === userId;
+  async function changeOwnership(takeOver: boolean) {
+    const client = createWebClient();
+    if (!client || !selected || busy) return;
+    setBusy(true);
+    setOwnershipFeedback("");
+    try {
+      const result = await client.rpc("set_gtr_waha_support_ownership", {
+        p_conversation_id: selected.id,
+        p_expected_version: selected.ownership_version,
+        p_take_over: takeOver,
+      });
+      setOwnershipFeedback(
+        result.error || result.data === null
+          ? "Ownership could not be changed. The inbox has been refreshed."
+          : takeOver
+          ? "You took over this conversation. Draft processing is paused."
+          : "Draft processing resumed.",
+      );
+      setRefresh((previous) => previous + 1);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!userId) return null;
+  return (
+    <section aria-label="WhatsApp support">
+      <div className={styles.threadBar}>
+        <h2 className={styles.threadBarTitle}>WhatsApp support</h2>
+        <button
+          type="button"
+          className={styles.actionBtn}
+          disabled={listLoading || messageLoading || busy}
+          onClick={() => setRefresh((previous) => previous + 1)}
+        >
+          Refresh
+        </button>
+      </div>
+      <div className={styles.layout}>
+        <aside
+          className={styles.sidebar}
+          aria-label="WhatsApp conversations"
+          aria-busy={listLoading}
+        >
+          {listLoading && !conversations.length
+            ? <p className={styles.emptyList}>Loading conversations…</p>
+            : !listError && !conversations.length
+            ? <p className={styles.emptyList}>No WhatsApp conversations.</p>
+            : (
+              <ul className={styles.threadList}>
+                {conversations.map((item) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      className={item.id === selectedId
+                        ? styles.threadItemActive
+                        : styles.threadItem}
+                      aria-pressed={item.id === selectedId}
+                      disabled={busy}
+                      onClick={() => {
+                        if (item.id === selectedId) return;
+                        setMessages([]);
+                        setMessageError("");
+                        setMessageLoading(true);
+                        setOwnershipFeedback("");
+                        setSelectedId(item.id);
+                      }}
+                    >
+                      <span className={styles.threadTitle}>
+                        Contact ending {item.contact_suffix}
+                      </span>
+                      <span className={styles.threadMeta}>
+                        {item.assigned_to === userId
+                          ? "Assigned to you"
+                          : item.assigned_to
+                          ? "Assigned"
+                          : "Ready for review"}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+        </aside>
+        <div className={styles.main} aria-busy={messageLoading}>
+          {selected
+            ? (
+              <>
+                <div className={styles.threadBar}>
+                  <h3 className={styles.threadBarTitle}>
+                    Contact ending {selected.contact_suffix}
+                  </h3>
+                  {(!selected.assigned_to || ownedByMe) && (
+                    <button
+                      type="button"
+                      className={styles.actionBtn}
+                      disabled={busy || listLoading}
+                      onClick={() => void changeOwnership(!ownedByMe)}
+                    >
+                      {ownedByMe ? "Resume draft processing" : "Take over"}
+                    </button>
+                  )}
+                </div>
+                {ownershipFeedback && (
+                  <p role="status" className={styles.muted}>
+                    {ownershipFeedback}
+                  </p>
+                )}
+                <div className={styles.bubbles}>
+                  {messageLoading && !messages.length && (
+                    <p role="status">Loading messages…</p>
+                  )}
+                  {messages.map((message, index) => (
+                    <article
+                      key={message.received_at + "/" + index}
+                      className={styles.bubbleRow}
+                    >
+                      <div className={`${styles.bubble} ${styles.bubbleOther}`}>
+                        {message.message_text}
+                      </div>
+                      <time
+                        dateTime={message.received_at}
+                        className={styles.bubbleMeta}
+                      >
+                        {new Date(message.received_at).toLocaleString()}
+                      </time>
+                      {message.draft_text && (
+                        <div
+                          className={`${styles.bubble} ${styles.bubbleSystem}`}
+                        >
+                          <strong>Review draft</strong>
+                          <div>{message.draft_text}</div>
+                        </div>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              </>
+            )
+            : (
+              <p className={styles.mainEmpty}>
+                Select a WhatsApp conversation to review.
+              </p>
+            )}
+        </div>
+      </div>
+      {(listError || messageError) && (
+        <p role="alert" className={styles.error}>{listError || messageError}</p>
+      )}
+    </section>
+  );
+}
