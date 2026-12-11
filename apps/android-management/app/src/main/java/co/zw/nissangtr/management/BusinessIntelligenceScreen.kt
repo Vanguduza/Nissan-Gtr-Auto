@@ -139,8 +139,40 @@ private fun BiSpecialistReport(skill: BiSkill, raw: JsonObject) {
         listOf("fast_unit_movers" to "Fast-moving items", "no_sales_stock" to "Stocked items with no sales", "long_coverage_stock" to "Long coverage", "reorder_candidates" to "Reorder review").forEach { (key, title) ->
             BiWarehouseRows(title, movement[key], listOf("oem", "qty_sold", "on_hand", "indicative_cover_days", "reorder_point"))
         }
-        listOf("demand_growth" to "Demand growth", "demand_decline" to "Demand decline", "seasonal_watch" to "Seasonal evidence", "coverage_risk" to "Coverage risk", "purchase_pipeline" to "Incoming purchases", "aged_stock" to "Aged inventory", "stocking_patterns" to "Stocking patterns").forEach { (key, title) ->
-            BiWarehouseRows(title, planning[key], listOf("oem", "description", "on_hand", "sold_90d", "review_qty", "reason", "coverage_days", "change_pct", "incoming_qty"))
+        ShopStaffPanel(title = "Demand and stocking strategy") {
+            BiLabelValue("First recorded sale", biValue(planning["history_first_record"]))
+            BiLabelValue("Items with 90-day history", biValue(planning["history_eligible_count"]))
+            BiLabelValue("Items with seasonal evidence", biValue(planning["seasonal_eligible_count"]))
+            BiLabelValue("Items with measured lead time", biValue(planning["lead_eligible_count"]))
+            Text("Posted gross physical-item sales assigned to this warehouse. Stock and incoming orders are current snapshots. Missing history, returns and stockouts can affect interpretation.", style = MaterialTheme.typography.bodySmall)
+            if (biEvidenceNumber(planning["history_eligible_count"]) == 0.0) Text("No reliable 90-day demand rates yet. Use existing stock records and confirmed orders rather than extrapolating a few sales.")
+        }
+        ShopStaffPanel(title = "Monthly demand history") {
+            Text("Full calendar months only. Missing history is not zero.", style = MaterialTheme.typography.bodySmall)
+            val months = biArray(planning["monthly_units"]).mapNotNull { it as? JsonObject }.takeLast(24)
+            val peak = maxOf(1.0, months.mapNotNull { biEvidenceNumber(it["units"]) }.filter { it >= 0 }.maxOrNull() ?: 0.0)
+            if (months.isEmpty()) Text("No monthly demand history was returned.")
+            months.forEach { month ->
+                val n = biEvidenceNumber(month["units"])
+                BiLabelValue(biValue(month["month"]).take(7), if (n == null) "Not available" else "${biEvidenceNumberText(n)} units")
+                if (n != null && n >= 0) LinearProgressIndicator(progress = (n/peak).toFloat(), modifier = Modifier.fillMaxWidth())
+            }
+        }
+        BiWarehousePlanning.sections.forEach { section ->
+            ShopStaffPanel(title = section.title) {
+                Text(section.note, style = MaterialTheme.typography.bodySmall)
+                if (section.key == "seasonal_watch" && biEvidenceNumber(planning["seasonal_eligible_count"]) == 0.0) Text("Insufficient history to identify recurring seasonal demand.")
+                val evidence = section.displayRows(planning)
+                if (evidence.isEmpty()) Text("No supported candidates were returned.")
+                evidence.forEach { row ->
+                    HorizontalDivider()
+                    section.columns.forEach { (field, label) -> BiLabelValue(label, BiWarehousePlanning.value(row, field)) }
+                    if (section.key == "stocking_patterns") Text(BiWarehousePlanning.stockingAdvice(row))
+                }
+            }
+        }
+        ShopStaffPanel(title = "Before making changes") {
+            Text("Review the existing procurement or pricing workflow. Confirm part number, supplier, quantities, current margin and incoming orders. No purchasing or pricing change has been applied by this analysis.")
         }
         return
     }
