@@ -140,6 +140,32 @@ class SupabaseRpcClient(
         )
     }
 
+    override suspend fun biRpc(operation: BiOperation, args: JsonObject): JsonElement {
+        check(isSignedIn()) { "Staff sign-in required." }
+        return client.postgrest.rpc(operation.rpcName, args).decodeAs<JsonElement>()
+    }
+
+    override suspend fun biSpecialist(skill: BiSkill, period: BiPeriod, warehouseId: String?, question: String?, previous: List<String>): JsonObject {
+        check(isSignedIn()) { "Staff sign-in required." }
+        require(skill != BiSkill.WAREHOUSE || !warehouseId.isNullOrBlank()) { "Select a warehouse." }
+        require(question == null || question.trim().length in 1..600) { "Enter a short business question." }
+        val response = client.functions.invoke(if (skill == BiSkill.WAREHOUSE) "stores-insights" else "analytics-insights") {
+            setBody(buildJsonObject {
+                put("from", period.from); put("to", period.to)
+                if (skill == BiSkill.WAREHOUSE) {
+                    put("warehouse_id", warehouseId!!); put("run_abc", false); put("include_directives", false)
+                } else { put("skill", skill.id); put("include_narrative", true) }
+                if (question != null) put("followup", buildJsonObject {
+                    put("question", question.trim()); put("previous_questions", buildJsonArray { previous.takeLast(3).forEach { add(JsonPrimitive(it)) } })
+                })
+            })
+        }
+        check(response.status.value in 200..299) { "Specialist request failed." }
+        val result = Json.parseToJsonElement(response.bodyAsText()) as? JsonObject ?: error("Invalid specialist response.")
+        check(if (question != null) result["answer"] is JsonObject else if (skill == BiSkill.WAREHOUSE) result["kpis"] is JsonObject else result["report"] is JsonObject) { "Specialist evidence unavailable." }
+        return result
+    }
+
     override suspend fun clockAttendance(
         employeeId: String,
         eventType: AttendanceEventType,
