@@ -1,14 +1,19 @@
 package co.zw.nissangtr.management
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import co.zw.nissangtr.management.rpc.*
 import co.zw.nissangtr.ui.shop.ShopStaffPanel
 import co.zw.nissangtr.ui.shop.ShopStaffScreen
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 import java.time.LocalDate
@@ -39,32 +44,86 @@ private fun BiLabelValue(label: String, value: String) {
 private fun BiResultCard(raw: JsonElement?, onDrill: ((JsonObject) -> Unit)? = null) {
     val result = BiDisplayResult.parse(raw)
     if (result == null) { Text("A valid analytical result was not returned."); return }
+    val metadata = biObject(raw)
+    val combined = biBool(metadata["combined"])
+    var chartMetric by remember(raw) { mutableStateOf(result.metrics.first()) }
+    var showDetails by remember(raw) { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pendingCsv by remember { mutableStateOf<String?>(null) }
+    var exportMessage by remember { mutableStateOf<String?>(null) }
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        val csv = pendingCsv; pendingCsv = null
+        if (uri != null && csv != null) {
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(csv.toByteArray(Charsets.UTF_8)) } ?: error("Cannot write document") }
+                    exportMessage = "Displayed results exported."
+                } catch (e: CancellationException) { throw e } catch (_: Exception) { exportMessage = "Export failed. Check the selected document location." }
+            }
+        }
+    }
+    fun metricLabel(metric: String) = biString(biObject(result.definitions[metric])["label"]) ?: biTitle(metric)
     ShopStaffPanel(title = result.title) {
         Text("Source: ${result.source}", style = MaterialTheme.typography.bodySmall)
+        Text(if (biBool(metadata["snapshot"])) "Current snapshot as of ${biEvidenceDate(metadata["as_of"])} (Harare)." else "Period: ${biEvidenceDate(metadata["from"])} – ${biEvidenceDate(metadata["to"], true)} (Harare).", style = MaterialTheme.typography.bodySmall)
+        if (result.comparison) Text("Previous period: ${biEvidenceDate(metadata["previous_from"])} – ${biEvidenceDate(metadata["previous_to"], true)}.", style = MaterialTheme.typography.bodySmall)
         result.note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        Text("${result.total} result groups · showing ${result.rows.size}")
+        biString(metadata["ranking_note"])?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        Text("${result.total} result groups · ${if (result.rows.isEmpty()) "none displayed" else "${result.offset + 1}–${result.offset + result.rows.size} displayed"}")
         if (result.rows.isEmpty()) Text("No matching recorded observations. This is not an inferred zero.")
-        // Plot only nonnegative values in the same required unit/currency/item group.
-        val metric=result.metrics.first();val def=biObject(result.definitions[metric]);val req=biArray(def["requires"]).mapNotNull(::biString)
-        val bars=result.rows.map { row -> (biObject(row["values"])[metric] as? JsonPrimitive)?.doubleOrNull }
-        val comparable=result.rows.map { row -> req.map { biString(biObject(row["group"])[it]) } }.distinct().size==1
-        val peak=bars.filterNotNull().maxOrNull()?:0.0
-        if(result.rows.size in 2..12 && comparable && peak>0 && bars.all{it!=null&&it.isFinite()&&it>=0}){
-            Text(biString(def["label"])?:biTitle(metric),style=MaterialTheme.typography.titleSmall)
-            result.rows.forEachIndexed { i,row -> val group=biObject(row["group"]); Text(result.groups.joinToString(" · "){biValue(group[it])}.ifBlank{"Overall"}); LinearProgressIndicator(progress=(bars[i]!!/peak).toFloat(),modifier=Modifier.fillMaxWidth()) }
+        else {
+            BiSelect("Chart measure", result.metrics, chartMetric, title = ::metricLabel) { chartMetric = it }
+            val definition = biObject(result.definitions[chartMetric])
+            Text("Up to 12 observed values per comparable unit group; missing values are omitted.", style = MaterialTheme.typography.bodySmall)
+            biEvidenceBars(result, chartMetric).forEach { part ->
+                Text(part.title, style = MaterialTheme.typography.titleSmall)
+                val peak = maxOf(1.0, part.bars.maxOf { kotlin.math.abs(it.value) })
+                part.bars.forEach { bar ->
+                    BiLabelValue(bar.title, biEvidenceValue(JsonPrimitive(bar.value), definition, bar.group))
+                    LinearProgressIndicator(progress = (kotlin.math.abs(bar.value) / peak).toFloat(), modifier = Modifier.fillMaxWidth(), color = if (bar.value < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                }
+            }
         }
         result.rows.forEach { row ->
             val group = biObject(row["group"]); val values = biObject(row["values"]); val previous = biObject(row["previous_values"])
             HorizontalDivider()
             if (result.groups.isNotEmpty()) Text(result.groups.joinToString(" · ") { "${biTitle(it)}: ${biValue(group[it])}" }, style = MaterialTheme.typography.titleSmall)
             result.metrics.forEach { metric ->
-                val definition = biObject(result.definitions[metric]); val label = biString(definition["label"]) ?: biTitle(metric)
-                val unit = biString(definition["unit"]); val currency = biString(group["currency"])
-                val suffix = if (unit == "money") currency.orEmpty() else unit.orEmpty()
-                BiLabelValue(label, biValue(values[metric]) + if (values[metric] != null && values[metric] != JsonNull && suffix.isNotBlank()) " $suffix" else "")
-                if (result.comparison) BiLabelValue("Previous $label", biValue(previous[metric]))
+                val definition = biObject(result.definitions[metric]); val label = metricLabel(metric)
+                BiLabelValue(label, biEvidenceValue(values[metric], definition, group))
+                if (result.comparison) {
+                    BiLabelValue("Previous $label", biEvidenceValue(previous[metric], definition, group))
+                    val a = biEvidenceNumber(values[metric]); val b = biEvidenceNumber(previous[metric]); val delta = if (a != null && b != null) a-b else null
+                    BiLabelValue("Difference", biEvidenceValue(delta?.let { JsonPrimitive(it) }, definition, group))
+                    val change = if (delta != null && b != null && b > 0) delta/b*100 else null
+                    BiLabelValue("Change (%)", biEvidenceNumberText(change).let { if (change?.isFinite() == true) "$it%" else it })
+                }
+                if (biString(definition["reduce"]) in listOf("avg", "min", "max")) BiLabelValue("Observations", biValue(biObject(row["observations"])[metric]))
             }
+            if (combined) { BiLabelValue("Left source rows", biValue(row["left_source_rows"])); BiLabelValue("Right source rows", biValue(row["right_source_rows"])) }
+            else BiLabelValue("Source rows", biValue(row["source_rows"]))
+            if (result.comparison) BiLabelValue("Previous source rows", biValue(row["previous_source_rows"]))
             if(onDrill!=null && group.isNotEmpty()) OutlinedButton(onClick={onDrill(group)}){Text("Refine group")}
+        }
+        if (result.rows.isNotEmpty()) OutlinedButton(onClick = {
+            pendingCsv = biEvidenceCsv(raw)
+            if (pendingCsv != null) export.launch("bi-${(biString(metadata["dataset"]) ?: "result").filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(64)}.csv")
+        }, enabled = pendingCsv == null) { Text("Export displayed CSV") }
+        exportMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        OutlinedButton(onClick = { showDetails = !showDetails }) { Text(if (showDetails) "Hide evidence definitions" else "Query definitions and evidence") }
+        if (showDetails) {
+            BiLabelValue("Grouping", result.groups.joinToString(", ", transform = ::biTitle).ifBlank { "Overall" })
+            val required = biArray(metadata["required_group_by"]).mapNotNull(::biString)
+            if (required.isNotEmpty()) BiLabelValue("Required unit groups", required.joinToString(", ", transform = ::biTitle))
+            fun criteria(value: JsonElement?, field: String) = biArray(value).map { v -> val f = biObject(v); "${biValue(f[field])} ${biValue(f["op"])} ${biValue(f["value"])}" }.joinToString("; ").ifBlank { "None" }
+            BiLabelValue("Filters", criteria(metadata["filters"], "field")); BiLabelValue("Aggregate filters", criteria(metadata["having"], "metric"))
+            if (combined) {
+                listOf("left_query", "right_query").forEach { key -> val q = biObject(metadata[key]); BiLabelValue(biTitle(key), biValue(q["dataset"])); BiLabelValue("Dimension filters", criteria(q["filters"], "field")); BiLabelValue("Thresholds", criteria(q["having"], "metric")) }
+                BiLabelValue("Operation", biValue(metadata["operation"]))
+            }
+            BiLabelValue("Sort", "${biValue(metadata["sort"])} (${biValue(metadata["direction"])})")
+            result.metrics.forEach { m -> val d = biObject(result.definitions[m]); BiLabelValue(metricLabel(m), "${biValue(d["unit"])} · ${biValue(d["reduce"])}") }
         }
     }
 }
