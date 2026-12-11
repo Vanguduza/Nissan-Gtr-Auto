@@ -302,20 +302,28 @@ try {
     }
     await bucket.body?.cancel();
 
-    const upload = await fetch(
-      new URL("/object/customer-receipts/" + storagePath, storageOrigin),
-      {
-        method: "POST",
-        headers: { ...headers, "Content-Type": "application/pdf" },
-        body: bytes,
-      },
-    );
-    if (!upload.ok) {
-      throw Error(
-        "Private receipt fixture upload returned HTTP " + upload.status,
+    for (
+      const invoiceId of [
+        invoice,
+        ...["13", "14"].map((suffix) => invoice.slice(0, -2) + suffix),
+      ]
+    ) {
+      const path = invoiceId + "/" + digest + ".pdf";
+      const upload = await fetch(
+        new URL("/object/customer-receipts/" + path, storageOrigin),
+        {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/pdf" },
+          body: bytes,
+        },
       );
+      if (!upload.ok) {
+        throw Error(
+          "Private receipt fixture upload returned HTTP " + upload.status,
+        );
+      }
+      await upload.body?.cancel();
     }
-    await upload.body?.cancel();
 
     const anonymous = await fetch(
       new URL("/object/public/customer-receipts/" + storagePath, storageOrigin),
@@ -373,6 +381,7 @@ try {
       accountId: binding.p_account_id,
       generation: binding.p_generation,
     };
+    let activeTimelock = false;
     let submissions = 0;
     let documentMatches = false;
     const run = () =>
@@ -401,7 +410,7 @@ try {
                 me: { id: config.accountId },
               });
             case "/api/sessions/fixture/timelock":
-              return Response.json({ isActive: false });
+              return Response.json({ isActive: activeTimelock });
             case "/api/sessions/fixture/capping":
               return Response.json({ cappingStatus: "NONE" });
             case "/api/sendFile": {
@@ -471,6 +480,36 @@ try {
       (await rpc("get_my_waha_receipt", { p_invoice_id: invoice }, customer))
         ?.state,
       "read",
+    );
+
+    const restricted = "00000000-0000-4000-8000-000000000033";
+    const queued = "00000000-0000-4000-8000-000000000034";
+    equal(
+      "customer admits request before restriction",
+      await rpc("request_waha_receipt", { p_outbox_id: restricted }, customer),
+      true,
+    );
+    equal(
+      "another receipt queues before restriction",
+      await rpc("request_waha_receipt", { p_outbox_id: queued }, customer),
+      true,
+    );
+    activeTimelock = true;
+    equal(
+      "active timelock stops the receipt before admission",
+      await run(),
+      "hold",
+    );
+    activeTimelock = false;
+    equal(
+      "account hold persists across worker invocations and stops queued receipt",
+      await run(),
+      "empty",
+    );
+    equal(
+      "restriction produced no additional provider submissions",
+      submissions,
+      1,
     );
   }
 } finally {

@@ -168,6 +168,9 @@ export async function submitWahaCandidate(
       return { disposition: "hold", reason: "ACCOUNT_IDENTITY_NOT_CONFIRMED" };
     }
     const restriction = await get(sessionPath + "/timelock");
+    if (restriction.isActive === true) {
+      return { disposition: "hold", reason: "ACCOUNT_TIMELOCK_ACTIVE" };
+    }
     if (restriction.isActive !== false) {
       return { disposition: "hold", reason: "RESTRICTION_OR_UNKNOWN" };
     }

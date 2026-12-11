@@ -155,8 +155,25 @@ export async function runWahaReceiptWorker(
       if (typeof data !== "boolean") throw Error("Admission outcome unknown");
       return data;
     },
-    submit: (_claim, intent, admit) =>
-      submitWahaCandidate(cfg, intent, http, admit),
+    submit: async (_claim, intent, admit) => {
+      const result = await submitWahaCandidate(cfg, intent, http, admit);
+      if (
+        result.disposition === "hold" &&
+        result.reason === "ACCOUNT_TIMELOCK_ACTIVE"
+      ) {
+        const persisted = await call("ingest_gtr_waha_event", {
+          ...args,
+          p_event: {
+            kind: "hold",
+            key: binding.session + ":preflight-timelock",
+          },
+        });
+        if (persisted !== "stored" && persisted !== "duplicate") {
+          throw Error("Account hold was not confirmed");
+        }
+      }
+      return result;
+    },
     finish: async (claim, outcome) =>
       await call("finish_waha_receipt", {
         ...args,

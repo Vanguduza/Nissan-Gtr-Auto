@@ -104,18 +104,22 @@ if [[ "${GTR_WAHA_RUN_EDGE_TEST:-}" == "1" ]]; then
   if [[ "${GTR_WAHA_RUN_STORAGE_TEST:-}" == "1" ]]; then
     sql <<'SQL'
 INSERT INTO public.sales_invoices(id,customer_id,status,amount_paid)
-VALUES ('00000000-0000-4000-8000-000000000012','00000000-0000-4000-8000-000000000002','posted',10);
+SELECT ('00000000-0000-4000-8000-0000000000'||suffix)::uuid,
+  '00000000-0000-4000-8000-000000000002','posted',10
+FROM generate_series(12,14) AS suffix;
 WITH fixture AS (
   SELECT convert_to(E'%PDF-1.4\n% synthetic receipt fixture\n%%EOF\n','UTF8') AS pdf
 )
 INSERT INTO public.receipt_pdf_artifacts(id,document_id,pdf_storage_path,source_amount_paid,signed_url_expires_at,content_sha256,byte_size)
-SELECT '00000000-0000-4000-8000-000000000022','00000000-0000-4000-8000-000000000012',
-  '00000000-0000-4000-8000-000000000012/'||encode(sha256(pdf),'hex')||'.pdf',10,
-  now()+interval '1 day',encode(sha256(pdf),'hex'),octet_length(pdf) FROM fixture;
+SELECT ('00000000-0000-4000-8000-0000000000'||(suffix+10))::uuid,('00000000-0000-4000-8000-0000000000'||suffix)::uuid,
+  '00000000-0000-4000-8000-0000000000'||suffix||'/'||encode(sha256(pdf),'hex')||'.pdf',10,
+  now()+interval '1 day',encode(sha256(pdf),'hex'),octet_length(pdf)
+FROM fixture CROSS JOIN generate_series(12,14) AS suffix;
 INSERT INTO public.customer_receipt_outbox(id,document_type,document_id,channel,recipient,summary_body,pdf_storage_path,download_url,receipt_pdf_artifact_id)
-SELECT '00000000-0000-4000-8000-000000000032','sales_invoice',document_id,'whatsapp',
-  '+263700000000','Synthetic',pdf_storage_path,'https://fixture.invalid',id
-FROM public.receipt_pdf_artifacts WHERE id='00000000-0000-4000-8000-000000000022';
+SELECT ('00000000-0000-4000-8000-0000000000'||(suffix+20))::uuid,'sales_invoice',a.document_id,'whatsapp',
+  '+263700000000','Synthetic',a.pdf_storage_path,'https://fixture.invalid',a.id
+FROM generate_series(12,14) AS suffix
+JOIN public.receipt_pdf_artifacts a ON a.id=('00000000-0000-4000-8000-0000000000'||(suffix+10))::uuid;
 SQL
     docker image inspect supabase/storage-api:v1.89.12 >/dev/null
     docker run -d --rm --pull never --name "$storage" --network "$fixture" --memory 256m \
