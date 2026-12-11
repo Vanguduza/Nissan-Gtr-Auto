@@ -4,6 +4,7 @@ on:
     branches: [feat/hybrid-waha-transport-20261210, feat/omnichannel-customer-service-20261211]
     paths:
       - 'services/whatsapp-runtime-profile/verify_waha_unlinked.cjs'
+      - 'services/whatsapp-runtime-profile/compose.offline.yml'
       - 'services/whatsapp-runtime-profile/patches/**'
       - 'services/whatsapp-runtime-profile/list_installed_node_packages.cjs'
       - '.github/workflows/hybrid-waha-unlinked.yml'
@@ -14,6 +15,9 @@ jobs:
   build-and-start:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
+    env:
+      GTR_WAHA_LOCAL_IMAGE: gtr-waha-unlinked:fixture
+      GTR_WAHA_OFFLINE_API_KEY: gtr-unlinked-fixture-only-20261210
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -38,15 +42,23 @@ jobs:
       - name: Record candidate image identity
         run: docker image inspect gtr-waha-unlinked:fixture --format '{{.Id}}'
       - name: Start disposable unlinked framework
-        run: docker run -d --name gtr-waha-unlinked-fixture --network none --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 1024m --cpus 2 --env WAHA_API_KEY=gtr-unlinked-fixture-only-20261210 --env WAHA_DASHBOARD_ENABLED=False --env WAHA_RUN_XVFB=False --env WAHA_PRINT_QR=False --env WHATSAPP_START_SESSION= --env WHATSAPP_RESTART_ALL_SESSIONS=False --env NODE_OPTIONS=--max-old-space-size=512 gtr-waha-unlinked:fixture
+        run: docker compose -f services/whatsapp-runtime-profile/compose.offline.yml up -d
       - name: Verify read-only API contract and no linked session
         shell: bash
-        run: docker exec -i gtr-waha-unlinked-fixture node < services/whatsapp-runtime-profile/verify_waha_unlinked.cjs | tee waha-unlinked-result.json
+        run: docker compose -f services/whatsapp-runtime-profile/compose.offline.yml exec -T waha node < services/whatsapp-runtime-profile/verify_waha_unlinked.cjs | tee waha-unlinked-result.json
+      - name: Verify controlled restart preserves the unlinked session state
+        shell: bash
+        run: |
+          set -o pipefail
+          docker compose -f services/whatsapp-runtime-profile/compose.offline.yml restart waha
+          docker compose -f services/whatsapp-runtime-profile/compose.offline.yml exec -T waha node < services/whatsapp-runtime-profile/verify_waha_unlinked.cjs | tee waha-offline-restart-result.json
       - name: Retain verification receipt
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: waha-unlinked-api-receipt
-          path: waha-unlinked-result.json
+          path: |
+            waha-unlinked-result.json
+            waha-offline-restart-result.json
       # Package only the unlinked image that passed the preceding smoke test.
       # This is a candidate artifact, not a production release or account state.
       - name: Record image metadata
@@ -54,8 +66,8 @@ jobs:
       - name: Record installed runtime dependencies and pinned source inputs
         shell: bash
         run: |
-          docker exec -i gtr-waha-unlinked-fixture node < services/whatsapp-runtime-profile/list_installed_node_packages.cjs > waha-node-runtime-packages.json
-          docker exec gtr-waha-unlinked-fixture sh -ec '
+          docker compose -f services/whatsapp-runtime-profile/compose.offline.yml exec -T waha node < services/whatsapp-runtime-profile/list_installed_node_packages.cjs > waha-node-runtime-packages.json
+          docker compose -f services/whatsapp-runtime-profile/compose.offline.yml exec -T waha sh -ec '
             if command -v dpkg-query >/dev/null; then
               dpkg-query -W
             elif command -v apk >/dev/null; then
@@ -70,7 +82,7 @@ jobs:
             printf 'gows_version %s\n' 'v1.0.50'
             sha256sum upstream-waha/Dockerfile
             sha256sum services/whatsapp-runtime-profile/patches/0001-verify-webhook-tls.patch
-            docker exec gtr-waha-unlinked-fixture sha256sum /app/gows
+            docker compose -f services/whatsapp-runtime-profile/compose.offline.yml exec -T waha sha256sum /app/gows
           } > waha-build-inputs.txt
       - name: Archive verified candidate image
         shell: bash
@@ -89,9 +101,10 @@ jobs:
             waha-arm64-candidate.tar.gz.sha256
             waha-candidate-image.txt
             waha-unlinked-result.json
+            waha-offline-restart-result.json
             waha-node-runtime-packages.json
             waha-os-runtime-packages.txt
             waha-build-inputs.txt
       - name: Remove disposable instance
         if: always()
-        run: docker rm -f gtr-waha-unlinked-fixture || true
+        run: docker compose -f services/whatsapp-runtime-profile/compose.offline.yml down --volumes || true
