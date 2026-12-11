@@ -1,23 +1,24 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/hybrid-waha-transport-20261210",
-  "change_id": "ae85c41dd7003af3bbd3",
+  "change_id": "88498071f228f23dc6da",
   "changed_files": [
-    "supabase/functions/_shared/waha_receipt_attempt.ts",
-    "supabase/functions/_shared/waha_receipt_attempt_test.ts",
-    "supabase/functions/_shared/waha_receipt_worker.ts",
-    "supabase/functions/_shared/waha_receipt_worker_test.ts",
-    "supabase/functions/process-customer-receipts/index.ts",
-    "supabase/migrations/20261210224625_waha_receipt_route.sql",
-    "supabase/tests/waha_receipt_route_contract.sql",
-    "supabase/tests/waha_receipt_route_schema_fixture.sql"
+    ".github/workflows/hybrid-waha-customer.yml",
+    "apps/web/components/order-detail.tsx",
+    "apps/web/components/order-whatsapp-receipt.tsx",
+    "apps/web/lib/waha-receipt-status.ts",
+    "apps/web/tests/waha-receipt-status.test.ts",
+    "supabase/migrations/20261211061701_waha_customer_receipt_status.sql",
+    "supabase/tests/waha_customer_receipt_status_contract.sql"
   ],
-  "diff_sha256": "ae85c41dd7003af3bbd3c2df06703eb4c85b087132836c58fa96743f433ebc05",
+  "diff_sha256": "88498071f228f23dc6da6759de67d9671cabbeaee3aaec5328c7952ca08212c5",
   "domains": [
-    "backend"
+    "backend",
+    "ci",
+    "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-11T06:15:27.487455+00:00",
+  "recorded_at_utc": "2026-12-11T06:26:03.221262+00:00",
   "schema_version": 2,
-  "source_parent": "c64874b7f0e1819766d8eefb55eeb91ecac201ef"
+  "source_parent": "6100920a85528e5826fc9d76bedc20447abd611e"
 }
