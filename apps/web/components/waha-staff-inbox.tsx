@@ -13,6 +13,7 @@ type Conversation =
 const pageSize = 25;
 type Cursor = Pick<Conversation, "id" | "last_message_at">;
 type Assignment = "all" | "mine" | "unassigned";
+type QueueHealth = Rpcs["get_gtr_waha_staff_queue_health"]["Returns"][number];
 type Message = Rpcs["list_gtr_waha_support_messages"]["Returns"][number];
 
 export function WahaStaffInbox() {
@@ -37,6 +38,23 @@ export function WahaStaffInbox() {
   const [listError, setListError] = useState("");
   const [messageError, setMessageError] = useState("");
   const [ownershipFeedback, setOwnershipFeedback] = useState("");
+
+  const [health, setHealth] = useState<QueueHealth>();
+  const [healthUnavailable, setHealthUnavailable] = useState(false);
+
+  useEffect(() => {
+    const client = createWebClient();
+    if (!client || !userId) return;
+    const request = new AbortController();
+    void (async () => {
+      const result = await client.rpc("get_gtr_waha_staff_queue_health")
+        .abortSignal(request.signal);
+      if (request.signal.aborted) return;
+      setHealth(result.data?.[0]);
+      setHealthUnavailable(!!result.error);
+    })();
+    return () => request.abort();
+  }, [refresh, userId]);
 
   useEffect(() => {
     const client = createWebClient();
@@ -147,6 +165,40 @@ export function WahaStaffInbox() {
           Refresh
         </button>
       </div>
+      {health && (
+        <dl
+          className={styles.queueHealth}
+          aria-label="WhatsApp activity and queue"
+        >
+          <div>
+            <dt>Configured accounts</dt>
+            <dd>{health.enabled_accounts}</dd>
+          </div>
+          <div>
+            <dt>Accounts on hold</dt>
+            <dd>{health.held_accounts}</dd>
+          </div>
+          <div>
+            <dt>Messages in 24 hours</dt>
+            <dd>{health.recent_inbound}</dd>
+          </div>
+          <div>
+            <dt>Awaiting draft in 24 hours</dt>
+            <dd>{health.awaiting_draft}</dd>
+          </div>
+          <div>
+            <dt>Receipts submitted in 24 hours</dt>
+            <dd>{health.submitted_receipts}</dd>
+          </div>
+          <div>
+            <dt>Receipts awaiting reconciliation</dt>
+            <dd>{health.uncertain_receipts}</dd>
+          </div>
+        </dl>
+      )}
+      {healthUnavailable && (
+        <p className={styles.muted}>WhatsApp queue metrics are unavailable.</p>
+      )}
       <form
         className={styles.sidebarHead}
         onSubmit={(event) => {

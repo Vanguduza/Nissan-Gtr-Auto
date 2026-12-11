@@ -162,6 +162,9 @@ const server = createServer(async (req, res) => {
         assigned_to: s.wahaOwner, ownership_version: s.wahaOwnershipVersion,
       }]);
     }
+    if (fn === "get_gtr_waha_staff_queue_health") {
+      return send([{ enabled_accounts: 1, held_accounts: 0, recent_inbound: 2, awaiting_draft: 0, submitted_receipts: 1, uncertain_receipts: 0 }]);
+    }
     if (fn === "list_gtr_waha_catalogue_activity") {
       return send(body.p_days === 7 ? [] : [{
         product_id: "00000000-0000-4000-8000-000000000051", product_title: "Synthetic oil filter",

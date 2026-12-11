@@ -546,6 +546,12 @@ try {
       submissions,
       1,
     );
+    const health = await rpc("get_gtr_waha_staff_queue_health", {}, staff);
+    equal(
+      "transport metrics show the active account hold",
+      health[0]?.held_accounts,
+      1,
+    );
   }
 } finally {
   Deno.serve = serve;

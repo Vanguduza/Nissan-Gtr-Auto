@@ -141,6 +141,13 @@ def test(base, secret):
     rpc(base, "list_gtr_waha_catalogue_activity", {"p_days": 365}, staff, expected_status=400)
     print("PASS unsupported activity period denied")
 
+    rpc(base, "get_gtr_waha_staff_queue_health", {}, owner, expected_status=403)
+    print("PASS customer cannot access transport queue metrics")
+    queue = rpc(base, "get_gtr_waha_staff_queue_health", {}, staff)[0]
+    equal("staff sees one configured account and one processed event", [queue["enabled_accounts"], queue["recent_inbound"]], [1, 1])
+    equal("staff sees reviewed message does not await processing", queue["awaiting_draft"], 0)
+    equal("health counts submitted separately from uncertain", [queue["submitted_receipts"], queue["uncertain_receipts"]], [1, 0])
+
     page_rpc = "list_gtr_waha_support_conversation_page"
     rpc(base, page_rpc, {}, owner, expected_status=403)
     print("PASS customer cannot access filtered staff inbox")

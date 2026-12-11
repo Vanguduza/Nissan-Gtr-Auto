@@ -12678,6 +12678,17 @@ export type Database = {
         }
         Returns: Database["public"]["Functions"]["list_gtr_waha_support_conversations"]["Returns"]
       }
+      get_gtr_waha_staff_queue_health: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          enabled_accounts: number
+          held_accounts: number
+          recent_inbound: number
+          awaiting_draft: number
+          submitted_receipts: number
+          uncertain_receipts: number
+        }[]
+      }
       list_gtr_waha_catalogue_activity: {
         Args: { p_days?: 7 | 30 | 90 }
         Returns: { product_id: string; product_title: string | null; conversations: number; messages: number }[]
