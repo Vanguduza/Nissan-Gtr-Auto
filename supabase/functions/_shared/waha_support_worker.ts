@@ -41,8 +41,10 @@ export async function runWahaSupportWorker(
     throw Error("Invalid support event");
   }
   const x = value as Record<string, unknown>;
+  const version = x.ownershipVersion;
   if (
-    x.kind !== "inbound" || typeof x.messageId !== "string" ||
+    typeof version !== "number" || !Number.isSafeInteger(version) ||
+    version < 1 || x.kind !== "inbound" || typeof x.messageId !== "string" ||
     !/^[a-zA-Z0-9_@.:-]{1,512}$/.test(x.messageId) ||
     x.key !== binding.session + ":" + x.messageId ||
     typeof x.sender !== "string" || !/^\d{1,20}@(c\.us|lid)$/.test(x.sender) ||
@@ -64,6 +66,7 @@ export async function runWahaSupportWorker(
     p_event_key: draft.sourceKey,
     p_kind: draft.kind,
     p_text: draft.text,
+    p_ownership_version: version,
   });
   if (result === "stored" || result === "duplicate") return result;
   if (result === "inactive" || result === "conflict") return "held";

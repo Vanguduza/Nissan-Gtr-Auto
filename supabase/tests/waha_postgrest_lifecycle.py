@@ -106,8 +106,9 @@ def test(base, secret):
     equal("inbound replay deduplicated", rpc(base, "ingest_gtr_waha_event", inbound, service), "duplicate")
     rpc(base, "next_gtr_waha_support_event", BINDING, owner, expected_status=403)
     print("PASS customer cannot access draft inbox")
-    equal("worker receives exact inbound message", rpc(base, "next_gtr_waha_support_event", BINDING, service), message)
-    draft = {**BINDING, "p_event_key": message["key"], "p_kind": "handoff", "p_text": "Synthetic draft"}
+    claimed = rpc(base, "next_gtr_waha_support_event", BINDING, service)
+    equal("worker receives exact inbound message and ownership epoch", claimed, {**message, "ownershipVersion": 1})
+    draft = {**BINDING, "p_event_key": message["key"], "p_kind": "handoff", "p_text": "Synthetic draft", "p_ownership_version": claimed["ownershipVersion"]}
     rpc(base, "list_gtr_waha_support_conversations", {}, owner, expected_status=403)
     print("PASS customer cannot access staff conversations")
     conversations = rpc(base, "list_gtr_waha_support_conversations", {}, staff)
@@ -125,6 +126,10 @@ def test(base, secret):
     equal("human ownership pauses draft selection", rpc(base, "next_gtr_waha_support_event", BINDING, service), None)
     equal("draft already in progress is suppressed", rpc(base, "store_gtr_waha_support_draft", draft, service), "conflict")
     equal("assigned staff can restore draft processing", rpc(base, "set_gtr_waha_support_ownership", release, staff), 3)
+    equal("takeover and release invalidate the in-flight draft", rpc(base, "store_gtr_waha_support_draft", draft, service), "conflict")
+    refreshed = rpc(base, "next_gtr_waha_support_event", BINDING, service)
+    equal("resumed draft is selected under current ownership", refreshed["ownershipVersion"], 3)
+    draft["p_ownership_version"] = refreshed["ownershipVersion"]
     equal("review draft persisted", rpc(base, "store_gtr_waha_support_draft", draft, service), "stored")
     equal("draft replay deduplicated", rpc(base, "store_gtr_waha_support_draft", draft, service), "duplicate")
     equal("drafted event no longer queued", rpc(base, "next_gtr_waha_support_event", BINDING, service), None)

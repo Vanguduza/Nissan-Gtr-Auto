@@ -9,6 +9,7 @@ const event = {
   messageId: "event",
   sender: "123@lid",
   text: "help",
+  ownershipVersion: 3,
 };
 function equal(a: unknown, b: unknown) {
   if (JSON.stringify(a) !== JSON.stringify(b)) throw Error("Unexpected result");
@@ -25,6 +26,7 @@ Deno.test("worker stores one review draft on its exact source binding", async ()
     }
     equal(args.p_event_key, event.key);
     equal(args.p_kind, "help");
+    equal(args.p_ownership_version, 3);
     if (
       typeof args.p_text !== "string" || !args.p_text.includes("oil filter")
     ) {
@@ -49,6 +51,9 @@ Deno.test("empty inbox performs no draft writes", async () => {
 Deno.test("mismatched event key and non-inbound events rejected before draft write", async () => {
   for (
     const value of [{ ...event, key: "other:event" }, {
+      ...event,
+      ownershipVersion: 0,
+    }, {
       kind: "hold",
       key: "fixture:event",
     }]
