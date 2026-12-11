@@ -1,5 +1,6 @@
 import type { WahaIntent, WahaResult } from "./waha_transport.ts";
-import { validWahaIdentity, type WahaIdentity } from "./waha_identity.ts";
+import { validWahaIdentity } from "./waha_identity.ts";
+import type { WahaInboxBinding } from "./waha_inbox_sink.ts";
 
 /** Offline orchestration contract; deliberately no DB client or network defaults. */
 export type ReceiptClaim = Readonly<{
@@ -8,12 +9,15 @@ export type ReceiptClaim = Readonly<{
   provider: "waha_gows";
   session: string;
   accountId: string;
+  generation: number;
+  storagePath: string;
+  byteSize: number;
   recipient: string;
   artifactSha256: string;
   caption: string;
 }>;
 export type ReceiptAttemptPorts = {
-  claim(identity: WahaIdentity): Promise<ReceiptClaim | null>;
+  claim(identity: WahaInboxBinding): Promise<ReceiptClaim | null>;
   /** Load only the bound artifact, with an enforced storage-side size limit. */
   load(claim: ReceiptClaim, maxBytes: number): Promise<Uint8Array>;
   /** Check current consent, claim, immutable binding and account admission. */
@@ -32,12 +36,18 @@ const uncertain = (): WahaResult => ({
   disposition: "uncertain",
   reason: "SUBMISSION_NOT_CONFIRMED",
 });
-function validClaim(c: ReceiptClaim, identity: WahaIdentity): boolean {
+function validClaim(c: ReceiptClaim, identity: WahaInboxBinding): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
     c.id,
   ) && Number.isSafeInteger(c.attempt) && c.attempt > 0 &&
     c.provider === "waha_gows" && c.session === identity.session &&
     c.accountId === identity.accountId &&
+    c.generation === identity.generation &&
+    Number.isSafeInteger(c.byteSize) && c.byteSize >= 5 &&
+    c.byteSize <= maxBytes &&
+    typeof c.storagePath === "string" &&
+    /^[0-9a-f-]{36}\/[a-f0-9]{64}\.pdf$/.test(c.storagePath) &&
+    c.storagePath.endsWith("/" + c.artifactSha256 + ".pdf") &&
     /^\+[1-9]\d{7,14}$/.test(c.recipient) &&
     /^[a-f0-9]{64}$/.test(c.artifactSha256) && typeof c.caption === "string" &&
     c.caption.length <= 1024;
@@ -49,7 +59,7 @@ async function checkedDocument(
   const bytes = await ports.load(claim, maxBytes);
   if (
     !(bytes instanceof Uint8Array) || bytes.length < 5 ||
-    bytes.length > maxBytes ||
+    bytes.length > maxBytes || bytes.length !== claim.byteSize ||
     new TextDecoder().decode(bytes.subarray(0, 5)) !== "%PDF-"
   ) return null;
   // Take a private snapshot so verification and submission refer to identical bytes.
@@ -64,10 +74,13 @@ async function checkedDocument(
 }
 /** One exclusive claim, at most one submission, one exact completion attempt. */
 export async function runWahaReceiptAttempt(
-  identity: WahaIdentity,
+  identity: WahaInboxBinding,
   ports: ReceiptAttemptPorts,
 ): Promise<"empty" | WahaResult> {
-  if (!validWahaIdentity(identity)) {
+  if (
+    !validWahaIdentity(identity) ||
+    !Number.isSafeInteger(identity.generation) || identity.generation < 1
+  ) {
     throw Error("Invalid WAHA identity");
   }
   const claim = await ports.claim(identity);
@@ -82,12 +95,15 @@ export async function runWahaReceiptAttempt(
   } catch { /* No submission occurred. */ }
   if (!bytes) result = hold("ARTIFACT_NOT_VERIFIED");
   else {
-    let admissionAttempted = false, admitted = false;
+    let admissionAttempted = false,
+      admitted = false,
+      admissionConfirmed = false;
     const admit = async () => {
       if (admissionAttempted) return false;
       admissionAttempted = true;
       try {
         admitted = await ports.admit(claim) === true;
+        admissionConfirmed = true;
       } catch {
         admitted = false;
       }
@@ -110,7 +126,10 @@ export async function runWahaReceiptAttempt(
         typeof observed.messageId === "string" && observed.messageId.trim() &&
         observed.messageId.length <= 512
       ) result = { disposition: "submitted", messageId: observed.messageId };
-      else if (observed.disposition === "hold") {
+      else if (
+        observed.disposition === "hold" &&
+        (!admissionAttempted || (admissionConfirmed && !admitted))
+      ) {
         result = hold(
           admissionAttempted && !admitted
             ? "ADMISSION_NOT_CONFIRMED"

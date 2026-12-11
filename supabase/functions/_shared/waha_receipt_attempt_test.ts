@@ -4,7 +4,11 @@ import {
   runWahaReceiptAttempt,
 } from "./waha_receipt_attempt.ts";
 import type { WahaResult } from "./waha_transport.ts";
-const identity = { session: "test", accountId: "263700000001@c.us" };
+const identity = {
+  session: "test",
+  accountId: "263700000001@c.us",
+  generation: 1,
+};
 function equal(a: unknown, b: unknown) {
   if (JSON.stringify(a) !== JSON.stringify(b)) {
     throw Error("Mismatch: " + JSON.stringify(a));
@@ -23,6 +27,8 @@ async function fixture() {
     ...identity,
     recipient: "+263700000000",
     artifactSha256: sha,
+    storagePath: "00000000-0000-4000-8000-000000000001/" + sha + ".pdf",
+    byteSize: bytes.length,
     caption: "Synthetic receipt",
   };
   const calls: string[] = [];
@@ -176,4 +182,26 @@ Deno.test("receipt claimed for a different account cannot load or send", async (
   }
   equal(failed, true);
   equal(f.calls, []);
+});
+
+Deno.test("stale account generation cannot load or send", async () => {
+  const f = await fixture();
+  f.ports.claim = async () => ({ ...f.claim, generation: 2 });
+  let failed = false;
+  try {
+    await runWahaReceiptAttempt(identity, f.ports);
+  } catch {
+    failed = true;
+  }
+  equal(failed, true);
+  equal(f.calls, []);
+});
+Deno.test("document size mismatch is held", async () => {
+  const f = await fixture();
+  f.ports.load = async () => f.bytes.subarray(0, f.bytes.length - 1);
+  equal(await runWahaReceiptAttempt(identity, f.ports), {
+    disposition: "hold",
+    reason: "ARTIFACT_NOT_VERIFIED",
+  });
+  equal(f.finished()?.disposition, "hold");
 });
