@@ -195,4 +195,4 @@ export {
   type ReceiptLabels,
   type ReceiptRow,
 } from "./pos/receipt";
-export * from './bi-models.ts';
+export * from './bi-models';
