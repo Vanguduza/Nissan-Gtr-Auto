@@ -108,3 +108,48 @@ jobs:
       - name: Remove disposable instance
         if: always()
         run: docker compose -f services/whatsapp-runtime-profile/compose.offline.yml down --volumes || true
+  import-archive:
+    needs: build-and-start
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    env:
+      GTR_WAHA_LOCAL_IMAGE: gtr-waha-unlinked:fixture
+      GTR_WAHA_OFFLINE_API_KEY: gtr-archive-import-fixture-only
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: waha-arm64-unlinked-candidate
+          path: candidate
+      - name: Verify packaged SHA-256
+        working-directory: candidate
+        run: sha256sum --check --strict waha-arm64-candidate.tar.gz.sha256
+      - name: Import the verified archive into a separate runner
+        working-directory: candidate
+        shell: bash
+        run: gzip -dc waha-arm64-candidate.tar.gz | docker load
+      - name: Confirm the image ID and architecture match the build record
+        shell: bash
+        run: |
+          docker image inspect "$GTR_WAHA_LOCAL_IMAGE" --format '{{.Id}} {{.Os}}/{{.Architecture}} {{.Size}}' > imported-image.txt
+          diff -u candidate/waha-candidate-image.txt imported-image.txt
+      - name: Start the imported image without network or existing session state
+        run: docker compose -f services/whatsapp-runtime-profile/compose.offline.yml up -d
+      - name: Verify authenticated and anonymous behaviour after import
+        shell: bash
+        run: docker compose -f services/whatsapp-runtime-profile/compose.offline.yml exec -T waha node < services/whatsapp-runtime-profile/verify_waha_unlinked.cjs | tee imported-api-result.json
+      - name: Retain archive qualification receipt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: waha-arm64-import-receipt
+          path: |
+            imported-image.txt
+            imported-api-result.json
+      - name: Remove the isolated rehearsal instance
+        if: always()
+        run: docker compose -f services/whatsapp-runtime-profile/compose.offline.yml down --volumes || true
