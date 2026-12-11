@@ -1,18 +1,19 @@
 {
   "actor": "ubuntu",
-  "branch_at_record": "fix/native-warehouse-planning-20261211",
-  "change_id": "1eb4a726a88b38e7d152",
+  "branch_at_record": "fix/commerce-expiry-provider-guard-20261211",
+  "change_id": "22ac6b817aa51a599cb5",
   "changed_files": [
-    "apps/android-management/app/src/main/java/co/zw/nissangtr/management/BusinessIntelligenceScreen.kt",
-    "apps/android-management/core/rpc/src/main/java/co/zw/nissangtr/management/rpc/BiWarehousePlanning.kt",
-    "apps/android-management/core/rpc/src/test/java/co/zw/nissangtr/management/rpc/BiWarehousePlanningTest.kt"
+    "scripts/verify-database-baseline.py",
+    "supabase/migrations/20261211180000_commerce_expiry_provider_guard.sql",
+    "supabase/tests/commerce_expiry_provider_guard_smoke.sql"
   ],
-  "diff_sha256": "1eb4a726a88b38e7d152f02f3ece8c36430426a0964316bde5f7801d139c45f9",
+  "diff_sha256": "22ac6b817aa51a599cb5f21939b28f84374d50febe3c8ae033362c4b93491a7c",
   "domains": [
-    "management-android"
+    "backend",
+    "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-11T12:47:05.618215+00:00",
+  "recorded_at_utc": "2026-12-11T17:51:12.692638+00:00",
   "schema_version": 2,
-  "source_parent": "6b68de62593518f45549a7eaa0c697a905abba4a"
+  "source_parent": "8787063740745bec4a8424c56401c494120d2838"
 }
