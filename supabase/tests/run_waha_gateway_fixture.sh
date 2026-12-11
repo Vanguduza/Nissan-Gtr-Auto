@@ -141,11 +141,13 @@ assert_status("similar paths still require Supabase API credentials", "/waha-web
 assert_status("worker retains JWT verification", "/process-waha-support-drafts", 401,
               headers={"apikey": "gateway-fixture"})
 if sys.argv[2]:
+    pre_link_timestamp = int(time.time())
     event.update(
         event="message", me={"id": "112@c.us"},
         payload={
             "id": "fixture-gateway-message", "from": "654@lid",
             "fromMe": False, "hasMedia": False, "body": "Do you stock oil filters?",
+            "timestamp": pre_link_timestamp,
         },
     )
     body = json.dumps(event).encode()
@@ -164,15 +166,15 @@ if sys.argv[2]:
     worker_headers["X-Worker-Secret"] = "disposable-gateway-worker-example-only"
     assert_status("authenticated worker processes the durable inbound event through the gateway", worker_path, 200, b"{}", worker_headers)
 
-    claims = encode(json.dumps({
-        "role": "authenticated", "sub": "00000000-0000-4000-8000-000000000001",
-    }).encode())
-    auth_payload = encode(b'{"alg":"HS256","typ":"JWT"}') + "." + claims
     postgres_secret = os.environ["GTR_WAHA_HTTP_FIXTURE_SECRET"].encode()
-    postgres_signature = encode(hmac.new(postgres_secret, auth_payload.encode(), hashlib.sha256).digest())
-    browser_headers = {"Authorization": f"Bearer {auth_payload}.{postgres_signature}", "Content-Type": "application/json"}
 
-    def link_rpc(name, args=None):
+    def link_rpc(name, args=None, user_suffix="000001"):
+        claims = encode(json.dumps({
+            "role": "authenticated", "sub": "00000000-0000-4000-8000-000000" + user_suffix,
+        }).encode())
+        auth_payload = encode(b'{"alg":"HS256","typ":"JWT"}') + "." + claims
+        postgres_signature = encode(hmac.new(postgres_secret, auth_payload.encode(), hashlib.sha256).digest())
+        browser_headers = {"Authorization": f"Bearer {auth_payload}.{postgres_signature}", "Content-Type": "application/json"}
         url = base.removesuffix("/functions/v1") + "/rest/v1/rpc/" + name
         request = urllib.request.Request(url, data=json.dumps(args or {}).encode(), headers=browser_headers)
         with client.open(request, timeout=18) as response:
@@ -189,6 +191,35 @@ if sys.argv[2]:
     print("PASS native Edge proof waits for the authenticated customer confirmation")
     assert link_rpc("confirm_gtr_waha_customer_link", {"p_challenge_expires_at": challenge["expires_at"]}) is True
     print("PASS owner confirms native gateway link through PostgREST")
+    assert link_rpc("list_my_gtr_waha_messages") == []
+    print("PASS customer never receives pre-link message history")
+
+    def inbound(event_id, message, sender, sent_at):
+        event.update(id=event_id, timestamp=time.time_ns() // 1_000_000)
+        event["payload"].update(id=event_id, body=message, **{"from": sender})
+        if sent_at is None:
+            event["payload"].pop("timestamp", None)
+        else:
+            event["payload"]["timestamp"] = sent_at
+        body = json.dumps(event).encode()
+        headers["X-Webhook-Hmac"] = hmac.new(key, body, hashlib.sha512).hexdigest()
+        assert_status(f"signed {event_id} persisted through gateway", "/waha-webhook", 204, body, headers)
+
+    # GOWS timestamps are whole seconds. Cross the next second before posting.
+    time.sleep(1.1)
+    inbound("linked", "New linked customer message", "654@lid", int(time.time()))
+    inbound("delayed", "Late delivery of an old message", "654@lid", pre_link_timestamp)
+    inbound("other-contact", "Message from another contact", "655@lid", int(time.time()))
+    inbound("undated", "Message with no creation evidence", "654@lid", None)
+    history = link_rpc("list_my_gtr_waha_messages")
+    assert [message["message_text"] for message in history] == ["New linked customer message"]
+    assert set(history[0]) == {"received_at", "message_text"}
+    print("PASS customer history contains only their dated message sent after confirmation")
+    assert link_rpc("list_my_gtr_waha_messages", user_suffix="000061") == []
+    print("PASS another verified customer cannot read the linked history")
+    assert link_rpc("revoke_my_gtr_waha_customer_link") is True
+    assert link_rpc("list_my_gtr_waha_messages") == []
+    print("PASS revocation immediately removes history access")
 PY
 if [[ -n "$postgres_network" ]]; then
   count="$(docker exec "$postgres_network-db" psql -XAt -U postgres -c \

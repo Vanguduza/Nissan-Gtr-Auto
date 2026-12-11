@@ -265,8 +265,11 @@ test("verified customer explicitly links and removes a WhatsApp contact", async 
   await expect(link.getByText(/contact ending 0987/)).toBeVisible();
   await link.getByRole("button", { name: "Confirm WhatsApp link" }).click();
   await expect(link.getByText("Linked WhatsApp contact ending 0987.", { exact: true })).toBeVisible();
+  await link.getByRole("button", { name: "View recent WhatsApp messages" }).click();
+  await expect(link.getByText("Could you check an air filter?", { exact: true })).toBeVisible();
   await link.getByRole("button", { name: "Remove WhatsApp link", exact: true }).click();
   await expect(link.getByRole("button", { name: "Create WhatsApp link code" })).toBeVisible();
+  await expect(link.getByText("Could you check an air filter?", { exact: true })).toHaveCount(0);
 });
 
 test("staff reviews WhatsApp drafts and controls conversation ownership", async ({ page }) => {

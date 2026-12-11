@@ -12707,6 +12707,10 @@ export type Database = {
           expires_at: string | null
         }[]
       }
+      list_my_gtr_waha_messages: {
+        Args: { p_limit?: number }
+        Returns: { received_at: string; message_text: string }[]
+      }
       confirm_gtr_waha_customer_link: {
         Args: { p_challenge_expires_at: string }
         Returns: boolean

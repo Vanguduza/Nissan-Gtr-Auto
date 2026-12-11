@@ -15,6 +15,7 @@ export type WahaEvent =
     sender: string;
     messageId: string;
     text: string;
+    sentAt?: number;
   };
 export const MAX_WAHA_EVENT_BODY = 64 * 1024;
 const validId = (v: unknown): v is string =>
@@ -137,12 +138,21 @@ export function normalizeAuthenticatedWahaEvent(
       p.hasMedia === false && typeof p.body === "string" && p.body.trim() &&
       p.body.length <= 4096
     ) {
+      // The payload timestamp marks message creation in Unix seconds. The
+      // signed envelope timestamp marks webhook dispatch in milliseconds.
+      const sentAt = typeof p.timestamp === "number" &&
+          Number.isSafeInteger(p.timestamp) && p.timestamp >= 1_000_000_000 &&
+          typeof event.timestamp === "number" &&
+          p.timestamp <= Math.floor(event.timestamp / 1000) + 30
+        ? p.timestamp
+        : undefined;
       return {
         kind: "inbound",
         key: prefix + p.id,
         messageId: p.id,
         sender: p.from,
         text: p.body,
+        ...(sentAt === undefined ? {} : { sentAt }),
       };
     }
     return null;

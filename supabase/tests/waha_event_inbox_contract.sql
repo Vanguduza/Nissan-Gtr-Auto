@@ -13,6 +13,9 @@ DECLARE event jsonb := '{"kind":"inbound","key":"fixture:synthetic","messageId":
 BEGIN
  IF public.ingest_gtr_waha_event('fixture','111@c.us',1,event) IS DISTINCT FROM 'stored' THEN RAISE EXCEPTION 'first insert'; END IF;
  IF public.ingest_gtr_waha_event('fixture','111@c.us',1,event) IS DISTINCT FROM 'duplicate' THEN RAISE EXCEPTION 'identical replay'; END IF;
+ IF public.ingest_gtr_waha_event('fixture','111@c.us',1,event||'{"sentAt":1800000000}') IS DISTINCT FROM 'duplicate' THEN RAISE EXCEPTION 'historical replay with creation date'; END IF;
+ IF public.ingest_gtr_waha_event('fixture','111@c.us',1,event||'{"sentAt":"1800000000"}') IS DISTINCT FROM 'invalid' THEN RAISE EXCEPTION 'non-numeric creation date accepted'; END IF;
+ IF EXISTS (SELECT 1 FROM private.gtr_waha_event_inbox WHERE event_key='fixture:synthetic' AND gtr_waha_event_inbox.event ? 'sentAt') THEN RAISE EXCEPTION 'replay changed historical creation evidence'; END IF;
  IF public.ingest_gtr_waha_event('fixture','111@c.us',1,event||'{"text":"changed"}') IS DISTINCT FROM 'conflict' THEN RAISE EXCEPTION 'conflicting replay'; END IF;
  IF public.ingest_gtr_waha_event('fixture','111@c.us',2,event) IS DISTINCT FROM 'inactive' THEN RAISE EXCEPTION 'inactive generation'; END IF;
  IF public.ingest_gtr_waha_event('fixture','222@c.us',3,event) IS DISTINCT FROM 'inactive' THEN RAISE EXCEPTION 'inactive account'; END IF;

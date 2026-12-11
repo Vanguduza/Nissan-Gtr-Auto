@@ -163,6 +163,11 @@ const server = createServer(async (req, res) => {
     if (fn === "get_my_gtr_waha_customer_link") {
       return send(s.wahaLink ? [s.wahaLink] : []);
     }
+    if (fn === "list_my_gtr_waha_messages") {
+      return send(s.wahaLink?.state === "linked"
+        ? [{ received_at: "2026-12-11T10:23:00Z", message_text: "Could you check an air filter?" }]
+        : []);
+    }
     if (fn === "start_gtr_waha_customer_link") {
       if (user.name !== "customer") return send([], 200);
       const expires_at = "2026-12-11T13:00:00Z";

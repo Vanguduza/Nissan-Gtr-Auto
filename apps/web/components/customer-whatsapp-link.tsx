@@ -7,6 +7,8 @@ import styles from "@/components/chat.module.css";
 
 type Functions = Database["public"]["Functions"];
 type LinkStatus = Functions["get_my_gtr_waha_customer_link"]["Returns"][number];
+type WhatsAppMessage =
+  Functions["list_my_gtr_waha_messages"]["Returns"][number];
 
 export function CustomerWhatsAppLink() {
   const [link, setLink] = useState<LinkStatus>();
@@ -14,6 +16,7 @@ export function CustomerWhatsAppLink() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
+  const [history, setHistory] = useState<WhatsAppMessage[]>();
 
   const load = useCallback(async (signal?: AbortSignal) => {
     const client = createWebClient();
@@ -28,6 +31,7 @@ export function CustomerWhatsAppLink() {
     }
     const next = result.data?.[0];
     setLink(next);
+    if (next?.state !== "linked") setHistory(undefined);
     if (next?.state !== "awaiting_whatsapp") setCode("");
   }, []);
 
@@ -37,7 +41,9 @@ export function CustomerWhatsAppLink() {
     return () => request.abort();
   }, [load]);
 
-  async function act(action: "start" | "refresh" | "confirm" | "revoke") {
+  async function act(
+    action: "start" | "refresh" | "confirm" | "revoke" | "history",
+  ) {
     const client = createWebClient();
     if (!client || busy) return;
     setBusy(true);
@@ -73,6 +79,20 @@ export function CustomerWhatsAppLink() {
           await load();
           break;
         }
+        case "history": {
+          const result = await client.rpc("list_my_gtr_waha_messages", {
+            p_limit: 25,
+          });
+          if (result.error) {
+            setHistory(undefined);
+            setFeedback(
+              "Recent WhatsApp messages are temporarily unavailable.",
+            );
+          } else {
+            setHistory([...(result.data ?? [])].reverse());
+          }
+          break;
+        }
         case "revoke": {
           const result = await client.rpc("revoke_my_gtr_waha_customer_link");
           if (result.error) {
@@ -97,7 +117,17 @@ export function CustomerWhatsAppLink() {
     <section aria-label="Link WhatsApp" className={styles.sidebarHead}>
       <h2 className={styles.threadBarTitle}>Link WhatsApp</h2>
       {link?.state === "linked" && (
-        <p>Linked WhatsApp contact ending {link.contact_suffix}.</p>
+        <>
+          <p>Linked WhatsApp contact ending {link.contact_suffix}.</p>
+          <button
+            className={styles.actionBtn}
+            type="button"
+            disabled={busy}
+            onClick={() => void act("history")}
+          >
+            View recent WhatsApp messages
+          </button>
+        </>
       )}
       {link?.state === "relink_required" && (
         <p>Remove this link before connecting WhatsApp again.</p>
@@ -179,6 +209,28 @@ export function CustomerWhatsAppLink() {
         >
           Cancel linking
         </button>
+      )}
+      {history && (
+        <div className={styles.whatsappLinkHistory}>
+          <h3>Messages you sent after linking</h3>
+          {history.length === 0
+            ? <p className={styles.muted}>No recent WhatsApp messages.</p>
+            : (
+              <ul>
+                {history.map((message, index) => (
+                  <li key={message.received_at + "/" + index}>
+                    <time
+                      dateTime={message.received_at}
+                      className={styles.bubbleMeta}
+                    >
+                      {new Date(message.received_at).toLocaleString()}
+                    </time>
+                    <p>{message.message_text}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+        </div>
       )}
       {feedback && <p role="status" className={styles.muted}>{feedback}</p>}
     </section>

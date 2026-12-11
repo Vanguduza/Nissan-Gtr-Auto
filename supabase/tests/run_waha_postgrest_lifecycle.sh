@@ -69,7 +69,8 @@ for migration in \
   20261211102700_waha_staff_draft_approvals.sql \
   20261211104400_waha_recover_pre_admission_claim.sql \
   20261211104700_waha_staff_receipt_lease_health.sql \
-  20261211105500_waha_customer_link_proof.sql
+  20261211105500_waha_customer_link_proof.sql \
+  20261211110600_waha_verified_customer_history.sql
 do
   sql < "supabase/migrations/$migration"
 done

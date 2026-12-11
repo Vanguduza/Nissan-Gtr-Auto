@@ -476,3 +476,12 @@
   max-width: 100%;
   overflow-wrap: anywhere;
 }
+
+.whatsappLinkHistory {
+  width: 100%;
+}
+
+.whatsappLinkHistory p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
