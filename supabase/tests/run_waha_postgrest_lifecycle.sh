@@ -178,3 +178,7 @@ SQL
     --allow-env \
     supabase/tests/waha_edge_postgrest_lifecycle.ts "$url" "$storage_url" "$meili_url"
 fi
+
+if [[ -n "${GTR_WAHA_GATEWAY_ROUTER_DIR:-}" ]]; then
+  bash supabase/tests/run_waha_gateway_fixture.sh "$GTR_WAHA_GATEWAY_ROUTER_DIR" "$fixture"
+fi

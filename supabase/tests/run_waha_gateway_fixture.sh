@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+router_dir="$(realpath "$1")"
+postgres_network="${2:-}"
+repo="$(cd "$(dirname "$0")/../.." && pwd)"
+fixture="$(mktemp -d)"
+network="gtr-waha-gateway-$(basename "$fixture" | tr -cd '[:alnum:]')"
+nginx="$network-nginx"
+edge="$network-edge"
+cleanup() {
+  docker rm -f "$nginx" "$edge" >/dev/null 2>&1 || true
+  docker network rm "$network" >/dev/null 2>&1 || true
+  rm -rf -- "$fixture"
+}
+trap cleanup EXIT
+chmod 755 "$fixture"
+postgres_location=""
+supabase_url="http://unavailable.invalid"
+service_token="fixture"
+if [[ -n "$postgres_network" ]]; then
+  [[ "$postgres_network" =~ ^gtr-waha-http-[a-f0-9]{10}$ ]]
+  postgres_ip="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$postgres_network-rest")"
+  [[ "$postgres_ip" =~ ^[0-9.]+$ ]]
+  postgres_location="location /rest/v1/ { proxy_pass http://$postgres_ip:3000/; }"
+  supabase_url="http://$nginx:8080"
+  service_token="$(python3 - <<'PYJWT'
+import base64
+import hashlib
+import hmac
+import os
+
+def encode(value):
+    return base64.urlsafe_b64encode(value).decode().rstrip("=")
+
+payload = encode(b'{"alg":"HS256","typ":"JWT"}') + "." + encode(b'{"role":"service_role"}')
+signature = hmac.new(os.environ["GTR_WAHA_HTTP_FIXTURE_SECRET"].encode(), payload.encode(), hashlib.sha256)
+print(payload + "." + encode(signature.digest()))
+PYJWT
+)"
+fi
+{
+cat <<'NGINX'
+server {
+    listen 8080;
+    location ^~ /functions/v1/ {
+        if ($http_apikey != "gateway-fixture") { return 401; }
+        proxy_pass http://tenant-nissan-gtr-functions:9000/;
+    }
+NGINX
+printf '    %s\n}\n' "$postgres_location"
+} >"$fixture/base.conf"
+python3 "$repo/scripts/render_waha_gateway_candidate.py" \
+  "$router_dir/index.ts" "$fixture/base.conf" "$fixture/candidate"
+mkdir -p "$fixture/functions/main"
+install -m 0644 "$fixture/candidate/index.ts" "$fixture/functions/main/index.ts"
+install -m 0644 "$router_dir/memory-pressure.ts" "$fixture/functions/main/memory-pressure.ts"
+install -m 0644 "$repo/supabase/functions/deno.json" "$fixture/functions/deno.jsonc"
+install -m 0644 "$repo/supabase/functions/deno.lock" "$fixture/functions/deno.lock"
+cp -a "$repo/supabase/functions/_shared" "$repo/supabase/functions/waha-webhook" "$fixture/functions/"
+install -m 0644 "$fixture/candidate/default.conf" "$fixture/candidate.conf"
+docker network create "$network" >/dev/null
+docker run -d --rm --pull never --network "$network" --name "$edge" \
+  --network-alias tenant-nissan-gtr-functions --memory 768m \
+  --mount "type=bind,src=$fixture/functions,dst=/home/deno/functions,readonly" \
+  -e VERIFY_JWT=true -e JWT_SECRET=disposable-gateway-jwt-example-only \
+  -e WAHA_WEBHOOK_ENABLED=true -e WAHA_WEBHOOK_HMAC_KEY=disposable-gateway-hmac-example-only \
+  -e WAHA_SESSION=fixture -e WAHA_ACCOUNT_ID=111@c.us -e WAHA_ACCOUNT_GENERATION=1 \
+  -e "SUPABASE_URL=$supabase_url" -e "SUPABASE_SERVICE_ROLE_KEY=$service_token" \
+  supabase/edge-runtime:v1.77.9 start --user-worker-request-idle-timeout 150000 \
+  --main-service /home/deno/functions/main >/dev/null
+docker run -d --rm --pull never --network "$network" --name "$nginx" --memory 128m \
+  --mount "type=bind,src=$fixture/candidate.conf,dst=/etc/nginx/conf.d/default.conf,readonly" \
+  nginx:1.28-alpine >/dev/null
+if [[ -n "$postgres_network" ]]; then
+  docker network connect "$postgres_network" "$nginx"
+fi
+ip="$(docker inspect --format '{{with index .NetworkSettings.Networks "'"$network"'"}}{{.IPAddress}}{{end}}' "$nginx")"
+base="http://$ip:8080/functions/v1"
+for ((attempt=1; attempt<=50; attempt++)); do
+  if [[ "$(curl --noproxy '*' --silent --max-time 4 --output /dev/null --write-out '%{http_code}' \
+    "$base/process-waha-support-drafts" -H 'apikey: gateway-fixture')" == 401 ]]; then
+    break
+  fi
+  if ((attempt == 50)); then
+    docker logs --tail 25 "$edge" >&2
+    exit 1
+  fi
+  sleep 1
+done
+python3 - "$base" "$postgres_network" <<'PY'
+import hashlib
+import hmac
+import json
+import sys
+import time
+import urllib.error
+import urllib.request
+
+base = sys.argv[1]
+client = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+key = b"disposable-gateway-hmac-example-only"
+event = {
+    "id": "fixture-gateway-event", "session": "fixture", "engine": "GOWS",
+    "timestamp": time.time_ns() // 1_000_000, "event": "ignored.fixture",
+}
+body = json.dumps(event).encode()
+signature = hmac.new(key, body, hashlib.sha512).hexdigest()
+
+
+def assert_status(label, path, expected, body=None, headers=None):
+    request = urllib.request.Request(base + path, data=body, headers=headers or {})
+    try:
+        with client.open(request, timeout=18) as response:
+            actual = response.status
+    except urllib.error.HTTPError as response:
+        actual = response.code
+    if actual != expected:
+        raise AssertionError(f"{label}: expected {expected}, received {actual}")
+    print(f"PASS {label}", flush=True)
+
+
+assert_status("exact WAHA route reaches enabled worker without Supabase credentials", "/waha-webhook", 405)
+headers = {"Content-Type": "application/json", "X-Webhook-Hmac-Algorithm": "sha512"}
+assert_status("unsigned WAHA body denied by worker", "/waha-webhook", 401, body, headers)
+headers["X-Webhook-Hmac"] = signature
+assert_status("signed benign WAHA event accepted through gateway", "/waha-webhook", 204, body, headers)
+assert_status("signed payload changes rejected", "/waha-webhook", 401, body + b" ", headers)
+assert_status("gateway rejects oversized webhook bodies", "/waha-webhook", 413, b"a" * 65537, headers)
+assert_status("similar paths still require Supabase API credentials", "/waha-webhook/other", 401)
+assert_status("worker retains JWT verification", "/process-waha-support-drafts", 401,
+              headers={"apikey": "gateway-fixture"})
+if sys.argv[2]:
+    event.update(
+        event="message", me={"id": "111@c.us"},
+        payload={
+            "id": "fixture-gateway-message", "from": "654@lid",
+            "fromMe": False, "hasMedia": False, "body": "Synthetic gateway message",
+        },
+    )
+    body = json.dumps(event).encode()
+    headers["X-Webhook-Hmac"] = hmac.new(key, body, hashlib.sha512).hexdigest()
+    assert_status("signed inbound message committed through gateway and PostgREST", "/waha-webhook", 204, body, headers)
+    assert_status("signed inbound replay acknowledged through gateway", "/waha-webhook", 204, body, headers)
+PY
+if [[ -n "$postgres_network" ]]; then
+  count="$(docker exec "$postgres_network-db" psql -XAt -U postgres -c \
+    "SELECT count(*) FROM private.gtr_waha_event_inbox WHERE event->>'text' = 'Synthetic gateway message'")"
+  [[ "$count" == 1 ]]
+  printf '%s\n' 'PASS PostgreSQL contains one exact gateway event after replay'
+fi
