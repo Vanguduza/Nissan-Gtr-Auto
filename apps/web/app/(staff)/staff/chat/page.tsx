@@ -24,7 +24,7 @@ export default function StaffChatPage() {
         </header>
         <div className={styles.pageBody}>
           <StaffChatPanel />
-          {process.env.WAHA_STAFF_INBOX_ENABLED === "true" && <WahaStaffInbox />}
+          {process.env.WAHA_STAFF_INBOX_ENABLED === "true" && <WahaStaffInbox repliesEnabled={process.env.WAHA_STAFF_REPLIES_ENABLED === "true"} />}
         </div>
       </div>
     </div>

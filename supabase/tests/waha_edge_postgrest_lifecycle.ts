@@ -577,6 +577,17 @@ try {
     return { id: await queueReply(staff, input), version };
   };
   const toSubmit = await enqueueNext("fixture-submit-linked-reply");
+  const currentReplyState = async () => {
+    const [latest] = await rpc("list_gtr_waha_support_messages", {
+      p_conversation_id: replyThread.id,
+    }, staff);
+    return latest.reply_status;
+  };
+  equal(
+    "staff sees pending reply as queued",
+    await currentReplyState(),
+    "queued",
+  );
   let providerPosts = 0;
   const runReply = () =>
     runWahaReplyWorker(
@@ -629,6 +640,31 @@ try {
   );
   equal("submitted reply leaves the pending queue", await runReply(), "empty");
   equal("synthetic WAHA sees one reply POST", providerPosts, 1);
+  equal(
+    "staff sees provider acceptance without claiming delivery",
+    await currentReplyState(),
+    "submitted",
+  );
+  const acknowledgement = {
+    kind: "ack",
+    key: binding.p_session + ":fixture-provider-reply:read",
+    messageId: "fixture-provider-reply",
+    stage: "read",
+  };
+  equal(
+    "exact reply acknowledgement is written",
+    await rpc("ingest_gtr_waha_event", {
+      ...binding,
+      p_event: acknowledgement,
+    }),
+    "stored",
+  );
+  equal(
+    "staff sees monotonic read status by exact provider identity",
+    await currentReplyState(),
+    "read",
+  );
+
   equal(
     "staff releases after the first reply",
     await rpc("set_gtr_waha_support_ownership", {

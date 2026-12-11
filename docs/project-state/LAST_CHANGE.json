@@ -1,25 +1,28 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "51b81de2d6bdf8c39c91",
+  "change_id": "3b9dd099997cd78929b0",
   "changed_files": [
-    "supabase/config.toml",
-    "supabase/functions/_shared/waha_reply_worker.ts",
-    "supabase/functions/_shared/waha_reply_worker_test.ts",
-    "supabase/functions/_shared/waha_transport.ts",
-    "supabase/functions/_shared/waha_transport_test.ts",
-    "supabase/functions/process-waha-support-replies/index.ts",
-    "supabase/migrations/20261211113500_waha_staff_reply_intents.sql",
-    "supabase/migrations/20261211113700_waha_next_staff_reply.sql",
+    "apps/web/app/(staff)/staff/chat/page.tsx",
+    "apps/web/components/waha-staff-inbox.tsx",
+    "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
+    "packages/supabase-client/src/database.types.ts",
+    "playwright.staff.config.ts",
+    "supabase/migrations/20261211113900_waha_staff_reply_status.sql",
     "supabase/tests/run_waha_postgrest_lifecycle.sh",
-    "supabase/tests/waha_edge_postgrest_lifecycle.ts"
+    "supabase/tests/waha_edge_postgrest_lifecycle.ts",
+    "tests/staff/backend-fixture.mjs",
+    "tests/staff/staff-reconciliation.spec.ts"
   ],
-  "diff_sha256": "51b81de2d6bdf8c39c91dc269daf1508f4409cdb03583358eee863d01d3508e7",
+  "diff_sha256": "3b9dd099997cd78929b0aa36affc4bf81dbfd11647a840807a34efbdc46aedf6",
   "domains": [
-    "backend"
+    "backend",
+    "documentation",
+    "repository",
+    "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-11T16:46:38.086848+00:00",
+  "recorded_at_utc": "2026-12-11T16:49:46.350544+00:00",
   "schema_version": 2,
-  "source_parent": "9d7d413c60fe5ae90e15a89346a7947b87b8cce8"
+  "source_parent": "9bd5ba1021db41ba633464166615678fe4e1dbe0"
 }

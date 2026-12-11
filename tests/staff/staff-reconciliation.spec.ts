@@ -299,6 +299,9 @@ test("staff reviews WhatsApp drafts and controls conversation ownership", async 
   await expect(inbox.getByRole("status")).toContainText("Draft approved for internal review.");
   await expect(inbox.getByText("Please confirm the vehicle and engine code.", { exact: true })).toBeVisible();
   await expect(inbox.getByText("One public product match is ready for review.")).toBeVisible();
+  await inbox.getByRole("button", { name: "Queue WhatsApp reply", exact: true }).click();
+  await expect(inbox.getByText("Reply queued", { exact: true })).toBeVisible();
+  await expect(inbox.getByRole("button", { name: "Queue WhatsApp reply" })).toHaveCount(0);
   await inbox.getByRole("button", { name: "Resume draft processing", exact: true }).click();
   await expect(inbox.getByRole("status")).toContainText("Draft processing resumed.");
   const ownershipCalls = (await fixtureState(page)).calls

@@ -16,7 +16,18 @@ type Assignment = "all" | "mine" | "unassigned";
 type QueueHealth = Rpcs["get_gtr_waha_staff_queue_health"]["Returns"][number];
 type Message = Rpcs["list_gtr_waha_support_messages"]["Returns"][number];
 
-export function WahaStaffInbox() {
+const replyLabels: Record<string, string> = {
+  queued: "Reply queued",
+  admitted: "Submission is processing",
+  submitted: "Accepted by WhatsApp",
+  delivered: "Delivered",
+  read: "Read",
+  uncertain: "Submission needs review",
+  expired: "Reply expired",
+  held: "Reply on hold",
+};
+
+export function WahaStaffInbox({ repliesEnabled = false }: { repliesEnabled?: boolean }) {
   const userId = useStaffAuth()?.userId;
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -172,6 +183,25 @@ export function WahaStaffInbox() {
       } else {
         setOwnershipFeedback("The draft could not be approved. Check your assignment and try again.");
       }
+      setRefresh((previous) => previous + 1);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function queueReply(draftId: string | null) {
+    const client = createWebClient();
+    if (!draftId || !client || !repliesEnabled || !selected || !ownedByMe || busy) return;
+    setBusy(true);
+    setOwnershipFeedback("");
+    try {
+      const result = await client.rpc("queue_gtr_waha_support_reply", {
+        p_draft_id: draftId,
+        p_expected_version: selected.ownership_version,
+      });
+      setOwnershipFeedback(result.data && !result.error
+        ? "Approved reply queued for WhatsApp."
+        : "The reply could not be queued. Check the assignment and the customer's verified WhatsApp link.");
       setRefresh((previous) => previous + 1);
     } finally {
       setBusy(false);
@@ -390,6 +420,19 @@ export function WahaStaffInbox() {
                             <>
                               <strong>Approved draft</strong>
                               <div>{message.approved_text}</div>
+                              {message.reply_status && replyLabels[message.reply_status] && (
+                                <p>{replyLabels[message.reply_status]}</p>
+                              )}
+                              {repliesEnabled && ownedByMe && !message.reply_status && message.draft_id && (
+                                <button
+                                  type="button"
+                                  className={styles.actionBtn}
+                                  disabled={busy}
+                                  onClick={() => void queueReply(message.draft_id)}
+                                >
+                                  Queue WhatsApp reply
+                                </button>
+                              )}
                             </>
                           )}
                           {ownedByMe && !message.approved_at && message.draft_id &&
