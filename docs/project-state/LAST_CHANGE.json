@@ -1,24 +1,26 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "cda045bc5570dd54bfab",
+  "change_id": "1d875bab4fcd2c4204da",
   "changed_files": [
     "apps/web/components/parts-assistant.tsx",
     "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
-    "supabase/functions/_shared/customer_service_account_routes.ts",
-    "supabase/functions/_shared/waha_support_draft.ts",
-    "supabase/functions/_shared/waha_support_draft_test.ts",
+    "supabase/functions/_shared/auth_edge.ts",
     "supabase/functions/storefront-assistant/handler.ts",
-    "supabase/functions/storefront-assistant/handler_test.ts"
+    "supabase/functions/storefront-assistant/handler_test.ts",
+    "supabase/functions/storefront-assistant/order-status.ts",
+    "tests/staff/backend-fixture.mjs",
+    "tests/staff/staff-reconciliation.spec.ts"
   ],
-  "diff_sha256": "cda045bc5570dd54bfab88f22c900947d57cc2567a0426ce02dc4a94fe88ccda",
+  "diff_sha256": "1d875bab4fcd2c4204da8b30eebce29a3d25ccb689e102e20d62ae42fad11bd4",
   "domains": [
     "backend",
     "documentation",
+    "repository",
     "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-11T17:01:34.786635+00:00",
+  "recorded_at_utc": "2026-12-11T17:05:14.055040+00:00",
   "schema_version": 2,
-  "source_parent": "2c1fc3ce3a3e3cf055df71b601d4f8c296adcb45"
+  "source_parent": "446e8f53b033bc57bca199920d16ea2923266347"
 }

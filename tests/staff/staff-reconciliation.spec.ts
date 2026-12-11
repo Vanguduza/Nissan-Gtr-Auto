@@ -253,6 +253,19 @@ test('BI private workspace, schedules, scenario and conversation restore',async(
  await page.getByRole('button',{name:'Close data explorer',exact:true}).click();await page.getByRole('button',{name:'Run specialist analysis',exact:true}).click();await page.getByLabel('Your question').fill('What should we review first?');await page.getByRole('button',{name:'Ask specialist',exact:true}).click();await expect(page.getByText('Check the source records.',{exact:true})).toBeVisible();await page.getByRole('button',{name:'Open saved conversations',exact:true}).click();await page.getByLabel('Save name',{exact:true}).fill('Management review');await page.getByRole('button',{name:'Save new conversation',exact:true}).click();await expect(page.getByRole('button',{name:'Load Management review',exact:true})).toBeVisible();await page.getByRole('button',{name:'Clear conversation',exact:true}).click();await page.getByRole('button',{name:'Load Management review',exact:true}).click();await expect(page.getByText('Saved historical conversation. Ask again to refresh any figures.',{exact:true})).toBeVisible();await page.getByLabel('Your question').fill('What information is missing?');await page.getByRole('button',{name:'Ask specialist',exact:true}).click();await expect.poll(async()=>{const s=await fixtureState(page);return s.biWorkspace.find((x:{title:string})=>x.title==='Management review')?.payload.turns.length;}).toBe(2);await page.setViewportSize({width:390,height:844});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);await screenshot(page,info,'persistent-bi-mobile');
 });
 
+test("signed-in website support opens an exact order with a verified status", async ({ page }) => {
+  await login(page, "customer", "/account");
+  await page.goto("/parts-assistant");
+  const orderId = "60000000-0000-4000-8000-000000000001";
+  await page.getByLabel("Describe the part").fill("Track my order " + orderId);
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Find possible matches" }).click();
+  const status = page.getByRole("status").filter({ hasText: "Dispatched." });
+  await expect(status).toBeVisible();
+  await expect(status.getByRole("link", { name: "Open this order" }))
+    .toHaveAttribute("href", "/account/orders/" + orderId);
+});
+
 test("verified customer explicitly links and removes a WhatsApp contact", async ({ page }) => {
   await login(page, "customer", "/account");
   await page.goto("/account/chat");

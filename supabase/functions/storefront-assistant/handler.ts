@@ -5,6 +5,7 @@ import { candidateIndexes,parseInput } from "./contract.ts";
 import { mergeRetail,publicRetailRows,retrieveRetail,retrievalTerms,semanticRows } from "./retrieval.ts";
 import { interpretCustomerCatalogueQuery } from "../_shared/customer_service_catalog_query.ts";
 import { validateFitment } from "./fitment.ts";
+import { readOwnedOrderStatus } from "./order-status.ts";
 async function readBounded(req:Request){
  if(!req.body)throw new Error("missing body");
  const reader=req.body.getReader();const decoder=new TextDecoder();let size=0,text="";
@@ -37,7 +38,11 @@ export async function handle(req:Request):Promise<Response>{
   const input=parseInput(raw);
   if(!input)return jsonResponse(req,{error:"Enter a request and consent to AI processing"},400);
   const support=findCustomerAccountSupportRoute(input.query);
-  if(support)return jsonResponse(req,{matches:[],accountSupport:support==="review"?"staff":"orders"});
+  if(support){
+   if(support==="review")return jsonResponse(req,{matches:[],accountSupport:"staff"});
+   const order=support.intent==="order_status"?await readOwnedOrderStatus(input.query,token).catch(()=>null):null;
+   return jsonResponse(req,{matches:[],accountSupport:"orders",...(order?{order}: {})});
+  }
   const quota=await serviceClient().rpc("reserve_storefront_assistant_usage",{p_user_id:user.id});
   if(quota.error)return jsonResponse(req,{error:"Assistant unavailable"},503);
   if(quota.data!==true)return jsonResponse(req,{error:"Daily assistant usage limit reached"},429);

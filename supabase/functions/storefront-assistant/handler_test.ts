@@ -15,6 +15,13 @@ async function fixture(fn:(s:State)=>Promise<void>){
   state.calls.push(url.pathname);
   if(url.origin===env.SUPABASE_URL){
    if(url.pathname==="/auth/v1/user")return state.auth?json({id:ID,aud:"authenticated",role:"authenticated",email:"fixture@example.invalid",email_confirmed_at:"2026-12-10T00:00:00Z",app_metadata:{},user_metadata:{},created_at:"2026-12-10T00:00:00Z"}):json({message:"invalid token"},401);
+   if(url.pathname.endsWith("/get_customer_order")){
+    assertEquals(req.headers.get("apikey"),env.SUPABASE_ANON_KEY);
+    assertEquals(req.headers.get("Authorization"),"Bearer fixture-customer");
+    const {p_invoice_id}=await req.json();
+    if(p_invoice_id!==ID)return json({message:"inaccessible order"},403);
+    return json({commerce_order_id:ID,status:"dispatched",payment_exception:"private fixture"});
+   }
    if(url.pathname.endsWith("/list_public_storefront_products")){
     assertEquals(req.headers.get("apikey"),env.SUPABASE_ANON_KEY);
     const args=await req.json();assert(args.p_query||args.p_id); // no unfiltered first-100 lookup
@@ -118,4 +125,19 @@ Deno.test("private account questions are routed after authentication without AI 
   assertEquals(await response.json(),{matches:[],accountSupport:expected});
  }
  assertEquals(s.calls,["/auth/v1/user","/auth/v1/user","/auth/v1/user"]);
+}));
+
+Deno.test("exact order request uses the customer JWT and releases only owned status",()=>fixture(async s=>{
+ const lookup=(id:string)=>handle(request({query:"Track my order "+id,consent:true}));
+ const owned=await lookup(ID);
+ assertEquals(await owned.json(),{matches:[],accountSupport:"orders",order:{id:ID,status:"Dispatched"}});
+ const other=await lookup(OTHER);
+ assertEquals(await other.json(),{matches:[],accountSupport:"orders"});
+ const ambiguous=await lookup(ID+" or "+OTHER);
+ assertEquals(await ambiguous.json(),{matches:[],accountSupport:"orders"});
+ assertEquals(s.calls,[
+  "/auth/v1/user","/rest/v1/rpc/get_customer_order",
+  "/auth/v1/user","/rest/v1/rpc/get_customer_order",
+  "/auth/v1/user",
+ ]);
 }));

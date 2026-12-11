@@ -147,6 +147,13 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST") return send({ Key: "employee-photos/fixture", Id: employeeId });
     return send(png, 200, "image/png");
   }
+  if (url.pathname === "/functions/v1/storefront-assistant") {
+    if (user?.name !== "customer") return send({ error: "authentication required" }, 401);
+    return send({
+      matches: [], accountSupport: "orders",
+      ...(typeof body.query === "string" && body.query.includes(journalId) ? { order: { id: journalId, status: "Dispatched" } } : {}),
+    });
+  }
   if (url.pathname === "/functions/v1/render-branded-doc") {
     if (!user) return send({ message: "authentication required" }, 401);
     state.get(user.email).calls.push({ name: "render-branded-doc", args: body });
