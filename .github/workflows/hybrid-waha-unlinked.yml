@@ -46,6 +46,27 @@ jobs:
         with:
           name: waha-unlinked-api-receipt
           path: waha-unlinked-result.json
+      # Package only the unlinked image that passed the preceding smoke test.
+      # This is a candidate artifact, not a production release or account state.
+      - name: Record image metadata
+        run: docker image inspect gtr-waha-unlinked:fixture --format '{{.Id}} {{.Os}}/{{.Architecture}} {{.Size}}' > waha-candidate-image.txt
+      - name: Archive verified candidate image
+        shell: bash
+        run: docker save gtr-waha-unlinked:fixture | gzip -1 > waha-arm64-candidate.tar.gz
+      - name: Record archive checksum
+        run: sha256sum waha-arm64-candidate.tar.gz > waha-arm64-candidate.tar.gz.sha256
+      - name: Retain tested image for controlled qualification
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: waha-arm64-unlinked-candidate
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            waha-arm64-candidate.tar.gz
+            waha-arm64-candidate.tar.gz.sha256
+            waha-candidate-image.txt
+            waha-unlinked-result.json
       - name: Remove disposable instance
         if: always()
         run: docker rm -f gtr-waha-unlinked-fixture || true
