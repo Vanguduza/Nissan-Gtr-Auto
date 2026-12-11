@@ -75,7 +75,8 @@ for migration in \
   20261211113700_waha_next_staff_reply.sql \
   20261211113900_waha_staff_reply_status.sql \
   20261211114100_waha_staff_reply_health.sql \
-  20261211114300_waha_customer_conversation.sql
+  20261211114300_waha_customer_conversation.sql \
+  20261211114600_waha_receipt_preference.sql
 do
   sql < "supabase/migrations/$migration"
 done
@@ -89,7 +90,7 @@ SQL
     supabase/migrations/20261210115429_storefront_multimodal_retrieval.sql | sql
 fi
 
-for contract in waha_event_inbox waha_receipt_route waha_customer_receipt_status waha_support_drafts; do
+for contract in waha_event_inbox waha_receipt_route waha_customer_receipt_status waha_support_drafts waha_receipt_preference; do
   sql < "supabase/tests/${contract}_contract.sql"
 done
 

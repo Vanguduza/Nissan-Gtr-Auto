@@ -12707,6 +12707,14 @@ export type Database = {
           expires_at: string | null
         }[]
       }
+      get_my_gtr_waha_receipt_preference: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      set_my_gtr_waha_receipt_preference: {
+        Args: { p_enabled: boolean }
+        Returns: boolean
+      }
       list_my_gtr_waha_conversation: {
         Args: { p_limit?: number }
         Returns: { occurred_at: string; direction: "customer" | "support"; message_text: string }[]

@@ -17,6 +17,7 @@ export function CustomerWhatsAppLink() {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [history, setHistory] = useState<WhatsAppMessage[]>();
+  const [receiptPreference, setReceiptPreference] = useState<boolean>();
 
   const load = useCallback(async (signal?: AbortSignal) => {
     const client = createWebClient();
@@ -31,7 +32,14 @@ export function CustomerWhatsAppLink() {
     }
     const next = result.data?.[0];
     setLink(next);
-    if (next?.state !== "linked") setHistory(undefined);
+    if (next?.state === "linked") {
+      const preference = client.rpc("get_my_gtr_waha_receipt_preference");
+      const current = await (signal ? preference.abortSignal(signal) : preference);
+      if (!signal?.aborted) setReceiptPreference(current.error ? undefined : current.data ?? undefined);
+    } else {
+      setHistory(undefined);
+      setReceiptPreference(undefined);
+    }
     if (next?.state !== "awaiting_whatsapp") setCode("");
   }, []);
 
@@ -42,7 +50,7 @@ export function CustomerWhatsAppLink() {
   }, [load]);
 
   async function act(
-    action: "start" | "refresh" | "confirm" | "revoke" | "history",
+    action: "start" | "refresh" | "confirm" | "revoke" | "history" | "receipts",
   ) {
     const client = createWebClient();
     if (!client || busy) return;
@@ -93,6 +101,18 @@ export function CustomerWhatsAppLink() {
           }
           break;
         }
+        case "receipts": {
+          if (receiptPreference === undefined || link?.state !== "linked") break;
+          const enabled = !receiptPreference;
+          const result = await client.rpc("set_my_gtr_waha_receipt_preference", { p_enabled: enabled });
+          if (result.error || !result.data) {
+            setFeedback("Receipt preference could not be changed. Check that your confirmed account phone matches your linked contact.");
+          } else {
+            setReceiptPreference(enabled);
+            setFeedback(enabled ? "Future WhatsApp receipts will use your linked contact." : "Linked WhatsApp receipts turned off.");
+          }
+          break;
+        }
         case "revoke": {
           const result = await client.rpc("revoke_my_gtr_waha_customer_link");
           if (result.error) {
@@ -119,6 +139,16 @@ export function CustomerWhatsAppLink() {
       {link?.state === "linked" && (
         <>
           <p>Linked WhatsApp contact ending {link.contact_suffix}.</p>
+          {receiptPreference !== undefined && (
+            <button
+              className={styles.actionBtn}
+              type="button"
+              disabled={busy}
+              onClick={() => void act("receipts")}
+            >
+              {receiptPreference ? "Turn off linked WhatsApp receipts" : "Use linked WhatsApp for future receipts"}
+            </button>
+          )}
           <button
             className={styles.actionBtn}
             type="button"

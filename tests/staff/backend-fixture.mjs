@@ -26,7 +26,7 @@ const users = ["admin", "finance", "hr", "warehouse", "customer", "empty"].map((
 }));
 const state = new Map();
 function fresh(user) {
-  return { calls: [], wahaOwner: null, wahaOwnershipVersion: 1, wahaApprovedText: null, wahaReplyQueued: false, wahaLink: null, biWorkspace:[], biMonitors:[], phone: "+263771000001", address: "1 Synthetic Road", photo: null,
+  return { calls: [], wahaOwner: null, wahaOwnershipVersion: 1, wahaApprovedText: null, wahaReplyQueued: false, wahaReceiptPreference: false, wahaLink: null, biWorkspace:[], biMonitors:[], phone: "+263771000001", address: "1 Synthetic Road", photo: null,
     funded: false, carousel: [], product: { stock_item_id: itemId, oem_part_number: "FIXTURE-OEM-1", catalog_title: "Nissan service filter", unit_price: 12.5, currency: "USD", qty_saleable: 5, discount_kind: "none", discount_value: 0, discount_description: null, primary_image_path: null, image_count: 0, pin_featured: false, pin_movers: false, pin_newest: false, pin_sort: 0 },
     schedules: user.name === "empty" ? [] : [{ id: scheduleId, pay_frequency: "monthly", cron_expr: "0 6 25 * *", last_run_at: null, next_run_at: "2026-12-25T06:00:00Z", is_active: true, cash_account_code: "1100", currency: "USD", default_exchange_rate: 1, auto_fund: true }],
   };
@@ -199,8 +199,15 @@ const server = createServer(async (req, res) => {
       s.wahaLink.state = "linked";
       return send(true);
     }
+    if (fn === "get_my_gtr_waha_receipt_preference") return send(s.wahaReceiptPreference);
+    if (fn === "set_my_gtr_waha_receipt_preference") {
+      if (s.wahaLink?.state !== "linked" || typeof body.p_enabled !== "boolean") return send(false);
+      s.wahaReceiptPreference = body.p_enabled;
+      return send(true);
+    }
     if (fn === "revoke_my_gtr_waha_customer_link") {
       s.wahaLink = null;
+      s.wahaReceiptPreference = false;
       return send(true);
     }
     if (fn === "list_gtr_waha_support_conversation_page") {

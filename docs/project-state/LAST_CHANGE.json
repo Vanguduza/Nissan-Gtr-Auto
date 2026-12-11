@@ -1,18 +1,26 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "a8153213d8c26433848c",
+  "change_id": "6ca73fcb821039a36ddd",
   "changed_files": [
+    "apps/web/components/customer-whatsapp-link.tsx",
     "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
-    "supabase/functions/_shared/waha_support_evaluation_test.ts"
+    "packages/supabase-client/src/database.types.ts",
+    "supabase/migrations/20261211114600_waha_receipt_preference.sql",
+    "supabase/tests/run_waha_postgrest_lifecycle.sh",
+    "supabase/tests/waha_receipt_preference_contract.sql",
+    "tests/staff/backend-fixture.mjs",
+    "tests/staff/staff-reconciliation.spec.ts"
   ],
-  "diff_sha256": "a8153213d8c26433848cc4fac9a58bd0839908dbc7bb3f3dba0264d53c13a5d6",
+  "diff_sha256": "6ca73fcb821039a36ddd3efe544943b898007dfa5500a53df5c8bd002c2f51f1",
   "domains": [
     "backend",
-    "documentation"
+    "documentation",
+    "repository",
+    "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-11T17:12:08.365714+00:00",
+  "recorded_at_utc": "2026-12-11T17:17:36.565809+00:00",
   "schema_version": 2,
-  "source_parent": "8f9809179697c88b43436e8633b45f931e13bd0b"
+  "source_parent": "42c7b98a40087adcd1d893e2758a7d4724e4d507"
 }
