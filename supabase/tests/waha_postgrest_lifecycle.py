@@ -136,6 +136,23 @@ def test(base, secret):
     messages = rpc(base, "list_gtr_waha_support_messages", thread_id, staff)
     equal("staff can review the saved draft", messages[0]["draft_text"], draft["p_text"])
 
+    page_rpc = "list_gtr_waha_support_conversation_page"
+    rpc(base, page_rpc, {}, owner, expected_status=403)
+    print("PASS customer cannot access filtered staff inbox")
+    rpc(base, page_rpc, {"p_before_id": thread["id"]}, staff, expected_status=400)
+    print("PASS incomplete inbox cursor denied")
+    equal("masked suffix finds the staff conversation", rpc(base, page_rpc, {"p_contact_suffix": "123"}, staff)[0]["id"], thread["id"])
+    equal("irrelevant suffix returns no conversation", rpc(base, page_rpc, {"p_contact_suffix": "7777"}, staff), [])
+    equal("released conversation is omitted from assigned-to-me", rpc(base, page_rpc, {"p_assignment": "mine"}, staff), [])
+    next_message = {**message, "key": "fixture:staff-page", "messageId": "staff-page", "sender": "7777@lid"}
+    equal("second conversation committed for pagination", rpc(base, "ingest_gtr_waha_event", {**BINDING, "p_event": next_message}, service), "stored")
+    latest = rpc(base, page_rpc, {"p_limit": 1, "p_assignment": "unassigned"}, staff)[0]
+    equal("latest conversation is first", latest["contact_suffix"], "7777")
+    previous = rpc(base, page_rpc, {"p_limit": 1, "p_before_at": latest["last_message_at"], "p_before_id": latest["id"]}, staff)
+    equal("cursor returns older conversation without duplicate", [record["id"] for record in previous], [thread["id"]])
+    equal("archive pagination fixture draft", rpc(base, "store_gtr_waha_support_draft", {**draft, "p_event_key": next_message["key"], "p_ownership_version": 1}, service), "stored")
+
+
 
 if __name__ == "__main__":
     test(sys.argv[1], os.environ["GTR_WAHA_HTTP_FIXTURE_SECRET"].encode())

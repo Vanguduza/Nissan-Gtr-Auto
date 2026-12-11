@@ -256,6 +256,11 @@ test("staff reviews WhatsApp drafts and controls conversation ownership", async 
   await login(page, "admin", "/staff/chat");
   const inbox = page.getByRole("region", { name: "WhatsApp support" });
   await expect(page.getByRole("heading", { name: "Live chat inbox" })).toBeVisible();
+  await inbox.getByLabel("Contact suffix").fill("9999");
+  await inbox.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(inbox.getByText("No WhatsApp conversations.")).toBeVisible();
+  await inbox.getByLabel("Contact suffix").fill("0123");
+  await inbox.getByRole("button", { name: "Search", exact: true }).click();
   await inbox.getByRole("button", { name: /Contact ending 0123/ }).click();
   await expect(inbox.getByText("Do you stock an oil filter?", { exact: true })).toBeVisible();
   await expect(inbox.getByText("One public product match is ready for review.")).toBeVisible();

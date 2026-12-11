@@ -9,6 +9,9 @@ import styles from "@/components/chat.module.css";
 type Rpcs = Database["public"]["Functions"];
 type Conversation =
   Rpcs["list_gtr_waha_support_conversations"]["Returns"][number];
+const pageSize = 25;
+type Cursor = Pick<Conversation, "id" | "last_message_at">;
+type Assignment = "all" | "mine" | "unassigned";
 type Message = Rpcs["list_gtr_waha_support_messages"]["Returns"][number];
 
 export function WahaStaffInbox() {
@@ -16,6 +19,16 @@ export function WahaStaffInbox() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [suffix, setSuffix] = useState("");
+  const [filters, setFilters] = useState<
+    { suffix: string; assignment: Assignment }
+  >({
+    suffix: "",
+    assignment: "all",
+  });
+  const [cursors, setCursors] = useState<Cursor[]>([]);
+  const [hasNext, setHasNext] = useState(false);
+  const cursor = cursors.at(-1);
   const [refresh, setRefresh] = useState(0);
   const [listLoading, setListLoading] = useState(true);
   const [messageLoading, setMessageLoading] = useState(false);
@@ -31,20 +44,30 @@ export function WahaStaffInbox() {
     void (async () => {
       setListLoading(true);
       setListError("");
-      const result = await client.rpc("list_gtr_waha_support_conversations", {
-        p_limit: 50,
-      }).abortSignal(request.signal);
+      const result = await client.rpc(
+        "list_gtr_waha_support_conversation_page",
+        {
+          p_limit: pageSize + 1,
+          p_assignment: filters.assignment,
+          p_contact_suffix: filters.suffix || undefined,
+          p_before_at: cursor?.last_message_at,
+          p_before_id: cursor?.id,
+        },
+      ).abortSignal(request.signal);
       if (request.signal.aborted) return;
       setListLoading(false);
       if (result.error) {
         setConversations([]);
+        setHasNext(false);
         setListError("The WhatsApp inbox is unavailable.");
         return;
       }
-      setConversations(result.data ?? []);
+      const rows = result.data ?? [];
+      setHasNext(rows.length > pageSize);
+      setConversations(rows.slice(0, pageSize));
     })();
     return () => request.abort();
-  }, [refresh, userId]);
+  }, [cursor, filters, refresh, userId]);
 
   useEffect(() => {
     const client = createWebClient();
@@ -68,6 +91,19 @@ export function WahaStaffInbox() {
     })();
     return () => request.abort();
   }, [refresh, selectedId, userId]);
+
+  function clearSelection() {
+    setSelectedId(null);
+    setMessages([]);
+    setMessageLoading(false);
+    setMessageError("");
+    setOwnershipFeedback("");
+  }
+
+  function changePage(next: Cursor[]) {
+    clearSelection();
+    setCursors(next);
+  }
 
   const selected = conversations.find((item) => item.id === selectedId);
   const ownedByMe = selected?.assigned_to === userId;
@@ -109,6 +145,49 @@ export function WahaStaffInbox() {
           Refresh
         </button>
       </div>
+      <form
+        className={styles.sidebarHead}
+        onSubmit={(event) => {
+          event.preventDefault();
+          clearSelection();
+          setCursors([]);
+          setFilters({ suffix, assignment: filters.assignment });
+        }}
+      >
+        <label>
+          Contact suffix{" "}
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={4}
+            pattern="[0-9]{1,4}"
+            value={suffix}
+            onChange={(event) => setSuffix(event.target.value)}
+          />
+        </label>
+        <button type="submit" className={styles.actionBtn} disabled={busy}>
+          Search
+        </button>
+        <label>
+          Assignment{" "}
+          <select
+            value={filters.assignment}
+            disabled={busy}
+            onChange={(event) => {
+              clearSelection();
+              setCursors([]);
+              setFilters({
+                suffix: filters.suffix,
+                assignment: event.target.value as Assignment,
+              });
+            }}
+          >
+            <option value="all">All</option>
+            <option value="mine">Assigned to me</option>
+            <option value="unassigned">Ready for review</option>
+          </select>
+        </label>
+      </form>
       <div className={styles.layout}>
         <aside
           className={styles.sidebar}
@@ -217,6 +296,35 @@ export function WahaStaffInbox() {
             )}
         </div>
       </div>
+      {(hasNext || cursors.length > 0) && (
+        <nav aria-label="WhatsApp inbox pages" className={styles.sidebarHead}>
+          <button
+            type="button"
+            className={styles.actionBtn}
+            disabled={!cursors.length || listLoading || busy}
+            onClick={() =>
+              changePage(cursors.slice(0, -1))}
+          >
+            Previous
+          </button>
+          <button
+            type="button"
+            className={styles.actionBtn}
+            disabled={!hasNext || listLoading || busy}
+            onClick={() => {
+              const last = conversations.at(-1);
+              if (last) {
+                changePage([...cursors, {
+                  id: last.id,
+                  last_message_at: last.last_message_at,
+                }]);
+              }
+            }}
+          >
+            Next
+          </button>
+        </nav>
+      )}
       {(listError || messageError) && (
         <p role="alert" className={styles.error}>{listError || messageError}</p>
       )}

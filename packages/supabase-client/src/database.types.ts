@@ -12668,6 +12668,16 @@ export type Database = {
           ownership_version: number
         }[]
       }
+      list_gtr_waha_support_conversation_page: {
+        Args: {
+          p_limit?: number
+          p_contact_suffix?: string
+          p_assignment?: "all" | "mine" | "unassigned"
+          p_before_at?: string
+          p_before_id?: string
+        }
+        Returns: Database["public"]["Functions"]["list_gtr_waha_support_conversations"]["Returns"]
+      }
       list_gtr_waha_support_messages: {
         Args: { p_conversation_id: string; p_limit?: number }
         Returns: {

@@ -153,7 +153,10 @@ const server = createServer(async (req, res) => {
     const s = state.get(user.email);
     s.calls.push({ name: fn, args: body });
     if (fn === "chat_unread_count") return send(0);
-    if (fn === "list_gtr_waha_support_conversations") {
+    if (fn === "list_gtr_waha_support_conversation_page") {
+      if ((body.p_contact_suffix && body.p_contact_suffix !== "0123") ||
+        (body.p_assignment === "mine" && s.wahaOwner !== user.id) ||
+        (body.p_assignment === "unassigned" && s.wahaOwner)) return send([]);
       return send([{
         id: wahaConversationId, contact_suffix: "0123", last_message_at: "2026-12-11T07:00:00Z",
         assigned_to: s.wahaOwner, ownership_version: s.wahaOwnershipVersion,
