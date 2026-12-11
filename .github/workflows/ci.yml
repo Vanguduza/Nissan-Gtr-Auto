@@ -247,6 +247,9 @@ jobs:
           docker exec -i "$DB" psql -U postgres -d gtr_bi_fixture_20261211 -X -v ON_ERROR_STOP=1 -f - < scripts/tests/bi_engine_fixture_assert.sql
           docker exec -i "$DB" psql -U postgres -d gtr_bi_fixture_20261211 -X -v ON_ERROR_STOP=1 -f - < supabase/migrations/20261211073000_bi_monitor_threshold_evidence.sql
           docker exec -i "$DB" psql -U postgres -d gtr_bi_fixture_20261211 -X -v ON_ERROR_STOP=1 -f - < scripts/tests/bi_monitor_threshold_fixture_assert.sql
+          docker exec -i "$DB" psql -U postgres -d gtr_bi_fixture_20261211 -X -v ON_ERROR_STOP=1 -f - < scripts/tests/bi_monitor_sms_fixture.sql
+          docker exec -i "$DB" psql -U postgres -d gtr_bi_fixture_20261211 -X -v ON_ERROR_STOP=1 -f - < supabase/migrations/20261211102213_bi_exception_sms.sql
+          docker exec -i "$DB" psql -U postgres -d gtr_bi_fixture_20261211 -X -v ON_ERROR_STOP=1 -f - < scripts/tests/bi_monitor_sms_fixture_assert.sql
           docker exec -i "$DB" psql -U postgres -d gtr_bi_fixture_20261211 -X -v ON_ERROR_STOP=1 -f - < scripts/tests/bi_scale_fixture.sql
       - name: Verify native concurrent courier decisions
         shell: bash

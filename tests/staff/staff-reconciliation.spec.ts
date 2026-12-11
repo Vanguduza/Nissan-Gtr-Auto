@@ -268,3 +268,27 @@ test('extended monthly history enables annual forecast through the governed expl
  await expect(page.getByText('Annual seasonal pattern',{exact:true})).toBeVisible();
  await expect(page.getByText(/36 observed periods/)).toBeVisible();
 });
+
+
+test('BI exception SMS is disabled by default and explicitly enabled or disabled by its owner',async({page})=>{
+ await login(page,'admin','/staff/intelligence');
+ await page.getByRole('button',{name:/^Business intelligence/}).first().click();
+ await page.getByRole('button',{name:'Open data explorer',exact:true}).click();
+ await expect(page.getByLabel('Dataset',{exact:true})).toHaveValue('invoices');
+ await page.getByRole('button',{name:'Add result threshold',exact:true}).click();
+ await page.getByLabel('Threshold 1',{exact:true}).fill('1');
+ await page.getByRole('button',{name:'Run custom query',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Posted sales invoices',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Open saved analyses',exact:true}).click();
+ await page.getByLabel('Save name',{exact:true}).fill('Exception watch');
+ await page.getByRole('button',{name:'Save new analysis',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Load Exception watch',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Open scheduled analyses',exact:true}).click();
+ await page.getByRole('button',{name:'Create analysis schedule',exact:true}).click();
+ await expect(page.getByText('Exception SMS: Off',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Enable exception SMS',exact:true}).click();
+ await expect(page.getByText('Exception SMS: Enabled',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Disable exception SMS',exact:true}).click();
+ await expect(page.getByText('Exception SMS: Off',{exact:true})).toBeVisible();
+ await expect.poll(async()=>{const s=await fixtureState(page);return s.biMonitors.find((x:{title:string})=>x.title==='Exception watch')?.notify_sms;}).toBe(false);
+});

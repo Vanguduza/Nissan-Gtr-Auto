@@ -1,22 +1,25 @@
 {
   "actor": "ubuntu",
-  "branch_at_record": "feature/bi-annual-history-20261211",
-  "change_id": "db4047d9ece9ba6bc5b2",
+  "branch_at_record": "feature/bi-exception-alerts-20261211",
+  "change_id": "4ebc0273e131b37a5170",
   "changed_files": [
-    "apps/web/components/bi-explorer.tsx",
-    "apps/web/components/bi-forecast.tsx",
-    "packages/shared/src/bi-models.test.ts",
-    "packages/shared/src/bi-models.ts",
+    ".github/workflows/ci.yml",
+    "apps/web/components/bi-monitor.tsx",
+    "scripts/tests/bi_monitor_sms_fixture.sql",
+    "scripts/tests/bi_monitor_sms_fixture_assert.sql",
+    "supabase/migrations/20261211102213_bi_exception_sms.sql",
     "tests/staff/backend-fixture.mjs",
     "tests/staff/staff-reconciliation.spec.ts"
   ],
-  "diff_sha256": "db4047d9ece9ba6bc5b245bf95bd0f038af6a80b921b8055e2bbcf1caaf6a536",
+  "diff_sha256": "4ebc0273e131b37a51704c41ddb7535925cbaac5222344a06854b58dc8b0889a",
   "domains": [
+    "backend",
+    "ci",
     "repository",
     "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-11T08:08:00.797345+00:00",
+  "recorded_at_utc": "2026-12-11T10:25:58.949076+00:00",
   "schema_version": 2,
-  "source_parent": "dd2645cc0410aa4d07994decb5f354e5afbd9449"
+  "source_parent": "4291f5845c1aa11443dbc53999cff8e5207ba3bb"
 }
