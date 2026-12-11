@@ -1,20 +1,22 @@
 {
   "actor": "ubuntu",
-  "branch_at_record": "fix/bi-monitor-classification-20261211",
-  "change_id": "49e1e95b1e2b730cd086",
+  "branch_at_record": "feature/bi-annual-history-20261211",
+  "change_id": "db4047d9ece9ba6bc5b2",
   "changed_files": [
-    ".github/workflows/ci.yml",
-    "scripts/tests/bi_monitor_threshold_fixture_assert.sql",
-    "supabase/migrations/20261211073000_bi_monitor_threshold_evidence.sql"
+    "apps/web/components/bi-explorer.tsx",
+    "apps/web/components/bi-forecast.tsx",
+    "packages/shared/src/bi-models.test.ts",
+    "packages/shared/src/bi-models.ts",
+    "tests/staff/backend-fixture.mjs",
+    "tests/staff/staff-reconciliation.spec.ts"
   ],
-  "diff_sha256": "49e1e95b1e2b730cd086ae2bcb4d71225f541c16460a589fa8abcb8113c8b058",
+  "diff_sha256": "db4047d9ece9ba6bc5b245bf95bd0f038af6a80b921b8055e2bbcf1caaf6a536",
   "domains": [
-    "backend",
-    "ci",
-    "repository"
+    "repository",
+    "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-11T07:59:55.429724+00:00",
+  "recorded_at_utc": "2026-12-11T08:08:00.797345+00:00",
   "schema_version": 2,
-  "source_parent": "0f522f3121b0544748f5cdce90419fa05555f748"
+  "source_parent": "dd2645cc0410aa4d07994decb5f354e5afbd9449"
 }

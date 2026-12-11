@@ -251,3 +251,20 @@ test('BI private workspace, schedules, scenario and conversation restore',async(
  await page.getByRole('button',{name:'Open scenario model',exact:true}).click();for(const [name,v] of [['Baseline expected units','100'],['Baseline selling price per unit','20'],['Baseline variable cost per unit','10'],['Fixed costs for the period','200'],['Selling price discount (%)','10'],['Assumed volume change (%)','20'],['Current available units','50'],['Confirmed incoming units','30'],['Additional planned purchase units','20'],['Purchase cost per unit','8']])await page.getByLabel(name,{exact:true}).fill(v);await page.getByRole('button',{name:'Calculate scenario',exact:true}).click();await expect(page.getByText(/Assumed profit change: -40/)).toBeVisible();await expect(page.getByText(/Supply shortfall: 20/)).toBeVisible();
  await page.getByRole('button',{name:'Close data explorer',exact:true}).click();await page.getByRole('button',{name:'Run specialist analysis',exact:true}).click();await page.getByLabel('Your question').fill('What should we review first?');await page.getByRole('button',{name:'Ask specialist',exact:true}).click();await expect(page.getByText('Check the source records.',{exact:true})).toBeVisible();await page.getByRole('button',{name:'Open saved conversations',exact:true}).click();await page.getByLabel('Save name',{exact:true}).fill('Management review');await page.getByRole('button',{name:'Save new conversation',exact:true}).click();await expect(page.getByRole('button',{name:'Load Management review',exact:true})).toBeVisible();await page.getByRole('button',{name:'Clear conversation',exact:true}).click();await page.getByRole('button',{name:'Load Management review',exact:true}).click();await expect(page.getByText('Saved historical conversation. Ask again to refresh any figures.',{exact:true})).toBeVisible();await page.getByLabel('Your question').fill('What information is missing?');await page.getByRole('button',{name:'Ask specialist',exact:true}).click();await expect.poll(async()=>{const s=await fixtureState(page);return s.biWorkspace.find((x:{title:string})=>x.title==='Management review')?.payload.turns.length;}).toBe(2);await page.setViewportSize({width:390,height:844});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);await screenshot(page,info,'persistent-bi-mobile');
 });
+
+
+test('extended monthly history enables annual forecast through the governed explorer',async({page})=>{
+ await login(page,'admin','/staff/intelligence');
+ await page.getByRole('button',{name:/^Business intelligence/}).first().click();
+ await page.getByRole('button',{name:'Open data explorer',exact:true}).click();
+ await expect(page.getByLabel('Dataset',{exact:true})).toHaveValue('invoices');
+ await page.getByLabel('Analysis from',{exact:true}).fill('2025-01-01');
+ await page.getByLabel('Analysis to',{exact:true}).fill('2025-12-31');
+ await page.getByLabel('Month',{exact:true}).check();
+ await page.getByRole('button',{name:'Run custom query',exact:true}).click();
+ await page.getByRole('button',{name:'Open forecast',exact:true}).click();
+ await page.getByRole('button',{name:'Load multi-year history',exact:true}).click();
+ await expect(page.getByText('Extended historical results loaded.',{exact:true})).toBeVisible();
+ await expect(page.getByText('Annual seasonal pattern',{exact:true})).toBeVisible();
+ await expect(page.getByText(/36 observed periods/)).toBeVisible();
+});
