@@ -156,6 +156,7 @@ def test(base, secret):
     equal("staff sees one configured account and one processed event", [queue["enabled_accounts"], queue["recent_inbound"]], [1, 1])
     equal("staff sees reviewed message does not await processing", queue["awaiting_draft"], 0)
     equal("health counts submitted separately from uncertain", [queue["submitted_receipts"], queue["uncertain_receipts"]], [1, 0])
+    equal("normal traffic has no expired or overdue receipt claims", [queue["expired_pre_admission"], queue["overdue_admitted"]], [0, 0])
 
     page_rpc = "list_gtr_waha_support_conversation_page"
     rpc(base, page_rpc, {}, owner, expected_status=403)

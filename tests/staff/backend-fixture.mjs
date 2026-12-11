@@ -163,7 +163,7 @@ const server = createServer(async (req, res) => {
       }]);
     }
     if (fn === "get_gtr_waha_staff_queue_health") {
-      return send([{ enabled_accounts: 1, held_accounts: 0, recent_inbound: 2, awaiting_draft: 0, submitted_receipts: 1, uncertain_receipts: 0 }]);
+      return send([{ enabled_accounts: 1, held_accounts: 0, recent_inbound: 2, awaiting_draft: 0, submitted_receipts: 1, uncertain_receipts: 0, expired_pre_admission: 1, overdue_admitted: 2 }]);
     }
     if (fn === "list_gtr_waha_catalogue_activity") {
       return send(body.p_days === 7 ? [] : [{

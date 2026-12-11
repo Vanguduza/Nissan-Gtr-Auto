@@ -222,6 +222,14 @@ export function WahaStaffInbox() {
             <dt>Receipts awaiting reconciliation</dt>
             <dd>{health.uncertain_receipts}</dd>
           </div>
+          <div>
+            <dt>Expired receipt claims</dt>
+            <dd>{health.expired_pre_admission}</dd>
+          </div>
+          <div>
+            <dt>Admitted receipts without an outcome</dt>
+            <dd>{health.overdue_admitted}</dd>
+          </div>
         </dl>
       )}
       {healthUnavailable && (

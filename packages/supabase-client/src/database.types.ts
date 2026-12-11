@@ -12687,6 +12687,8 @@ export type Database = {
           awaiting_draft: number
           submitted_receipts: number
           uncertain_receipts: number
+          expired_pre_admission: number
+          overdue_admitted: number
         }[]
       }
       list_gtr_waha_catalogue_activity: {

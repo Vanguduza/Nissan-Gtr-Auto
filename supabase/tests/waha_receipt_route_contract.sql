@@ -66,6 +66,14 @@ END $$;
 RESET ROLE;
 UPDATE private.gtr_waha_receipt_routes SET claim_at=now()-interval '2 minutes 1 second'
 WHERE outbox_id='00000000-0000-4000-8000-000000000033';
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claims='{"role":"authenticated","fixture_staff_role":"sales"}';
+DO $$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM public.get_gtr_waha_staff_queue_health()
+  WHERE expired_pre_admission=1 AND overdue_admitted=0 AND uncertain_receipts=0)
+ THEN RAISE EXCEPTION 'Expired pre-admission lease was not classified correctly'; END IF;
+END $$;
+SET LOCAL request.jwt.claims='{}';
 SET LOCAL ROLE service_role;
 DO $$ DECLARE c jsonb; id uuid:='00000000-0000-4000-8000-000000000033'; BEGIN
  IF public.admit_waha_receipt(id,1,'fixture','111@c.us',1) IS DISTINCT FROM false
@@ -83,6 +91,14 @@ RESET ROLE;
 UPDATE private.gtr_waha_receipt_routes SET claim_at=now()-interval '10 minutes',
   admitted_at=now()-interval '9 minutes'
 WHERE outbox_id='00000000-0000-4000-8000-000000000033';
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claims='{"role":"authenticated","fixture_staff_role":"sales"}';
+DO $$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM public.get_gtr_waha_staff_queue_health()
+  WHERE expired_pre_admission=0 AND overdue_admitted=1 AND uncertain_receipts=0)
+ THEN RAISE EXCEPTION 'Expired admitted lease was not classified correctly'; END IF;
+END $$;
+SET LOCAL request.jwt.claims='{}';
 SET LOCAL ROLE service_role;
 DO $$ BEGIN
  IF public.claim_waha_receipt('fixture','111@c.us',1) IS NOT NULL
