@@ -128,6 +128,13 @@ const server = createServer(async (req, res) => {
     customer.wahaLink.contact_suffix = "0987";
     return send({ ok: true });
   }
+  if (url.pathname === "/functions/v1/auth-otp" && body.action === "complete_login") {
+    const customer = users.find((entry) => entry.name === "customer" &&
+      entry.email === body.email && body.password === password);
+    return customer
+      ? send({ ok: true, ...session(customer), user_id: customer.id, email: customer.email })
+      : send({ ok: false, message: "Invalid login credentials" }, 400);
+  }
   if (url.pathname === "/auth/v1/token") {
     const fixtureUser = users.find((u) => (body.email === u.email && body.password === password) || body.refresh_token === `fixture-refresh-${u.name}`);
     return fixtureUser ? send(session(fixtureUser)) : send({ error_code: "invalid_credentials", message: "Invalid login credentials" }, 400);
