@@ -1,0 +1,72 @@
+name: WAHA patched unlinked ARM64 candidate
+on:
+  push:
+    branches: [feat/hybrid-waha-transport-20261210]
+    paths:
+      - 'services/whatsapp-runtime-profile/verify_waha_unlinked.cjs'
+      - 'services/whatsapp-runtime-profile/patches/**'
+      - '.github/workflows/hybrid-waha-unlinked.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-and-start:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Checkout exact public WAHA source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: devlikeapro/waha
+          ref: 985aa2de9cadd2eb9320418b669da98ed69fba30
+          path: upstream-waha
+          persist-credentials: false
+      - name: Verify source commit
+        run: test "$(git -C upstream-waha rev-parse HEAD)" = 985aa2de9cadd2eb9320418b669da98ed69fba30
+      - name: Check TLS patch
+        run: git -C upstream-waha apply --check "$GITHUB_WORKSPACE/services/whatsapp-runtime-profile/patches/0001-verify-webhook-tls.patch"
+      - name: Apply TLS patch
+        run: git -C upstream-waha apply "$GITHUB_WORKSPACE/services/whatsapp-runtime-profile/patches/0001-verify-webhook-tls.patch"
+      - name: Build candidate using upstream recipe without browser
+        run: docker build --target release --build-arg USE_BROWSER=none --build-arg WHATSAPP_DEFAULT_ENGINE=GOWS --tag gtr-waha-unlinked:fixture upstream-waha
+      - name: Verify released GOWS binary inside candidate
+        run: test "$(docker run --rm --network none --entrypoint sha256sum gtr-waha-unlinked:fixture /app/gows | cut -d' ' -f1)" = cc0f69ff3c4b84a76f8fbef1fb634b7a2e6cc5b3594ab0bef391b2e83a8f5052
+      - name: Record candidate image identity
+        run: docker image inspect gtr-waha-unlinked:fixture --format '{{.Id}}'
+      - name: Start disposable unlinked framework
+        run: docker run -d --name gtr-waha-unlinked-fixture --network none --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 1024m --cpus 2 --env WAHA_API_KEY=gtr-unlinked-fixture-only-20261210 --env WAHA_DASHBOARD_ENABLED=False --env WAHA_RUN_XVFB=False --env WAHA_PRINT_QR=False --env WHATSAPP_START_SESSION= --env WHATSAPP_RESTART_ALL_SESSIONS=False --env NODE_OPTIONS=--max-old-space-size=512 gtr-waha-unlinked:fixture
+      - name: Verify read-only API contract and no linked session
+        shell: bash
+        run: docker exec -i gtr-waha-unlinked-fixture node < services/whatsapp-runtime-profile/verify_waha_unlinked.cjs | tee waha-unlinked-result.json
+      - name: Retain verification receipt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: waha-unlinked-api-receipt
+          path: waha-unlinked-result.json
+      # Package only the unlinked image that passed the preceding smoke test.
+      # This is a candidate artifact, not a production release or account state.
+      - name: Record image metadata
+        run: docker image inspect gtr-waha-unlinked:fixture --format '{{.Id}} {{.Os}}/{{.Architecture}} {{.Size}}' > waha-candidate-image.txt
+      - name: Archive verified candidate image
+        shell: bash
+        run: docker save gtr-waha-unlinked:fixture | gzip -1 > waha-arm64-candidate.tar.gz
+      - name: Record archive checksum
+        run: sha256sum waha-arm64-candidate.tar.gz > waha-arm64-candidate.tar.gz.sha256
+      - name: Retain tested image for controlled qualification
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: waha-arm64-unlinked-candidate
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            waha-arm64-candidate.tar.gz
+            waha-arm64-candidate.tar.gz.sha256
+            waha-candidate-image.txt
+            waha-unlinked-result.json
+      - name: Remove disposable instance
+        if: always()
+        run: docker rm -f gtr-waha-unlinked-fixture || true

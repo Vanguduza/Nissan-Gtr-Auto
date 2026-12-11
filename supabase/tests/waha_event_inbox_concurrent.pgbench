@@ -1,0 +1,4 @@
+BEGIN;
+SET LOCAL ROLE service_role;
+SELECT 1 / CASE WHEN public.ingest_gtr_waha_event('concurrency-fixture','111@c.us',1,'{"kind":"hold","key":"concurrency-fixture:evt_concurrent"}') IN ('stored','duplicate') THEN 1 ELSE 0 END;
+COMMIT;
