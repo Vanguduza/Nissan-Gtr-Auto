@@ -846,7 +846,7 @@ private fun featuresFor(
     HubModule.Fleet -> listOf(
         "Vehicles" to ManagementRoute.Fleet,
     )
-    HubModule.Intelligence -> listOf("Business intelligence" to ManagementRoute.Intelligence),
+    HubModule.Intelligence -> listOf("Business intelligence" to ManagementRoute.Intelligence)
     HubModule.Chat -> listOf(
         "Inbox" to ManagementRoute.Chat,
     )
