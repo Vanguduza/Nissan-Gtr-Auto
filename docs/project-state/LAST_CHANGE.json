@@ -1,28 +1,20 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "7ac991a0a90a9ef2bf2f",
+  "change_id": "af910c2fdc9dbed24857",
   "changed_files": [
-    "apps/web/components/chat.module.css",
-    "apps/web/components/waha-staff-inbox.tsx",
+    ".github/workflows/hybrid-waha-unlinked.yml",
     "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
-    "packages/supabase-client/src/database.types.ts",
-    "supabase/migrations/20261211083600_waha_staff_queue_health.sql",
-    "supabase/tests/run_waha_postgrest_lifecycle.sh",
-    "supabase/tests/waha_edge_postgrest_lifecycle.ts",
-    "supabase/tests/waha_postgrest_lifecycle.py",
-    "tests/staff/backend-fixture.mjs",
-    "tests/staff/staff-reconciliation.spec.ts"
+    "services/whatsapp-runtime-profile/list_installed_node_packages.cjs"
   ],
-  "diff_sha256": "7ac991a0a90a9ef2bf2fa5a89ee4ce3179fc3b887db0ea24b429945bea5169f9",
+  "diff_sha256": "af910c2fdc9dbed24857983adff08da78a8f3c8a382473eab148228fd1646365",
   "domains": [
-    "backend",
+    "ci",
     "documentation",
-    "repository",
-    "web"
+    "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-11T08:38:12.548782+00:00",
+  "recorded_at_utc": "2026-12-11T08:39:55.088799+00:00",
   "schema_version": 2,
-  "source_parent": "7633d375d96b401f7980b791efbdc08f63af357b"
+  "source_parent": "0f66554c0dc1f30e1ec6c0fca453e6fe031d0ef7"
 }
