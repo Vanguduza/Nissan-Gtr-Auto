@@ -264,6 +264,7 @@ test("staff reviews WhatsApp drafts and controls conversation ownership", async 
   await inbox.getByRole("button", { name: /Contact ending 0123/ }).click();
   await expect(inbox.getByText("Do you stock an oil filter?", { exact: true })).toBeVisible();
   await expect(inbox.getByText("One public product match is ready for review.")).toBeVisible();
+  await expect(inbox.getByRole("link", { name: "View product 1" })).toHaveAttribute("href", "/parts/00000000-0000-4000-8000-000000000051");
   await inbox.getByRole("button", { name: "Take over", exact: true }).click();
   await expect(inbox.getByRole("status")).toContainText("Draft processing is paused.");
   await expect(inbox.getByRole("button", { name: /Assigned to you/ })).toBeVisible();

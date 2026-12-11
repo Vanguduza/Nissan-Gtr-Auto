@@ -54,6 +54,7 @@ Deno.test("public product draft uses only public titles and product links", asyn
   );
   equal(draft?.kind, "catalog");
   equal(draft?.sourceKey, "fixture:synthetic");
+  equal(draft?.productIds.join(","), id);
   if (
     !draft?.text.includes("https://www.nissangtrauto.co.zw/parts/" + id) ||
     draft.text.includes("private") || draft.text.includes("Duplicate")

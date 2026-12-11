@@ -27,6 +27,7 @@ Deno.test("worker stores one review draft on its exact source binding", async ()
     equal(args.p_event_key, event.key);
     equal(args.p_kind, "help");
     equal(args.p_ownership_version, 3);
+    equal(args.p_product_ids, []);
     if (
       typeof args.p_text !== "string" || !args.p_text.includes("oil filter")
     ) {
@@ -73,7 +74,9 @@ Deno.test("mismatched event key and non-inbound events rejected before draft wri
   }
 });
 Deno.test("duplicate draft accepted, inactive or conflicting write held", async () => {
-  for (const disposition of ["duplicate", "inactive", "conflict"]) {
+  for (
+    const disposition of ["duplicate", "inactive", "conflict", "stale_evidence"]
+  ) {
     equal(
       await runWahaSupportWorker(
         binding,

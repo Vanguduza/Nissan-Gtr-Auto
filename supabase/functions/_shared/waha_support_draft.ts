@@ -8,7 +8,12 @@ export type PublicProductSearch = (
   signal: AbortSignal,
 ) => Promise<unknown>;
 export type SupportDraft = Readonly<
-  { kind: "help" | "catalog" | "handoff"; sourceKey: string; text: string }
+  {
+    kind: "help" | "catalog" | "handoff";
+    sourceKey: string;
+    text: string;
+    productIds: readonly string[];
+  }
 >;
 const origin = "https://www.nissangtrauto.co.zw";
 const handoff =
@@ -28,9 +33,14 @@ export async function prepareWahaSupportDraft(
     event.kind !== "inbound" || !event.text || event.text.length > 4096 ||
     !/^\d{1,20}@(c\.us|lid)$/.test(event.sender)
   ) return null;
-  const result = (kind: SupportDraft["kind"], text: string): SupportDraft => ({
+  const result = (
+    kind: SupportDraft["kind"],
+    text: string,
+    productIds: readonly string[] = [],
+  ): SupportDraft => ({
     kind,
     sourceKey: event.key,
+    productIds,
     text,
   });
   const input = event.text.trim();
@@ -75,5 +85,6 @@ export async function prepareWahaSupportDraft(
     "catalog",
     "Matching products:\n\n" + lines.join("\n\n") +
       "\n\nOpen the product page for current pricing and availability. Ask our team to confirm fitment before purchasing.",
+    [...seen],
   );
 }

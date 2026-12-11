@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import type { Database } from "@gtr/supabase-client";
 import { useStaffAuth } from "@/components/staff-auth-context";
 import { createWebClient } from "@/lib/supabase";
@@ -282,6 +283,19 @@ export function WahaStaffInbox() {
                         >
                           <strong>Review draft</strong>
                           <div>{message.draft_text}</div>
+                          {!!message.product_ids?.length && (
+                            <ul aria-label="Product evidence">
+                              {message.product_ids.map((id, index) => (
+                                <li key={id}>
+                                  <Link
+                                    href={`/parts/${encodeURIComponent(id)}`}
+                                  >
+                                    View product {index + 1}
+                                  </Link>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
                         </div>
                       )}
                     </article>

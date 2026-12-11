@@ -67,8 +67,12 @@ export async function runWahaSupportWorker(
     p_kind: draft.kind,
     p_text: draft.text,
     p_ownership_version: version,
+    p_product_ids: draft.productIds,
   });
   if (result === "stored" || result === "duplicate") return result;
-  if (result === "inactive" || result === "conflict") return "held";
+  if (
+    result === "inactive" || result === "conflict" ||
+    result === "stale_evidence"
+  ) return "held";
   throw Error("Support draft persistence not confirmed");
 }

@@ -166,6 +166,7 @@ const server = createServer(async (req, res) => {
       return send(body.p_conversation_id === wahaConversationId ? [{
         received_at: "2026-12-11T07:00:00Z", message_text: "Do you stock an oil filter?",
         draft_kind: "catalog", draft_text: "One public product match is ready for review.",
+        product_ids: ["00000000-0000-4000-8000-000000000051"],
       }] : []);
     }
     if (fn === "set_gtr_waha_support_ownership") {

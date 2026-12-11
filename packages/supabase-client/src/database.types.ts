@@ -12685,6 +12685,7 @@ export type Database = {
           message_text: string
           draft_kind: string | null
           draft_text: string | null
+          product_ids: string[]
         }[]
       }
       set_gtr_waha_support_ownership: {

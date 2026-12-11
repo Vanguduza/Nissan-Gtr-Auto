@@ -61,7 +61,8 @@ for migration in \
   20261211074200_waha_receipt_cancel_admission_boundary.sql \
   20261211075200_waha_staff_conversation_ownership.sql \
   20261211081000_waha_support_draft_ownership_fence.sql \
-  20261211081200_waha_staff_conversation_page.sql
+  20261211081200_waha_staff_conversation_page.sql \
+  20261211082200_waha_support_draft_evidence.sql
 do
   sql < "supabase/migrations/$migration"
 done

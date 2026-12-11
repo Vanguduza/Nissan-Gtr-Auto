@@ -272,6 +272,12 @@ try {
     false,
   );
 
+  equal(
+    "staff retrieves durable evidence as a product UUID",
+    JSON.stringify(messages[0]?.product_ids),
+    JSON.stringify(["00000000-0000-4000-8000-000000000051"]),
+  );
+
   if (storageOrigin) {
     const invoice = "00000000-0000-4000-8000-000000000012";
     const bytes = encoder.encode(
