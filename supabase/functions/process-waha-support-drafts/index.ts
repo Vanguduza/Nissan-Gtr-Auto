@@ -3,6 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { assertWorkerSecret } from "../_shared/worker_auth.ts";
 import { runWahaSupportWorker } from "../_shared/waha_support_worker.ts";
 import { validWahaIdentity } from "../_shared/waha_identity.ts";
+import { publicRetailRows } from "../storefront-assistant/retrieval.ts";
 
 // Review-only worker; no send operation or WAHA credentials are needed.
 const reply = (status: number, value: string) =>
@@ -39,14 +40,7 @@ Deno.serve(async (request) => {
     const result = await runWahaSupportWorker(
       binding,
       (name, args, signal) => db.rpc(name, args).abortSignal(signal),
-      async (query, limit, signal) => {
-        const { data, error } = await db.rpc(
-          "list_public_storefront_products",
-          { p_query: query, p_limit: limit },
-        ).abortSignal(signal);
-        if (error) throw Error("Public lookup unavailable");
-        return data;
-      },
+      publicRetailRows,
     );
     return reply(200, result);
   } catch {

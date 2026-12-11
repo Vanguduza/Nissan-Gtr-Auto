@@ -1,3 +1,5 @@
+import { customerServiceCatalogQuery } from "./customer_service_catalog_query.ts";
+import { withinDeadline } from "./waha_deadline.ts";
 import type { WahaEvent } from "./waha_event.ts";
 
 export type PublicProductSearch = (
@@ -12,7 +14,7 @@ const origin = "https://www.nissangtrauto.co.zw";
 const handoff =
   "Our counter team can help with that request. Please use the contact options on our website.";
 const help =
-  "To find a part, reply with FIND followed by its description, for example FIND oil filter. For fitment advice or order enquiries, ask for a team member.";
+  "Tell us what part you need, for example: Do you have an oil filter? For fitment advice or order enquiries, ask for a team member.";
 
 /** Only prepares a draft from an authenticated, durably stored inbound event.
  * The caller must revalidate account binding and human/automation ownership.
@@ -33,19 +35,11 @@ export async function prepareWahaSupportDraft(
   });
   const input = event.text.trim();
   if (/^(help|menu|hi|hello)$/i.test(input)) return result("help", help);
-  const match = input.match(/^find\s+(.+)$/i);
-  if (!match) return result("handoff", handoff);
-  const query = match[1].trim();
-  // A bounded, plain product description only. Do not pass account details, URLs,
-  // multiline input or free-form order queries into the catalog lookup.
-  if (
-    query.length < 2 || query.length > 120 ||
-    !/^[\p{L}\p{N}][\p{L}\p{N} .,'()\-]*$/u.test(query)
-  ) return result("handoff", handoff);
+  const query = customerServiceCatalogQuery(event.text);
+  if (!query) return result("handoff", handoff);
   let data: unknown;
   try {
     const signal = AbortSignal.timeout(3000);
-    const { withinDeadline } = await import("./waha_deadline.ts");
     data = await withinDeadline(search(query, 5, signal), signal);
   } catch {
     return result("handoff", handoff);

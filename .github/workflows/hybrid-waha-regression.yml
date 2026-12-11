@@ -1,9 +1,11 @@
 name: Hybrid WAHA application regression
 on:
   push:
-    branches: [feat/hybrid-waha-transport-20261210]
+    branches: [feat/hybrid-waha-transport-20261210, feat/omnichannel-customer-service-20261211]
     paths:
       - 'supabase/functions/_shared/waha_*.ts'
+      - 'supabase/functions/_shared/customer_service_catalog_query.ts'
+      - 'supabase/functions/storefront-assistant/**'
       - 'supabase/functions/process-customer-receipts/**'
       - 'supabase/functions/waha-webhook/**'
       - 'supabase/functions/process-waha-support-drafts/**'
@@ -11,6 +13,8 @@ on:
   pull_request:
     paths:
       - 'supabase/functions/_shared/waha_*.ts'
+      - 'supabase/functions/_shared/customer_service_catalog_query.ts'
+      - 'supabase/functions/storefront-assistant/**'
       - 'supabase/functions/process-customer-receipts/**'
       - 'supabase/functions/waha-webhook/**'
       - 'supabase/functions/process-waha-support-drafts/**'
@@ -37,3 +41,5 @@ jobs:
         run: deno check --frozen --config supabase/functions/deno.json supabase/functions/waha-webhook/index.ts
       - name: Check support draft worker with frozen dependencies
         run: deno check --frozen --config supabase/functions/deno.json supabase/functions/process-waha-support-drafts/index.ts
+      - name: Test shared storefront catalogue retrieval
+        run: deno test --allow-env --frozen --config supabase/functions/deno.json supabase/functions/storefront-assistant/handler_test.ts supabase/functions/storefront-assistant/retrieval_test.ts

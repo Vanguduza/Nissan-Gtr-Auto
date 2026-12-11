@@ -109,3 +109,45 @@ Deno.test("lookup deadline returns a handoff without waiting forever", async () 
     clearTimeout(keepAlive);
   }
 });
+
+Deno.test("natural-language product requests use only the extracted catalogue terms", async () => {
+  for (
+    const [text, expected] of [
+      ["Do you stock an oil filter?", "oil filter"],
+      ["Please can you find 15208-65F0E?", "15208-65F0E"],
+      ["I'm looking for brake pads", "brake pads"],
+    ]
+  ) {
+    const draft = await prepareWahaSupportDraft(
+      inbound(text),
+      async (query) => {
+        equal(query, expected);
+        return [{
+          stock_item_id: "00000000-0000-4000-8000-000000000101",
+          title: "Part",
+        }];
+      },
+    );
+    equal(draft?.kind, "catalog");
+  }
+});
+
+Deno.test("private or multiline requests bypass public catalogue retrieval", async () => {
+  let calls = 0;
+  for (
+    const text of [
+      "Can you find my order?",
+      "Please can you find invoice 1234?",
+      "Find jane@example.test",
+      "FIND oil filter\naccount 42",
+      "Find chassis number 1234",
+    ]
+  ) {
+    const draft = await prepareWahaSupportDraft(inbound(text), async () => {
+      calls++;
+      return [];
+    });
+    equal(draft?.kind, "handoff");
+  }
+  equal(calls, 0);
+});

@@ -25,7 +25,9 @@ Deno.test("worker stores one review draft on its exact source binding", async ()
     }
     equal(args.p_event_key, event.key);
     equal(args.p_kind, "help");
-    if (typeof args.p_text !== "string" || !args.p_text.includes("FIND")) {
+    if (
+      typeof args.p_text !== "string" || !args.p_text.includes("oil filter")
+    ) {
       throw Error("Missing draft");
     }
     return { data: "stored", error: null };
