@@ -170,6 +170,11 @@ data class ChatThread(
     val createdAt: String = "",
 )
 
+data class WhatsAppHistoryMessage(
+    val receivedAt: String,
+    val text: String,
+)
+
 data class ChatMessage(
     val id: String,
     val threadId: String,

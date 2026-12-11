@@ -9,6 +9,9 @@ struct ChatScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var threads: [ChatThread] = []
     @State private var unread = 0
+    @State private var whatsappLinked = false
+    @State private var whatsappMessages: [WhatsAppHistoryMessage]?
+    @State private var whatsappLoading = false
     @State private var kind: ChatThreadKind = .support
     @State private var subject = ""
     @State private var firstBody = ""
@@ -33,6 +36,28 @@ struct ChatScreen: View {
                 Section {
                     Text("Unread messages: \(unread)")
                         .font(GTRType.body(.subheadline))
+                }
+            }
+
+            if whatsappLinked {
+                Section("WhatsApp history") {
+                    Button("View recent WhatsApp messages") {
+                        Task { await loadWhatsAppHistory() }
+                    }
+                    .disabled(whatsappLoading)
+
+                    if let whatsappMessages {
+                        Text(whatsappMessages.isEmpty
+                             ? "No recent WhatsApp messages." : "Messages you sent after linking")
+                            .font(GTRType.body(.subheadline))
+                        ForEach(Array(whatsappMessages.enumerated()), id: \.offset) { _, message in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(StorefrontFormat.chatTime(message.receivedAt))
+                                    .font(GTRType.label(.caption2))
+                                Text(message.text)
+                            }
+                        }
+                    }
                 }
             }
 
@@ -127,6 +152,7 @@ struct ChatScreen: View {
     private func refresh() async {
         busy = true
         defer { busy = false }
+        async let link = session.api.hasVerifiedWhatsAppLink()
         do {
             async let list = session.api.listChatThreads()
             async let count = session.api.chatUnreadCount(threadId: nil)
@@ -135,6 +161,28 @@ struct ChatScreen: View {
             status = nil
         } catch {
             status = error.localizedDescription
+        }
+        whatsappLinked = (try? await link) ?? false
+        if !whatsappLinked { whatsappMessages = nil }
+    }
+
+    private func loadWhatsAppHistory() async {
+        guard whatsappLinked, !whatsappLoading else { return }
+        whatsappLoading = true
+        defer { whatsappLoading = false }
+        do {
+            whatsappLinked = try await session.api.hasVerifiedWhatsAppLink()
+            guard whatsappLinked else {
+                whatsappMessages = nil
+                return
+            }
+            let messages = try await session.api.listVerifiedWhatsAppMessages()
+            whatsappMessages = whatsappLinked ? Array(messages.reversed()) : nil
+        } catch is CancellationError {
+            return
+        } catch {
+            whatsappMessages = nil
+            status = "Recent WhatsApp messages are unavailable."
         }
     }
 

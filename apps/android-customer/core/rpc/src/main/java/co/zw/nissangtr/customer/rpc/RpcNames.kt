@@ -43,6 +43,8 @@ object RpcNames {
     const val POST_CHAT_MESSAGE = "post_chat_message"
     const val MARK_CHAT_THREAD_READ = "mark_chat_thread_read"
     const val CHAT_UNREAD_COUNT = "chat_unread_count"
+    const val GET_MY_WHATSAPP_LINK = "get_my_gtr_waha_customer_link"
+    const val LIST_MY_WHATSAPP_MESSAGES = "list_my_gtr_waha_messages"
 
     /**
      * Privacy-safe last point + ETA for an active (`dispatched`) job.

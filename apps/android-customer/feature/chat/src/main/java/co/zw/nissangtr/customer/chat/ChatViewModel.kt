@@ -9,6 +9,8 @@ import co.zw.nissangtr.customer.rpc.ChatThreadKind
 import co.zw.nissangtr.customer.rpc.ChatThreadStatus
 import co.zw.nissangtr.customer.rpc.RpcClient
 import co.zw.nissangtr.customer.rpc.StartChatThreadInput
+import co.zw.nissangtr.customer.rpc.WhatsAppHistoryMessage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +33,9 @@ data class ChatUiState(
     val selectedId: String? = null,
     val messages: List<ChatMessage> = emptyList(),
     val unread: Int = 0,
+    val whatsappLinked: Boolean = false,
+    val whatsappMessages: List<WhatsAppHistoryMessage>? = null,
+    val whatsappLoading: Boolean = false,
     val kind: ChatThreadKind = ChatThreadKind.SUPPORT,
     val subject: String = "",
     val firstBody: String = "",
@@ -87,7 +92,40 @@ class ChatViewModel(
                     it.copy(busy = false, threads = list, unread = unread)
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _state.update { it.copy(busy = false, error = e.message ?: "list threads failed") }
+            }
+            refreshWhatsAppLink()
+        }
+    }
+
+    private suspend fun refreshWhatsAppLink() {
+        val linked = try {
+            rpc.hasVerifiedWhatsAppLink()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            false
+        }
+        _state.update { current ->
+            current.copy(whatsappLinked = linked, whatsappMessages = if (linked) current.whatsappMessages else null)
+        }
+    }
+
+    fun loadWhatsAppHistory() {
+        if (_state.value.whatsappLoading || !_state.value.whatsappLinked) return
+        viewModelScope.launch {
+            _state.update { it.copy(whatsappLoading = true, error = null) }
+            try {
+                refreshWhatsAppLink()
+                if (_state.value.whatsappLinked) {
+                    val messages = rpc.listVerifiedWhatsAppMessages().asReversed()
+                    _state.update { it.copy(whatsappMessages = if (it.whatsappLinked) messages else null) }
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _state.update { it.copy(whatsappMessages = null, error = "Recent WhatsApp messages are unavailable.") }
+            } finally {
+                _state.update { it.copy(whatsappLoading = false) }
             }
         }
     }

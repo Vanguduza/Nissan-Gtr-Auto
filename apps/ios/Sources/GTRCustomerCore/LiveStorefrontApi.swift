@@ -29,6 +29,8 @@ public final class LiveStorefrontApi: StorefrontApi {
         public static let postChatMessage = "post_chat_message"
         public static let markChatThreadRead = "mark_chat_thread_read"
         public static let chatUnreadCount = "chat_unread_count"
+        public static let getMyWhatsAppLink = "get_my_gtr_waha_customer_link"
+        public static let listMyWhatsAppMessages = "list_my_gtr_waha_messages"
         public static let getDeliveryTrackPoint = "get_delivery_track_point"
         public static let addCustomerWishlistItem = "add_customer_wishlist_item"
         public static let removeCustomerWishlistItem = "remove_customer_wishlist_item"
@@ -479,6 +481,15 @@ public final class LiveStorefrontApi: StorefrontApi {
             ].joined(separator: "&")
         )
         return rows.map { $0.toModel() }
+    }
+
+    public func hasVerifiedWhatsAppLink() async throws -> Bool {
+        let links: [WhatsAppLinkRow] = try await client.rpcDecodeArrayAllowEmpty(RpcName.getMyWhatsAppLink)
+        return links.contains { $0.state == "linked" }
+    }
+
+    public func listVerifiedWhatsAppMessages() async throws -> [WhatsAppHistoryMessage] {
+        try await client.rpcDecodeArrayAllowEmpty(RpcName.listMyWhatsAppMessages, body: ["p_limit": 25])
     }
 
     public func listChatMessages(threadId: UUID) async throws -> [ChatMessage] {
@@ -1946,6 +1957,10 @@ private struct ChatThreadRow: Decodable {
         if let s = try c.decodeIfPresent(String.self, forKey: key) { return UUID(uuidString: s) }
         return nil
     }
+}
+
+private struct WhatsAppLinkRow: Decodable {
+    let state: String
 }
 
 private struct ChatMessageRow: Decodable {

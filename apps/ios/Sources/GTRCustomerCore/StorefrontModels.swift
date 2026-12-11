@@ -372,6 +372,16 @@ public struct ChatThread: Identifiable, Sendable, Equatable {
     }
 }
 
+public struct WhatsAppHistoryMessage: Decodable, Sendable, Equatable {
+    public let receivedAt: Date
+    public let text: String
+
+    enum CodingKeys: String, CodingKey {
+        case receivedAt = "received_at"
+        case text = "message_text"
+    }
+}
+
 public struct ChatMessage: Identifiable, Sendable, Equatable {
     public let id: UUID
     public var threadId: UUID

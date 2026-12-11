@@ -91,6 +91,7 @@ fun ChatScreen(
                 onRefresh = viewModel::refreshThreads,
                 onOpen = viewModel::openThread,
                 onWhatsApp = { openWhatsApp(context, whatsappE164Digits) },
+                onWhatsAppHistory = viewModel::loadWhatsAppHistory,
                 modifier = Modifier.weight(1f),
             )
         } else {
@@ -124,6 +125,7 @@ private fun ThreadListPane(
     onRefresh: () -> Unit,
     onOpen: (String) -> Unit,
     onWhatsApp: () -> Unit,
+    onWhatsAppHistory: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -182,6 +184,30 @@ private fun ThreadListPane(
             }
         }
 
+        if (state.whatsappLinked) {
+            PremiumSurfaceCard {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("WhatsApp history", style = MaterialTheme.typography.titleMedium)
+                    PremiumSecondaryButton(
+                        text = "View recent WhatsApp messages",
+                        onClick = onWhatsAppHistory,
+                        enabled = !state.whatsappLoading,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    state.whatsappMessages?.let { messages ->
+                        Text(
+                            if (messages.isEmpty()) "No recent WhatsApp messages."
+                            else "Messages you sent after linking",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        messages.forEach { message ->
+                            Text(message.receivedAt, color = GtrPremiumColors.TextDisabled, style = MaterialTheme.typography.bodySmall)
+                            Text(message.text)
+                        }
+                    }
+                }
+            }
+        }
         Text(
             "Your conversations",
             color = GtrPremiumColors.TextPrimary,
