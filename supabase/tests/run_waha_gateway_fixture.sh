@@ -22,6 +22,9 @@ if [[ -n "$postgres_network" ]]; then
   [[ "$postgres_network" =~ ^gtr-waha-http-[a-f0-9]{10}$ ]]
   postgres_ip="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$postgres_network-rest")"
   [[ "$postgres_ip" =~ ^[0-9.]+$ ]]
+  docker exec "$postgres_network-db" psql -X -v ON_ERROR_STOP=1 -U postgres -c \
+    "INSERT INTO private.gtr_waha_account_binding(session,account_id,generation,enabled)
+     VALUES ('fixture-gateway','112@c.us',1,true)" >/dev/null
   postgres_location="location /rest/v1/ { proxy_pass http://$postgres_ip:3000/; }"
   supabase_url="http://$nginx:8080"
   service_token="$(python3 - <<'PYJWT'
@@ -57,7 +60,9 @@ install -m 0644 "$fixture/candidate/index.ts" "$fixture/functions/main/index.ts"
 install -m 0644 "$router_dir/memory-pressure.ts" "$fixture/functions/main/memory-pressure.ts"
 install -m 0644 "$repo/supabase/functions/deno.json" "$fixture/functions/deno.jsonc"
 install -m 0644 "$repo/supabase/functions/deno.lock" "$fixture/functions/deno.lock"
-cp -a "$repo/supabase/functions/_shared" "$repo/supabase/functions/waha-webhook" "$fixture/functions/"
+cp -a "$repo/supabase/functions/_shared" "$repo/supabase/functions/waha-webhook" \
+  "$repo/supabase/functions/process-waha-support-drafts" "$repo/supabase/functions/storefront-assistant" \
+  "$fixture/functions/"
 install -m 0644 "$fixture/candidate/default.conf" "$fixture/candidate.conf"
 docker network create "$network" >/dev/null
 docker run -d --rm --pull never --network "$network" --name "$edge" \
@@ -65,7 +70,8 @@ docker run -d --rm --pull never --network "$network" --name "$edge" \
   --mount "type=bind,src=$fixture/functions,dst=/home/deno/functions,readonly" \
   -e VERIFY_JWT=true -e JWT_SECRET=disposable-gateway-jwt-example-only \
   -e WAHA_WEBHOOK_ENABLED=true -e WAHA_WEBHOOK_HMAC_KEY=disposable-gateway-hmac-example-only \
-  -e WAHA_SESSION=fixture -e WAHA_ACCOUNT_ID=111@c.us -e WAHA_ACCOUNT_GENERATION=1 \
+  -e WAHA_SESSION=fixture-gateway -e WAHA_ACCOUNT_ID=112@c.us -e WAHA_ACCOUNT_GENERATION=1 \
+  -e WAHA_SUPPORT_DRAFTS_ENABLED=true -e WORKER_SHARED_SECRET=disposable-gateway-worker-example-only \
   -e "SUPABASE_URL=$supabase_url" -e "SUPABASE_SERVICE_ROLE_KEY=$service_token" \
   supabase/edge-runtime:v1.77.9 start --user-worker-request-idle-timeout 150000 \
   --main-service /home/deno/functions/main >/dev/null
@@ -89,6 +95,7 @@ for ((attempt=1; attempt<=50; attempt++)); do
   sleep 1
 done
 python3 - "$base" "$postgres_network" <<'PY'
+import base64
 import hashlib
 import hmac
 import json
@@ -101,7 +108,7 @@ base = sys.argv[1]
 client = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 key = b"disposable-gateway-hmac-example-only"
 event = {
-    "id": "fixture-gateway-event", "session": "fixture", "engine": "GOWS",
+    "id": "fixture-gateway-event", "session": "fixture-gateway", "engine": "GOWS",
     "timestamp": time.time_ns() // 1_000_000, "event": "ignored.fixture",
 }
 body = json.dumps(event).encode()
@@ -132,20 +139,35 @@ assert_status("worker retains JWT verification", "/process-waha-support-drafts",
               headers={"apikey": "gateway-fixture"})
 if sys.argv[2]:
     event.update(
-        event="message", me={"id": "111@c.us"},
+        event="message", me={"id": "112@c.us"},
         payload={
             "id": "fixture-gateway-message", "from": "654@lid",
-            "fromMe": False, "hasMedia": False, "body": "Synthetic gateway message",
+            "fromMe": False, "hasMedia": False, "body": "Do you stock oil filters?",
         },
     )
     body = json.dumps(event).encode()
     headers["X-Webhook-Hmac"] = hmac.new(key, body, hashlib.sha512).hexdigest()
     assert_status("signed inbound message committed through gateway and PostgREST", "/waha-webhook", 204, body, headers)
     assert_status("signed inbound replay acknowledged through gateway", "/waha-webhook", 204, body, headers)
+
+    def encode(value):
+        return base64.urlsafe_b64encode(value).decode().rstrip("=")
+
+    payload = encode(b'{"alg":"HS256","typ":"JWT"}') + "." + encode(b'{"role":"service_role"}')
+    jwt_signature = hmac.new(b"disposable-gateway-jwt-example-only", payload.encode(), hashlib.sha256)
+    worker_headers = {"apikey": "gateway-fixture", "Authorization": "Bearer " + payload + "." + encode(jwt_signature.digest())}
+    worker_path = "/process-waha-support-drafts"
+    assert_status("valid gateway JWT still requires the worker secret", worker_path, 401, b"{}", worker_headers)
+    worker_headers["X-Worker-Secret"] = "disposable-gateway-worker-example-only"
+    assert_status("authenticated worker processes the durable inbound event through the gateway", worker_path, 200, b"{}", worker_headers)
 PY
 if [[ -n "$postgres_network" ]]; then
   count="$(docker exec "$postgres_network-db" psql -XAt -U postgres -c \
-    "SELECT count(*) FROM private.gtr_waha_event_inbox WHERE event->>'text' = 'Synthetic gateway message'")"
+    "SELECT count(*) FROM private.gtr_waha_event_inbox WHERE session = 'fixture-gateway' AND event->>'text' = 'Do you stock oil filters?'")"
   [[ "$count" == 1 ]]
   printf '%s\n' 'PASS PostgreSQL contains one exact gateway event after replay'
+  drafts="$(docker exec "$postgres_network-db" psql -XAt -U postgres -c \
+    "SELECT count(*) FROM private.gtr_waha_support_drafts WHERE session = 'fixture-gateway'")"
+  [[ "$drafts" == 1 ]]
+  printf '%s\n' 'PASS PostgreSQL contains one review draft from the authenticated gateway worker'
 fi
