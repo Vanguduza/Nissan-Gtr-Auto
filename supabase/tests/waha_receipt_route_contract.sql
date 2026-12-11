@@ -58,6 +58,63 @@ DO $$ DECLARE c jsonb; id uuid:='00000000-0000-4000-8000-000000000032'; BEGIN
  IF public.admit_waha_receipt(id,1,'fixture','111@c.us',1) IS DISTINCT FROM false THEN RAISE EXCEPTION 'Revoked claim admitted'; END IF;
  IF public.finish_waha_receipt(id,1,'fixture','111@c.us',1,'hold',NULL) IS DISTINCT FROM true THEN RAISE EXCEPTION 'Hold completion failed'; END IF;
 END $$;
+SAVEPOINT recover_expired_claim;
+DO $$ BEGIN
+ IF public.claim_waha_receipt('fixture','111@c.us',1)->>'attempt' IS DISTINCT FROM '1'
+ THEN RAISE EXCEPTION 'Initial lease failed'; END IF;
+END $$;
+RESET ROLE;
+UPDATE private.gtr_waha_receipt_routes SET claim_at=now()-interval '2 minutes 1 second'
+WHERE outbox_id='00000000-0000-4000-8000-000000000033';
+SET LOCAL ROLE service_role;
+DO $$ DECLARE c jsonb; id uuid:='00000000-0000-4000-8000-000000000033'; BEGIN
+ IF public.admit_waha_receipt(id,1,'fixture','111@c.us',1) IS DISTINCT FROM false
+ THEN RAISE EXCEPTION 'Expired lease admitted'; END IF;
+ c:=public.claim_waha_receipt('fixture','111@c.us',1);
+ IF c->>'id' IS DISTINCT FROM id::text OR c->>'attempt' IS DISTINCT FROM '2'
+ THEN RAISE EXCEPTION 'Expired lease did not recover with a new fence'; END IF;
+ IF public.admit_waha_receipt(id,1,'fixture','111@c.us',1) IS DISTINCT FROM false
+   OR public.finish_waha_receipt(id,1,'fixture','111@c.us',1,'hold',NULL) IS DISTINCT FROM false
+ THEN RAISE EXCEPTION 'Stale worker changed the recovered lease'; END IF;
+ IF public.admit_waha_receipt(id,2,'fixture','111@c.us',1) IS DISTINCT FROM true
+ THEN RAISE EXCEPTION 'Recovered lease did not admit'; END IF;
+END $$;
+RESET ROLE;
+UPDATE private.gtr_waha_receipt_routes SET claim_at=now()-interval '10 minutes',
+  admitted_at=now()-interval '9 minutes'
+WHERE outbox_id='00000000-0000-4000-8000-000000000033';
+SET LOCAL ROLE service_role;
+DO $$ BEGIN
+ IF public.claim_waha_receipt('fixture','111@c.us',1) IS NOT NULL
+ THEN RAISE EXCEPTION 'Expired admitted lease allowed another claim'; END IF;
+END $$;
+ROLLBACK TO SAVEPOINT recover_expired_claim;
+
+SAVEPOINT recover_claim_limit;
+DO $$ BEGIN
+ IF public.claim_waha_receipt('fixture','111@c.us',1)->>'attempt' IS DISTINCT FROM '1'
+ THEN RAISE EXCEPTION 'Initial lease failed'; END IF;
+END $$;
+RESET ROLE;
+UPDATE private.gtr_waha_receipt_routes SET attempt=3,claim_at=now()-interval '2 minutes 1 second'
+WHERE outbox_id='00000000-0000-4000-8000-000000000033';
+UPDATE public.customer_receipt_outbox SET attempt_count=3
+WHERE id='00000000-0000-4000-8000-000000000033';
+SET LOCAL ROLE service_role;
+DO $$ BEGIN
+ IF public.claim_waha_receipt('fixture','111@c.us',1)->>'id'
+   IS DISTINCT FROM '00000000-0000-4000-8000-000000000034'
+ THEN RAISE EXCEPTION 'Exhausted lease prevented other pending work'; END IF;
+END $$;
+RESET ROLE;
+DO $$ BEGIN
+ IF NOT EXISTS(
+   SELECT 1 FROM private.gtr_waha_receipt_routes r JOIN public.customer_receipt_outbox x ON x.id=r.outbox_id
+   WHERE x.id='00000000-0000-4000-8000-000000000033'
+     AND r.state='held' AND x.status='failed' AND x.delivery_disposition='rejected' AND x.attempt_count=3
+ ) THEN RAISE EXCEPTION 'Exhausted lease did not enter review state'; END IF;
+END $$;
+ROLLBACK TO SAVEPOINT recover_claim_limit;
 SAVEPOINT uncertain_case;
 DO $$ DECLARE c jsonb; id uuid:='00000000-0000-4000-8000-000000000033'; BEGIN
  c:=public.claim_waha_receipt('fixture','111@c.us',1);
