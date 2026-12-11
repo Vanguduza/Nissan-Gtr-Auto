@@ -1130,7 +1130,11 @@ private data class ChatThreadRow(
 }
 
 @Serializable
-private data class WhatsAppLinkRow(val state: String)
+private data class WhatsAppLinkRow(
+    val state: String,
+    @SerialName("contact_suffix") val contactSuffix: String? = null,
+    @SerialName("expires_at") val expiresAt: String? = null,
+)
 
 @Serializable
 private data class WhatsAppHistoryRow(
