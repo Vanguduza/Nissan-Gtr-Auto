@@ -251,3 +251,23 @@ test('BI private workspace, schedules, scenario and conversation restore',async(
  await page.getByRole('button',{name:'Open scenario model',exact:true}).click();for(const [name,v] of [['Baseline expected units','100'],['Baseline selling price per unit','20'],['Baseline variable cost per unit','10'],['Fixed costs for the period','200'],['Selling price discount (%)','10'],['Assumed volume change (%)','20'],['Current available units','50'],['Confirmed incoming units','30'],['Additional planned purchase units','20'],['Purchase cost per unit','8']])await page.getByLabel(name,{exact:true}).fill(v);await page.getByRole('button',{name:'Calculate scenario',exact:true}).click();await expect(page.getByText(/Assumed profit change: -40/)).toBeVisible();await expect(page.getByText(/Supply shortfall: 20/)).toBeVisible();
  await page.getByRole('button',{name:'Close data explorer',exact:true}).click();await page.getByRole('button',{name:'Run specialist analysis',exact:true}).click();await page.getByLabel('Your question').fill('What should we review first?');await page.getByRole('button',{name:'Ask specialist',exact:true}).click();await expect(page.getByText('Check the source records.',{exact:true})).toBeVisible();await page.getByRole('button',{name:'Open saved conversations',exact:true}).click();await page.getByLabel('Save name',{exact:true}).fill('Management review');await page.getByRole('button',{name:'Save new conversation',exact:true}).click();await expect(page.getByRole('button',{name:'Load Management review',exact:true})).toBeVisible();await page.getByRole('button',{name:'Clear conversation',exact:true}).click();await page.getByRole('button',{name:'Load Management review',exact:true}).click();await expect(page.getByText('Saved historical conversation. Ask again to refresh any figures.',{exact:true})).toBeVisible();await page.getByLabel('Your question').fill('What information is missing?');await page.getByRole('button',{name:'Ask specialist',exact:true}).click();await expect.poll(async()=>{const s=await fixtureState(page);return s.biWorkspace.find((x:{title:string})=>x.title==='Management review')?.payload.turns.length;}).toBe(2);await page.setViewportSize({width:390,height:844});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);await screenshot(page,info,'persistent-bi-mobile');
 });
+
+test("staff reviews WhatsApp drafts and controls conversation ownership", async ({ page }) => {
+  await login(page, "admin", "/staff/chat");
+  const inbox = page.getByRole("region", { name: "WhatsApp support" });
+  await expect(page.getByRole("heading", { name: "Live chat inbox" })).toBeVisible();
+  await inbox.getByRole("button", { name: /Contact ending 0123/ }).click();
+  await expect(inbox.getByText("Do you stock an oil filter?", { exact: true })).toBeVisible();
+  await expect(inbox.getByText("One public product match is ready for review.")).toBeVisible();
+  await inbox.getByRole("button", { name: "Take over", exact: true }).click();
+  await expect(inbox.getByRole("status")).toContainText("Draft processing is paused.");
+  await expect(inbox.getByRole("button", { name: /Assigned to you/ })).toBeVisible();
+  await inbox.getByRole("button", { name: "Resume draft processing", exact: true }).click();
+  await expect(inbox.getByRole("status")).toContainText("Draft processing resumed.");
+  const ownershipCalls = (await fixtureState(page)).calls
+    .filter((call: { name: string }) => call.name === "set_gtr_waha_support_ownership");
+  expect(ownershipCalls.map((call: { args: object }) => call.args)).toEqual([
+    { p_conversation_id: "80000000-0000-4000-8000-000000000021", p_expected_version: 1, p_take_over: true },
+    { p_conversation_id: "80000000-0000-4000-8000-000000000021", p_expected_version: 2, p_take_over: false },
+  ]);
+});

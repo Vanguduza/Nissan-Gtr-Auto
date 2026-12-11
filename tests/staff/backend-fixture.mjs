@@ -15,6 +15,7 @@ const runId = "30000000-0000-4000-8000-000000000001";
 const lineId = "40000000-0000-4000-8000-000000000001";
 const itemId = "50000000-0000-4000-8000-000000000001";
 const journalId = "60000000-0000-4000-8000-000000000001";
+const wahaConversationId = "80000000-0000-4000-8000-000000000021";
 const scheduleId = "70000000-0000-4000-8000-000000000001";
 const users = ["admin", "finance", "hr", "warehouse", "customer", "empty"].map((name, i) => ({
   id: `10000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
@@ -25,7 +26,7 @@ const users = ["admin", "finance", "hr", "warehouse", "customer", "empty"].map((
 }));
 const state = new Map();
 function fresh(user) {
-  return { calls: [], biWorkspace:[], biMonitors:[], phone: "+263771000001", address: "1 Synthetic Road", photo: null,
+  return { calls: [], wahaOwner: null, wahaOwnershipVersion: 1, biWorkspace:[], biMonitors:[], phone: "+263771000001", address: "1 Synthetic Road", photo: null,
     funded: false, carousel: [], product: { stock_item_id: itemId, oem_part_number: "FIXTURE-OEM-1", catalog_title: "Nissan service filter", unit_price: 12.5, currency: "USD", qty_saleable: 5, discount_kind: "none", discount_value: 0, discount_description: null, primary_image_path: null, image_count: 0, pin_featured: false, pin_movers: false, pin_newest: false, pin_sort: 0 },
     schedules: user.name === "empty" ? [] : [{ id: scheduleId, pay_frequency: "monthly", cron_expr: "0 6 25 * *", last_run_at: null, next_run_at: "2026-12-25T06:00:00Z", is_active: true, cash_account_code: "1100", currency: "USD", default_exchange_rate: 1, auto_fund: true }],
   };
@@ -151,6 +152,27 @@ const server = createServer(async (req, res) => {
     if (!user) return send({ message: "authentication required" }, 401);
     const s = state.get(user.email);
     s.calls.push({ name: fn, args: body });
+    if (fn === "chat_unread_count") return send(0);
+    if (fn === "list_gtr_waha_support_conversations") {
+      return send([{
+        id: wahaConversationId, contact_suffix: "0123", last_message_at: "2026-12-11T07:00:00Z",
+        assigned_to: s.wahaOwner, ownership_version: s.wahaOwnershipVersion,
+      }]);
+    }
+    if (fn === "list_gtr_waha_support_messages") {
+      return send(body.p_conversation_id === wahaConversationId ? [{
+        received_at: "2026-12-11T07:00:00Z", message_text: "Do you stock an oil filter?",
+        draft_kind: "catalog", draft_text: "One public product match is ready for review.",
+      }] : []);
+    }
+    if (fn === "set_gtr_waha_support_ownership") {
+      if (body.p_conversation_id !== wahaConversationId || body.p_expected_version !== s.wahaOwnershipVersion) {
+        return send(null);
+      }
+      s.wahaOwner = body.p_take_over ? user.id : null;
+      s.wahaOwnershipVersion += 1;
+      return send(s.wahaOwnershipVersion);
+    }
     if (fn === "my_module_access") return send(user.modules);
     if (fn === "is_pos_approver") return send(user.roles.includes("admin"));
     if (fn === "get_my_staff_profile") return send(profile(user));

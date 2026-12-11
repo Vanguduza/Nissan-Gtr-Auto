@@ -29,6 +29,26 @@ DO $$ BEGIN
  IF public.get_my_waha_receipt('00000000-0000-4000-8000-000000000011') IS NOT NULL THEN RAISE EXCEPTION 'Anonymous status disclosed'; END IF;
 END $$;
 SET LOCAL request.jwt.claims='{}';
+SAVEPOINT legacy_claim_wins;
+RESET ROLE;
+SET LOCAL ROLE service_role;
+SET LOCAL request.jwt.claim.role='service_role';
+DO $$ BEGIN
+ IF (SELECT id FROM public.claim_receipt_outbox_batch_v2(1,false,false,true))
+   IS DISTINCT FROM '00000000-0000-4000-8000-000000000031'::uuid THEN
+   RAISE EXCEPTION 'Legacy worker did not claim pending receipt';
+ END IF;
+END $$;
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claim.role='authenticated';
+DO $$ BEGIN
+ IF public.get_my_waha_receipt('00000000-0000-4000-8000-000000000011') IS NOT NULL
+    OR public.request_waha_receipt('00000000-0000-4000-8000-000000000031') IS DISTINCT FROM false THEN
+   RAISE EXCEPTION 'Legacy claim was eligible for duplicate WAHA routing';
+ END IF;
+END $$;
+ROLLBACK TO SAVEPOINT legacy_claim_wins;
 DO $$ DECLARE v jsonb; BEGIN
  v:=public.get_my_waha_receipt('00000000-0000-4000-8000-000000000011');
  IF v IS DISTINCT FROM '{"state":"available","requestId":"00000000-0000-4000-8000-000000000031","phoneSuffix":"0000","canRequest":true,"canCancel":false}'::jsonb THEN RAISE EXCEPTION 'Invalid availability projection'; END IF;
@@ -55,6 +75,9 @@ RESET ROLE;
 SET LOCAL ROLE service_role;
 SET LOCAL request.jwt.claim.role='service_role';
 DO $$ DECLARE c jsonb; BEGIN
+ IF EXISTS(SELECT 1 FROM public.claim_receipt_outbox_batch_v2(1,false,false,true)) THEN
+   RAISE EXCEPTION 'Legacy worker could claim WAHA-routed receipt';
+ END IF;
  c:=public.claim_waha_receipt('fixture','111@c.us',1);
  IF c->>'id' IS DISTINCT FROM '00000000-0000-4000-8000-000000000031' THEN RAISE EXCEPTION 'Missing claim'; END IF;
  IF public.admit_waha_receipt('00000000-0000-4000-8000-000000000031',1,'fixture','111@c.us',1) IS DISTINCT FROM true THEN RAISE EXCEPTION 'Missing admission'; END IF;
