@@ -1,8 +1,9 @@
+import {harareDateLabel} from "./bi_calendar.ts";
 function rec(v:unknown):Record<string,unknown>{return v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:{};}
 function list(v:unknown):Record<string,unknown>[]{return Array.isArray(v)?v.map(rec):[];}
 function value(v:unknown):string {if(typeof v==='number'&&Number.isFinite(v))return v.toLocaleString('en-US',{maximumFractionDigits:2});if(typeof v==='string'&&v.length<120)return v;return 'Not available';}
 export function formatNumericBody(kpis:unknown,narrative:string|null):string {
- const d=rec(kpis),finance=d.kpi_set==='finance_performance_v1',lines=[`Nissan GTR Auto — ${finance?'Finance performance':'Operations and sales'} report`,`Period: ${value(d.period_from).slice(0,10)} to ${value(d.period_to).slice(0,10)}`,''];
+ const d=rec(kpis),finance=d.kpi_set==='finance_performance_v1',lines=[`Nissan GTR Auto — ${finance?'Finance performance':'Operations and sales'} report`,`Period: ${harareDateLabel(d.period_from)} to ${harareDateLabel(d.period_to,true)} (Harare)`,''];
  const field=(label:string,v:unknown,unit='')=>lines.push(`${label}: ${unit?unit+' ':''}${value(v)}`);
  if(finance){lines.push('Profit and loss (USD equivalent)');field('Income',d.income_usd,'USD');field('Expenses',d.expense_usd,'USD');field('Net profit',d.net_profit_usd,'USD');field('Net margin (%)',d.net_margin_pct);lines.push('','Largest expense accounts');for(const r of list(d.top_expense_accounts).slice(0,8))field(value(r.account_name),r.expense_usd,'USD');}
  const sales=rec(d.sales);lines.push('','Sales');field('Orders',sales.order_count);for(const r of list(sales.by_currency))field('Revenue',r.revenue,value(r.currency));

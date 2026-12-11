@@ -1,3 +1,4 @@
+import {overviewDateBounds} from "./staff-overview";
 import type {
   AiDeliveryChannel,
   AiReportCadence,
@@ -174,30 +175,15 @@ export function dateInputToPeriodBounds(
   fromDate: string,
   toDate: string,
 ): StorefrontResult<{ from: string; to: string }> {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(fromDate) || !/^\d{4}-\d{2}-\d{2}$/.test(toDate)) {
-    return { ok: false, error: "Use YYYY-MM-DD dates." };
-  }
-  const from = new Date(`${fromDate}T00:00:00`);
-  const toExclusive = new Date(`${toDate}T00:00:00`);
-  toExclusive.setDate(toExclusive.getDate() + 1);
-  if (Number.isNaN(from.getTime()) || Number.isNaN(toExclusive.getTime())) {
-    return { ok: false, error: "Invalid date range." };
-  }
-  if (toExclusive <= from) {
-    return { ok: false, error: "End date must be on or after start date." };
-  }
-  return {
-    ok: true,
-    data: { from: from.toISOString(), to: toExclusive.toISOString() },
-  };
+  return overviewDateBounds(fromDate,toDate);
 }
 
 export function monthStartInput(d = new Date()): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
+  return todayInput(d).slice(0,7)+'-01';
 }
 
 export function todayInput(d = new Date()): string {
-  return d.toISOString().slice(0, 10);
+  return d.toLocaleDateString('en-CA',{timeZone:'Africa/Harare'});
 }
 
 /**
