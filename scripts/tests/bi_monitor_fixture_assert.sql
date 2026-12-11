@@ -1,0 +1,21 @@
+DO $$ DECLARE saved uuid; monitor uuid; run uuid; r jsonb; f timestamptz:='2026-12-01 00:00+02'; t timestamptz:='2026-12-04 00:00+02'; slot timestamptz:='2026-12-04 06:00+02'; BEGIN
+ IF current_database()<>'gtr_bi_fixture_20261211' THEN RAISE EXCEPTION 'isolated fixture required'; END IF;
+ PERFORM set_config('fixture.auth','yes',true);PERFORM set_config('fixture.actor','00000000-0000-4000-8000-000000000001',true);PERFORM set_config('fixture.scopes','business,sales,finance,analytics,warehouse',true);
+ saved:=public.save_staff_bi_workspace('business',f,t,'query','Revenue watch','{"query":{"dataset":"invoices","metrics":["gross_total"],"compare":true}}');
+ monitor:=public.create_staff_bi_monitor(saved,'daily',3,'gross_total',50);
+ UPDATE private.bi_monitor_rules SET next_run=slot WHERE id=monitor;
+ r:=private.sweep_bi_monitors(slot);IF (r->>'completed')::int IS DISTINCT FROM 1 OR (r->>'attention')::int IS DISTINCT FROM 1 OR (r->>'failed')::int IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'scheduled run %',r;END IF;
+ SELECT id INTO run FROM private.bi_monitor_runs WHERE rule_id=monitor; r:=public.get_staff_bi_monitor_run(run);
+ IF r->>'status' IS DISTINCT FROM 'attention' OR jsonb_array_length(r->'alerts')<>1 OR r#>>'{alerts,0,group,currency}' IS DISTINCT FROM 'USD' OR (r#>>'{alerts,0,change_pct}')::numeric IS DISTINCT FROM 100 THEN RAISE EXCEPTION 'change alert %',r;END IF;
+ r:=private.sweep_bi_monitors(slot);IF (r->>'completed')::int<>0 THEN RAISE EXCEPTION 'duplicate run';END IF;
+ PERFORM set_config('fixture.actor','00000000-0000-4000-8000-000000000002',true);
+ IF jsonb_array_length(public.list_staff_bi_monitors('business'))<>0 THEN RAISE EXCEPTION 'cross-owner list';END IF;
+ BEGIN PERFORM public.get_staff_bi_monitor_run(run);RAISE EXCEPTION 'unexpected success';EXCEPTION WHEN OTHERS THEN IF SQLERRM='unexpected success' THEN RAISE;END IF;END;
+ PERFORM set_config('fixture.actor','00000000-0000-4000-8000-000000000001',true);
+ UPDATE private.bi_monitor_rules SET next_run=slot+interval '1 day' WHERE id=monitor;
+ UPDATE public.profiles SET is_staff=false WHERE id=auth.uid();r:=private.sweep_bi_monitors(slot+interval '1 day');IF (r->>'paused')::int IS DISTINCT FROM 1 OR (SELECT enabled FROM private.bi_monitor_rules WHERE id=monitor) THEN RAISE EXCEPTION 'revoked admin must pause'; END IF;
+ UPDATE public.profiles SET is_staff=true WHERE id=auth.uid();
+ IF NOT public.delete_staff_bi_monitor(monitor) THEN RAISE EXCEPTION 'monitor deletion';END IF; IF EXISTS(SELECT 1 FROM private.bi_monitor_runs WHERE rule_id=monitor) THEN RAISE EXCEPTION 'monitor run cascade';END IF;PERFORM public.delete_staff_bi_workspace(saved);
+ IF has_function_privilege('authenticated','private.bi_execute_query_v2(text,timestamptz,timestamptz,jsonb,uuid)','EXECUTE') OR has_function_privilege('service_role','private.sweep_bi_monitors(timestamptz)','EXECUTE') OR has_function_privilege('anon','public.create_staff_bi_monitor(uuid,text,integer,text,numeric)','EXECUTE') THEN RAISE EXCEPTION 'private runner access exposed';END IF;
+ RAISE NOTICE 'PASS: scheduled query, percent-change alert, prior missing currency, idempotency, owner isolation, deactivation and private execution restrictions';
+END $$;

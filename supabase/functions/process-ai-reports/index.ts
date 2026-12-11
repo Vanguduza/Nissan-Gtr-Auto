@@ -19,6 +19,7 @@ import {
   sendWhatsAppText,
 } from "../_shared/whatsapp_cloud.ts";
 import { generateKpiNarrative } from "../_shared/gemini_narrative.ts";
+import { completeHararePeriod, harareDateLabel } from "../_shared/bi_calendar.ts";
 import { formatNumericBody } from "../_shared/report_delivery_text.ts";
 
 type Cadence = "daily" | "weekly" | "monthly";
@@ -50,17 +51,6 @@ function getReportEmailConfig() {
   return cfg;
 }
 
-function periodForCadence(
-  cadence: Cadence,
-  now = new Date(),
-): { from: string; to: string } {
-  const to = now;
-  const from = new Date(to);
-  if (cadence === "weekly") from.setUTCDate(from.getUTCDate() - 7);
-  else if (cadence === "monthly") from.setUTCDate(from.getUTCDate() - 30);
-  else from.setUTCDate(from.getUTCDate() - 1);
-  return { from: from.toISOString(), to: to.toISOString() };
-}
 
 
 async function deliverChannels(
@@ -240,7 +230,7 @@ Deno.serve(async (req) => {
 
     const due = (subs ?? []) as Subscription[];
     const results: unknown[] = [];
-    const period = periodForCadence(cadence);
+    const period = completeHararePeriod(cadence);
 
     for (const sub of due) {
       const { data: runId, error: runErr } = await supabase.rpc(
@@ -316,8 +306,8 @@ Deno.serve(async (req) => {
         const subject =
           `GTR ${
             kpiSet === "finance_performance_v1" ? "finance" : "ops"
-          } report (${cadence}) ${period.from.slice(0, 10)} → ${
-            period.to.slice(0, 10)
+          } report (${cadence}) ${harareDateLabel(period.from)} → ${
+            harareDateLabel(period.to,true)
           }`;
         const bodyText = formatNumericBody(kpis, narrative);
         const delivery = await deliverChannels(

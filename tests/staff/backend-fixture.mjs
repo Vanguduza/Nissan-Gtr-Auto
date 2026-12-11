@@ -25,7 +25,7 @@ const users = ["admin", "finance", "hr", "warehouse", "customer", "empty"].map((
 }));
 const state = new Map();
 function fresh(user) {
-  return { calls: [], phone: "+263771000001", address: "1 Synthetic Road", photo: null,
+  return { calls: [], biWorkspace:[], biMonitors:[], phone: "+263771000001", address: "1 Synthetic Road", photo: null,
     funded: false, carousel: [], product: { stock_item_id: itemId, oem_part_number: "FIXTURE-OEM-1", catalog_title: "Nissan service filter", unit_price: 12.5, currency: "USD", qty_saleable: 5, discount_kind: "none", discount_value: 0, discount_description: null, primary_image_path: null, image_count: 0, pin_featured: false, pin_movers: false, pin_newest: false, pin_sort: 0 },
     schedules: user.name === "empty" ? [] : [{ id: scheduleId, pay_frequency: "monthly", cron_expr: "0 6 25 * *", last_run_at: null, next_run_at: "2026-12-25T06:00:00Z", is_active: true, cash_account_code: "1100", currency: "USD", default_exchange_rate: 1, auto_fund: true }],
   };
@@ -161,6 +161,14 @@ const server = createServer(async (req, res) => {
       return send(profile(user));
     }
     if (fn === "list_my_payslip_history") return send(user.name === "empty" ? [] : [{ payroll_line_id: lineId, payroll_run_id: runId, payslip_id: null, period_start: "2026-10-01", period_end: "2026-10-31", document_number: "PAY-FIXTURE-1", run_status: "submitted", currency: "USD", gross_amount: 100, deductions_amount: 20, net_amount: 80, funded: s.funded, storage_bucket: null, storage_path: null, generated_at: null }]);
+    if(fn==='list_staff_bi_workspace')return send(s.biWorkspace.filter(x=>x.scope===body.p_scope&&x.kind===body.p_kind&&(x.warehouse_id??null)===(body.p_warehouse_id??null)).map(({payload,...x})=>x));
+    if(fn==='save_staff_bi_workspace'){const id=body.p_id||`a1000000-0000-4000-8000-${String(s.biWorkspace.length+1).padStart(12,'0')}`,entry={id,scope:body.p_scope,warehouse_id:body.p_warehouse_id??null,kind:body.p_kind,title:body.p_title,period_from:body.p_from,period_to:body.p_to,payload:body.p_payload,updated_at:new Date().toISOString()};if(body.p_id&&!s.biWorkspace.some(x=>x.id===id))return send({message:'not found'},404);s.biWorkspace=s.biWorkspace.filter(x=>x.id!==id);s.biWorkspace.push(entry);return send(id);}
+    if(fn==='get_staff_bi_workspace')return send(s.biWorkspace.find(x=>x.id===body.p_id)||null);
+    if(fn==='delete_staff_bi_workspace'){s.biWorkspace=s.biWorkspace.filter(x=>x.id!==body.p_id);return send(true);}
+    if(fn==='list_staff_bi_monitors')return send(s.biMonitors.filter(x=>x.scope===body.p_scope));
+    if(fn==='create_staff_bi_monitor'){const e=s.biWorkspace.find(x=>x.id===body.p_saved_id);if(!e)return send({message:'saved query not found'},400);const id=`a2000000-0000-4000-8000-${String(s.biMonitors.length+1).padStart(12,'0')}`;s.biMonitors.push({id,title:e.title,scope:e.scope,cadence:body.p_cadence,lookback_days:body.p_days,enabled:true,next_run:'2026-12-12T04:00:00Z',latest:null});return send(id);}
+    if(fn==='set_staff_bi_monitor_enabled'){const e=s.biMonitors.find(x=>x.id===body.p_id);if(!e)return send(false);e.enabled=body.p_enabled;return send(true);}
+    if(fn==='delete_staff_bi_monitor'){s.biMonitors=s.biMonitors.filter(x=>x.id!==body.p_id);return send(true);}
     if(fn==='get_staff_bi_catalog')return send(biCatalog(body.p_scope));
     if(fn==='query_staff_bi')return send(biResult(body.p_query,body.p_scope,body.p_from,body.p_to));
     if(fn==='compare_staff_bi')return send({version:'bi-v1',dataset:'aligned_comparison',label:'Posted sales invoices compared with posted payments',source:'Fixture sales and payments',note:'Fixture aligned comparison',snapshot:false,from:body.p_from,to:body.p_to,as_of:body.p_to,metrics:['left_value','right_value','calculation'],metric_definitions:{left_value:{...biMoney,label:'Invoice total'},right_value:{...biMoney,label:'Payment total'},calculation:{...biMoney,label:'Left minus right',reduce:'calculated'}},group_by:['currency'],required_group_by:['currency'],filters:[],having:[],sort:'group',direction:'asc',limit:100,offset:0,total_groups:1,rows:[{group:{currency:'USD'},values:{left_value:300,right_value:200,calculation:100},left_source_rows:2,right_source_rows:1}],comparison:false,combined:true,left_query:body.p_left,right_query:body.p_right,operation:body.p_operation});

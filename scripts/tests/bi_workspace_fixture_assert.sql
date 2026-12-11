@@ -1,0 +1,23 @@
+DO $$ DECLARE q uuid; c uuid; f timestamptz:='2026-12-01 00:00+02'; t timestamptz:='2026-12-04 00:00+02'; r jsonb; a jsonb:='{"query":{"dataset":"invoices","metrics":["documents"]}}'; history jsonb:='{"turns":[{"question":"How many invoices?","answer":{"answer":"Historic record","next_steps":[],"missing_information":[]}}]}'; BEGIN
+ IF current_database()<>'gtr_bi_fixture_20261211' THEN RAISE EXCEPTION 'isolated fixture required'; END IF;
+ PERFORM set_config('fixture.auth','yes',true);PERFORM set_config('fixture.actor','00000000-0000-4000-8000-000000000001',true);PERFORM set_config('fixture.scopes','business,sales,finance,analytics,warehouse',true);
+ q:=public.save_staff_bi_workspace('business',f,t,'query','Sales analysis',a); c:=public.save_staff_bi_workspace('business',f,t,'conversation','Business conversation',history);
+ r:=public.get_staff_bi_workspace(q);IF r->'payload' IS DISTINCT FROM a THEN RAISE EXCEPTION 'query persistence';END IF;
+ r:=public.get_staff_bi_workspace(c);IF r->'payload' IS DISTINCT FROM history THEN RAISE EXCEPTION 'conversation persistence';END IF;
+ IF jsonb_array_length(public.list_staff_bi_workspace('business',f,t,'query'))<>1 THEN RAISE EXCEPTION 'query list'; END IF;
+ IF public.save_staff_bi_workspace('business',f,t,'query','Updated',a,NULL,q)<>q THEN RAISE EXCEPTION 'update'; END IF;
+ PERFORM set_config('fixture.actor','00000000-0000-4000-8000-000000000002',true);
+ IF jsonb_array_length(public.list_staff_bi_workspace('business',f,t,'query'))<>0 OR public.delete_staff_bi_workspace(q) THEN RAISE EXCEPTION 'cross-owner access'; END IF;
+ BEGIN PERFORM public.get_staff_bi_workspace(c);RAISE EXCEPTION 'unexpected success';EXCEPTION WHEN OTHERS THEN IF SQLERRM='unexpected success' THEN RAISE;END IF;END;
+ BEGIN PERFORM public.save_staff_bi_workspace('business',f,t,'query','Stolen',a,NULL,q);RAISE EXCEPTION 'unexpected success';EXCEPTION WHEN OTHERS THEN IF SQLERRM='unexpected success' THEN RAISE;END IF;END;
+ PERFORM set_config('fixture.actor','00000000-0000-4000-8000-000000000001',true);PERFORM set_config('fixture.scopes','business,sales,analytics,warehouse',true);
+ IF jsonb_array_length(public.list_staff_bi_workspace('business',f,t,'query'))<>0 THEN RAISE EXCEPTION 'permission change must hide archived data'; END IF;
+ BEGIN PERFORM public.get_staff_bi_workspace(c);RAISE EXCEPTION 'unexpected success';EXCEPTION WHEN OTHERS THEN IF SQLERRM='unexpected success' THEN RAISE;END IF;END;
+ BEGIN PERFORM public.save_staff_bi_workspace('business',f,t,'query','Invalid','{"query":{"dataset":"profit_loss","metrics":["income"]}}');RAISE EXCEPTION 'unexpected success';EXCEPTION WHEN OTHERS THEN IF SQLERRM='unexpected success' THEN RAISE;END IF;END;
+ PERFORM set_config('fixture.scopes','business,sales,finance,analytics,warehouse',true);
+ IF NOT public.delete_staff_bi_workspace(q) OR NOT public.delete_staff_bi_workspace(c) THEN RAISE EXCEPTION 'delete own entries'; END IF;
+ PERFORM set_config('fixture.auth','no',true);
+ BEGIN PERFORM public.list_staff_bi_workspace('business',f,t,'query');RAISE EXCEPTION 'unexpected success';EXCEPTION WHEN OTHERS THEN IF SQLERRM='unexpected success' THEN RAISE;END IF;END;
+ IF has_table_privilege('authenticated','private.bi_workspace_entries','SELECT') OR has_function_privilege('anon','public.get_staff_bi_workspace(uuid)','EXECUTE') THEN RAISE EXCEPTION 'workspace access grants'; END IF;
+ RAISE NOTICE 'PASS: saved query and chat roundtrip, updates, deletion, cross-owner isolation, permission-change revocation, invalid queries and anonymous denial';
+END $$;

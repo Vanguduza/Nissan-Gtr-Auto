@@ -1,19 +1,16 @@
 {
   "actor": "ubuntu",
-  "branch_at_record": "feature/composable-business-intelligence-20261211",
-  "change_id": "8a0b32ecfb5293f091b9",
+  "branch_at_record": "feature/bi-persistent-workspace-20261211",
+  "change_id": "e903efeec85c48645a6a",
   "changed_files": [
-    "apps/web/components/bi-compare.tsx",
-    "apps/web/components/bi-explorer.tsx",
-    "tests/staff/staff-reconciliation.spec.ts"
+    "packages/shared/src/index.ts"
   ],
-  "diff_sha256": "8a0b32ecfb5293f091b99ae97442fe293c1208d910d458745e13294efc78c0b4",
+  "diff_sha256": "e903efeec85c48645a6ab9ee19a18d086dd39d96d6eea856febb57fb28c61789",
   "domains": [
-    "repository",
-    "web"
+    "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-10T22:55:54.911897+00:00",
+  "recorded_at_utc": "2026-12-11T05:24:00.703827+00:00",
   "schema_version": 2,
-  "source_parent": "7da75fb68a2917cf2b5773157c96ab24b98e9fb2"
+  "source_parent": "f5bfcb901b75e32e33bff8f6f364bcfbecee2cd3"
 }
