@@ -26,7 +26,7 @@ const users = ["admin", "finance", "hr", "warehouse", "customer", "empty"].map((
 }));
 const state = new Map();
 function fresh(user) {
-  return { calls: [], wahaOwner: null, wahaOwnershipVersion: 1, biWorkspace:[], biMonitors:[], phone: "+263771000001", address: "1 Synthetic Road", photo: null,
+  return { calls: [], wahaOwner: null, wahaOwnershipVersion: 1, wahaApprovedText: null, biWorkspace:[], biMonitors:[], phone: "+263771000001", address: "1 Synthetic Road", photo: null,
     funded: false, carousel: [], product: { stock_item_id: itemId, oem_part_number: "FIXTURE-OEM-1", catalog_title: "Nissan service filter", unit_price: 12.5, currency: "USD", qty_saleable: 5, discount_kind: "none", discount_value: 0, discount_description: null, primary_image_path: null, image_count: 0, pin_featured: false, pin_movers: false, pin_newest: false, pin_sort: 0 },
     schedules: user.name === "empty" ? [] : [{ id: scheduleId, pay_frequency: "monthly", cron_expr: "0 6 25 * *", last_run_at: null, next_run_at: "2026-12-25T06:00:00Z", is_active: true, cash_account_code: "1100", currency: "USD", default_exchange_rate: 1, auto_fund: true }],
   };
@@ -171,10 +171,19 @@ const server = createServer(async (req, res) => {
         conversations: 1, messages: 2,
       }]);
     }
+    const wahaDraftId = "80000000-0000-4000-8000-000000000022";
+    if (fn === "approve_gtr_waha_support_draft") {
+      if (body.p_draft_id !== wahaDraftId || body.p_expected_version !== s.wahaOwnershipVersion ||
+        s.wahaOwner !== user.id) return send(false);
+      s.wahaApprovedText = body.p_text;
+      return send(true);
+    }
     if (fn === "list_gtr_waha_support_messages") {
       return send(body.p_conversation_id === wahaConversationId ? [{
         received_at: "2026-12-11T07:00:00Z", message_text: "Do you stock an oil filter?",
         draft_kind: "catalog", draft_text: "One public product match is ready for review.",
+        draft_id: wahaDraftId, approved_text: s.wahaApprovedText,
+        approved_at: s.wahaApprovedText ? "2026-12-11T07:05:00Z" : null,
         product_ids: ["00000000-0000-4000-8000-000000000051"],
       }] : []);
     }

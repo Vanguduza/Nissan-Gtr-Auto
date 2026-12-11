@@ -12693,6 +12693,10 @@ export type Database = {
         Args: { p_days?: 7 | 30 | 90 }
         Returns: { product_id: string; product_title: string | null; conversations: number; messages: number }[]
       }
+      approve_gtr_waha_support_draft: {
+        Args: { p_draft_id: string; p_expected_version: number; p_text: string }
+        Returns: boolean
+      }
       list_gtr_waha_support_messages: {
         Args: { p_conversation_id: string; p_limit?: number }
         Returns: {
@@ -12701,6 +12705,9 @@ export type Database = {
           draft_kind: string | null
           draft_text: string | null
           product_ids: string[]
+          draft_id: string | null
+          approved_text: string | null
+          approved_at: string | null
         }[]
       }
       set_gtr_waha_support_ownership: {

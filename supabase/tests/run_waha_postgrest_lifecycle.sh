@@ -65,7 +65,8 @@ for migration in \
   20261211081200_waha_staff_conversation_page.sql \
   20261211082200_waha_support_draft_evidence.sql \
   20261211082700_waha_catalogue_match_activity.sql \
-  20261211083600_waha_staff_queue_health.sql
+  20261211083600_waha_staff_queue_health.sql \
+  20261211102700_waha_staff_draft_approvals.sql
 do
   sql < "supabase/migrations/$migration"
 done

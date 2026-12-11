@@ -165,6 +165,24 @@ def test(base, secret):
     equal("masked suffix finds the staff conversation", rpc(base, page_rpc, {"p_contact_suffix": "123"}, staff)[0]["id"], thread["id"])
     equal("irrelevant suffix returns no conversation", rpc(base, page_rpc, {"p_contact_suffix": "7777"}, staff), [])
     equal("released conversation is omitted from assigned-to-me", rpc(base, page_rpc, {"p_assignment": "mine"}, staff), [])
+    approval_rpc = "approve_gtr_waha_support_draft"
+    approval = {"p_draft_id": messages[0]["draft_id"], "p_expected_version": 3, "p_text": "Approved response by staff"}
+    rpc(base, approval_rpc, approval, owner, expected_status=403)
+    print("PASS customer cannot approve WhatsApp drafts")
+    equal("unassigned staff cannot approve draft", rpc(base, approval_rpc, approval, staff), False)
+    equal("staff retakes the conversation for review", rpc(base, "set_gtr_waha_support_ownership", {**takeover, "p_expected_version": 3}, staff), 4)
+    equal("takeover invalidates approval from the old version", rpc(base, approval_rpc, approval, staff), False)
+    approval["p_expected_version"] = 4
+    equal("a different staff member cannot approve the assigned draft", rpc(base, approval_rpc, approval, colleague), False)
+    rpc(base, approval_rpc, {**approval, "p_text": "   "}, staff, expected_status=400)
+    print("PASS empty draft editing is rejected")
+    equal("assigned staff approves the edited draft", rpc(base, approval_rpc, approval, staff), True)
+    equal("identical approval retry is idempotent", rpc(base, approval_rpc, approval, staff), True)
+    equal("approved text cannot be overwritten", rpc(base, approval_rpc, {**approval, "p_text": "Different"}, staff), False)
+    reviewed = rpc(base, "list_gtr_waha_support_messages", thread_id, staff)[0]
+    equal("staff sees immutable approved text alongside original draft", [reviewed["approved_text"], reviewed["draft_text"]], [approval["p_text"], draft["p_text"]])
+    equal("staff releases the reviewed conversation", rpc(base, "set_gtr_waha_support_ownership", {**release, "p_expected_version": 4}, staff), 5)
+
     next_message = {**message, "key": "fixture:staff-page", "messageId": "staff-page", "sender": "7777@lid"}
     equal("second conversation committed for pagination", rpc(base, "ingest_gtr_waha_event", {**BINDING, "p_event": next_message}, service), "stored")
     latest = rpc(base, page_rpc, {"p_limit": 1, "p_assignment": "unassigned"}, staff)[0]

@@ -38,6 +38,7 @@ export function WahaStaffInbox() {
   const [listError, setListError] = useState("");
   const [messageError, setMessageError] = useState("");
   const [ownershipFeedback, setOwnershipFeedback] = useState("");
+  const [review, setReview] = useState<{ draftId: string; text: string }>();
 
   const [health, setHealth] = useState<QueueHealth>();
   const [healthUnavailable, setHealthUnavailable] = useState(false);
@@ -113,6 +114,7 @@ export function WahaStaffInbox() {
 
   function clearSelection() {
     setSelectedId(null);
+    setReview(undefined);
     setMessages([]);
     setMessageLoading(false);
     setMessageError("");
@@ -144,6 +146,32 @@ export function WahaStaffInbox() {
           ? "You took over this conversation. Draft processing is paused."
           : "Draft processing resumed.",
       );
+      setReview(undefined);
+      setRefresh((previous) => previous + 1);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function approveDraft() {
+    const client = createWebClient();
+    if (!client || !selected || !ownedByMe || !review?.text.trim() || busy) {
+      return;
+    }
+    setBusy(true);
+    setOwnershipFeedback("");
+    try {
+      const result = await client.rpc("approve_gtr_waha_support_draft", {
+        p_draft_id: review.draftId,
+        p_expected_version: selected.ownership_version,
+        p_text: review.text,
+      });
+      if (!result.error && result.data === true) {
+        setReview(undefined);
+        setOwnershipFeedback("Draft approved for internal review.");
+      } else {
+        setOwnershipFeedback("The draft could not be approved. Check your assignment and try again.");
+      }
       setRefresh((previous) => previous + 1);
     } finally {
       setBusy(false);
@@ -266,6 +294,7 @@ export function WahaStaffInbox() {
                       onClick={() => {
                         if (item.id === selectedId) return;
                         setMessages([]);
+                        setReview(undefined);
                         setMessageError("");
                         setMessageLoading(true);
                         setOwnershipFeedback("");
@@ -349,6 +378,53 @@ export function WahaStaffInbox() {
                               ))}
                             </ul>
                           )}
+                          {message.approved_at && (
+                            <>
+                              <strong>Approved draft</strong>
+                              <div>{message.approved_text}</div>
+                            </>
+                          )}
+                          {ownedByMe && !message.approved_at && message.draft_id &&
+                            (review && review.draftId === message.draft_id
+                              ? (
+                                <form onSubmit={(event) => {
+                                  event.preventDefault();
+                                  void approveDraft();
+                                }}>
+                                  <label>
+                                    Response to approve
+                                    <textarea
+                                      value={review.text}
+                                      maxLength={2048}
+                                      disabled={busy}
+                                      onChange={(event) => setReview({
+                                        draftId: review.draftId,
+                                        text: event.target.value,
+                                      })}
+                                    />
+                                  </label>
+                                  <button type="submit" className={styles.actionBtn}
+                                    disabled={busy || listLoading || !review.text.trim()}>
+                                    Approve draft
+                                  </button>
+                                  <button type="button" className={styles.actionBtn}
+                                    disabled={busy} onClick={() => setReview(undefined)}>
+                                    Cancel edit
+                                  </button>
+                                </form>
+                              )
+                              : (
+                                <button type="button" className={styles.actionBtn}
+                                  disabled={busy || listLoading}
+                                  onClick={() => {
+                                    if (message.draft_id && message.draft_text) {
+                                      setReview({ draftId: message.draft_id, text: message.draft_text });
+                                      setOwnershipFeedback("");
+                                    }
+                                  }}>
+                                  Edit draft
+                                </button>
+                              ))}
                         </div>
                       )}
                     </article>
