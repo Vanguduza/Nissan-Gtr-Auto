@@ -1,16 +1,20 @@
 {
   "actor": "ubuntu",
-  "branch_at_record": "feature/bi-persistent-workspace-20261211",
-  "change_id": "e903efeec85c48645a6a",
+  "branch_at_record": "fix/bi-monitor-classification-20261211",
+  "change_id": "49e1e95b1e2b730cd086",
   "changed_files": [
-    "packages/shared/src/index.ts"
+    ".github/workflows/ci.yml",
+    "scripts/tests/bi_monitor_threshold_fixture_assert.sql",
+    "supabase/migrations/20261211073000_bi_monitor_threshold_evidence.sql"
   ],
-  "diff_sha256": "e903efeec85c48645a6ab9ee19a18d086dd39d96d6eea856febb57fb28c61789",
+  "diff_sha256": "49e1e95b1e2b730cd086ae2bcb4d71225f541c16460a589fa8abcb8113c8b058",
   "domains": [
+    "backend",
+    "ci",
     "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-11T05:24:00.703827+00:00",
+  "recorded_at_utc": "2026-12-11T07:59:55.429724+00:00",
   "schema_version": 2,
-  "source_parent": "f5bfcb901b75e32e33bff8f6f364bcfbecee2cd3"
+  "source_parent": "0f522f3121b0544748f5cdce90419fa05555f748"
 }
