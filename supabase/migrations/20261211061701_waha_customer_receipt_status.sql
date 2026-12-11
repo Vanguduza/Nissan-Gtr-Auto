@@ -17,7 +17,10 @@ BEGIN
     v_state:=CASE WHEN r.state='submitted' THEN COALESCE(v_ack,'submitted')
       WHEN r.state='uncertain' THEN 'uncertain' WHEN r.state='admitted' THEN 'processing'
       WHEN r.state='revoked' OR r.revoked_at IS NOT NULL THEN 'cancelled'
-      WHEN r.state='held' OR EXISTS(SELECT 1 FROM private.gtr_waha_account_holds h WHERE h.account_id=r.account_id) THEN 'held'
+      WHEN r.state='held'
+        OR NOT EXISTS(SELECT 1 FROM private.gtr_waha_account_binding b
+          WHERE b.session=r.session AND b.account_id=r.account_id AND b.generation=r.generation AND b.enabled)
+        OR EXISTS(SELECT 1 FROM private.gtr_waha_account_holds h WHERE h.account_id=r.account_id) THEN 'held'
       WHEN r.state IN ('claimed','admitted') THEN 'processing' ELSE 'queued' END;
     RETURN jsonb_build_object('state',v_state,'requestId',o.id,'phoneSuffix',right(r.recipient,4),
       'canRequest',false,'canCancel',r.state IN ('queued','claimed','held') AND r.revoked_at IS NULL);

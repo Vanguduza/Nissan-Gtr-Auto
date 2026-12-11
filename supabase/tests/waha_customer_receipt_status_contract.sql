@@ -36,6 +36,15 @@ DO $$ DECLARE v jsonb; BEGIN
  v:=public.get_my_waha_receipt('00000000-0000-4000-8000-000000000011');
  IF v->>'state' IS DISTINCT FROM 'queued' OR v->>'canCancel' IS DISTINCT FROM 'true' OR v->>'canRequest' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'Queued projection failed'; END IF;
 END $$;
+SAVEPOINT inactive_generation_case;
+RESET ROLE;
+UPDATE private.gtr_waha_account_binding SET enabled=false WHERE session='fixture' AND generation=1;
+SET LOCAL ROLE authenticated;
+DO $$ DECLARE v jsonb; BEGIN
+ v:=public.get_my_waha_receipt('00000000-0000-4000-8000-000000000011');
+ IF v->>'state' IS DISTINCT FROM 'held' OR v->>'canCancel' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'Inactive generation did not hold queued receipt'; END IF;
+END $$;
+ROLLBACK TO SAVEPOINT inactive_generation_case;
 SAVEPOINT cancellation_case;
 DO $$ BEGIN
  IF public.revoke_waha_receipt('00000000-0000-4000-8000-000000000031') IS DISTINCT FROM true THEN RAISE EXCEPTION 'Cancel failed'; END IF;
