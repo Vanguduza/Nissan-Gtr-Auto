@@ -1,3 +1,4 @@
+import { findCustomerAccountSupportRoute } from "./customer_service_account_routes.ts";
 import { interpretCustomerCatalogueQuery } from "./customer_service_catalog_query.ts";
 import { withinDeadline } from "./waha_deadline.ts";
 import type { WahaEvent } from "./waha_event.ts";
@@ -45,6 +46,14 @@ export async function prepareWahaSupportDraft(
   });
   const input = event.text.trim();
   if (/^(help|menu|hi|hello)$/i.test(input)) return result("help", help);
+  const accountRoute = findCustomerAccountSupportRoute(input);
+  if (accountRoute === "review") return result("handoff", handoff);
+  if (accountRoute) {
+    return result(
+      "handoff",
+      accountRoute.introduction + "\n" + origin + accountRoute.path,
+    );
+  }
   const request = interpretCustomerCatalogueQuery(event.text);
   if (request.kind !== "catalogue") return result("handoff", handoff);
   let data: unknown;

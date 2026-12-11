@@ -1,25 +1,24 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "2f4103ee03d469fe11ff",
+  "change_id": "cda045bc5570dd54bfab",
   "changed_files": [
-    ".github/workflows/hybrid-waha-regression.yml",
-    "docs/migration/self-hosted-edge-additions.json",
+    "apps/web/components/parts-assistant.tsx",
     "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
-    "infra/nissan-workers/README.md",
-    "infra/nissan-workers/nissan-gtr-worker-process-waha-support-drafts.timer",
-    "infra/nissan-workers/nissan-gtr-worker-process-waha-support-replies.timer",
-    "infra/nissan-workers/runner.py",
-    "scripts/tests/test_native_worker_scheduler.py"
+    "supabase/functions/_shared/customer_service_account_routes.ts",
+    "supabase/functions/_shared/waha_support_draft.ts",
+    "supabase/functions/_shared/waha_support_draft_test.ts",
+    "supabase/functions/storefront-assistant/handler.ts",
+    "supabase/functions/storefront-assistant/handler_test.ts"
   ],
-  "diff_sha256": "2f4103ee03d469fe11ff8d4ee98085a23652bf88a4fba68ca858f6e3eccba3af",
+  "diff_sha256": "cda045bc5570dd54bfab88f22c900947d57cc2567a0426ce02dc4a94fe88ccda",
   "domains": [
-    "ci",
+    "backend",
     "documentation",
-    "repository"
+    "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-11T16:57:27.019529+00:00",
+  "recorded_at_utc": "2026-12-11T17:01:34.786635+00:00",
   "schema_version": 2,
-  "source_parent": "1da0ab56cdaac84526c0f64e5e4020165488dfa0"
+  "source_parent": "2c1fc3ce3a3e3cf055df71b601d4f8c296adcb45"
 }

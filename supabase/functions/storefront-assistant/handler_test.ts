@@ -106,3 +106,16 @@ Deno.test("public storefront suggestions share the support catalogue enquiry par
  assertEquals((await review.json()).matches,[]);
  assertEquals(s.calls,["/rest/v1/rpc/list_public_storefront_products"]);
 }));
+
+Deno.test("private account questions are routed after authentication without AI or retail lookups",()=>fixture(async s=>{
+ for(const [query,expected] of [
+  ["Where is my delivery?","orders"],
+  ["Could you send me a receipt?","orders"],
+  ["Track my order and confirm my payment","staff"],
+ ]){
+  const response=await handle(request({query,consent:true}));
+  assertEquals(response.status,200);
+  assertEquals(await response.json(),{matches:[],accountSupport:expected});
+ }
+ assertEquals(s.calls,["/auth/v1/user","/auth/v1/user","/auth/v1/user"]);
+}));

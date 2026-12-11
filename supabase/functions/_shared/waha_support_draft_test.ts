@@ -152,3 +152,29 @@ Deno.test("private or multiline requests bypass public catalogue retrieval", asy
   }
   equal(calls, 0);
 });
+
+Deno.test("account requests offer only the fixed signed-in orders route", async () => {
+  for (
+    const text of [
+      "Where is my order? ORD-123",
+      "Can you send me my receipt? INV-456",
+      "Track my parcel https://untrusted.invalid",
+    ]
+  ) {
+    const draft = await prepareWahaSupportDraft(inbound(text), noSearch);
+    equal(draft?.kind, "handoff");
+    equal(
+      draft?.text.split("\n").at(-1),
+      "https://www.nissangtrauto.co.zw/account/orders",
+    );
+    equal(draft?.productIds.length, 0);
+    if (draft?.text.match(/INV-456|ORD-123|untrusted/)) {
+      throw Error("Customer content appeared in the destination");
+    }
+  }
+  const ambiguous = await prepareWahaSupportDraft(
+    inbound("Track my order and confirm my payment"),
+    noSearch,
+  );
+  equal(ambiguous?.text.includes("/account/orders"), false);
+});

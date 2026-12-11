@@ -1,3 +1,4 @@
+import { findCustomerAccountSupportRoute } from "../_shared/customer_service_account_routes.ts";
 import { userClient,serviceClient,corsHeaders,jsonResponse,isPendingSignup } from "../_shared/auth_edge.ts";
 import { runAi } from "../_shared/ai_provider.ts";
 import { candidateIndexes,parseInput } from "./contract.ts";
@@ -19,6 +20,7 @@ export async function handle(req:Request):Promise<Response>{
    if(typeof q!=="string"||q.trim().length<2||q.length>120)return jsonResponse(req,{matches:[]});
    const requested=(raw as {limit?:unknown})?.limit;
    const limit=typeof requested==="number"&&Number.isInteger(requested)?Math.min(Math.max(requested,1),60):12;
+   if(findCustomerAccountSupportRoute(q))return jsonResponse(req,{matches:[]});
    const enquiry=interpretCustomerCatalogueQuery(q);
    if(enquiry.kind==="review_required")return jsonResponse(req,{matches:[]});
    const matches=enquiry.kind==="catalogue"
@@ -34,6 +36,8 @@ export async function handle(req:Request):Promise<Response>{
   let raw:unknown;try{raw=await readBounded(req)}catch{return jsonResponse(req,{error:"Invalid or oversized request"},400);}
   const input=parseInput(raw);
   if(!input)return jsonResponse(req,{error:"Enter a request and consent to AI processing"},400);
+  const support=findCustomerAccountSupportRoute(input.query);
+  if(support)return jsonResponse(req,{matches:[],accountSupport:support==="review"?"staff":"orders"});
   const quota=await serviceClient().rpc("reserve_storefront_assistant_usage",{p_user_id:user.id});
   if(quota.error)return jsonResponse(req,{error:"Assistant unavailable"},503);
   if(quota.data!==true)return jsonResponse(req,{error:"Daily assistant usage limit reached"},429);

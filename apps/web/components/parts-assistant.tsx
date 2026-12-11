@@ -17,14 +17,17 @@ async function photoData(file:File){
  }finally{bitmap.close();}
 }
 export function PartsAssistant({initialQuery="",inline=false}:{initialQuery?:string;inline?:boolean}){
+ const [accountSupport,setAccountSupport]=useState<"staff"|"orders">();
  const [query,setQuery]=useState(initialQuery);const [image,setImage]=useState<string>();const [consent,setConsent]=useState(false);const [busy,setBusy]=useState(false);const [processing,setProcessing]=useState(false);const [matches,setMatches]=useState<Match[]|null>(null);const [message,setMessage]=useState("");const [login,setLogin]=useState(false);
- async function submit(e:React.FormEvent){e.preventDefault();if(busy||processing||!consent||(!query.trim()&&!image))return;setBusy(true);setMessage("");setMatches(null);setLogin(false);
+ async function submit(e:React.FormEvent){e.preventDefault();if(busy||processing||!consent||(!query.trim()&&!image))return;setBusy(true);setMessage("");setMatches(null);setAccountSupport(undefined);setLogin(false);
  try{const c=createWebClient();if(!c)throw new Error("Assistant unavailable");const {data}=await c.auth.getSession();if(!data.session){setLogin(true);return;}
  const vehicle=loadCustomerVehicle();
  const context=[vehicle?.model,vehicle?.generation,vehicle?.engine].filter(Boolean).join(" ");
  const contextualQuery=[query.trim(),context?"Selected vehicle: "+context:""].filter(Boolean).join(". ").slice(0,500);
  const r=await c.functions.invoke("storefront-assistant",{body:{query:contextualQuery,consent:true,...(vehicle?.vehicleMasterId?{vehicleId:vehicle.vehicleMasterId}:{}),...(image?{image}:{})}});
  if(r.error)throw new Error("Assistant unavailable or daily usage limit reached. Try normal search or contact the counter.");
+ const support=r.data?.accountSupport;
+ if(support==="staff"||support==="orders"){setAccountSupport(support);setImage(undefined);return;}
  setMatches(Array.isArray(r.data?.matches)?r.data.matches:[]);setImage(undefined);
  }catch(e){setMessage(e instanceof Error?e.message:"Assistant unavailable");}finally{setBusy(false);}}
  return <div className={styles.shell}><p className={styles.kicker}>NISSAN GTR · PARTS DISCOVERY</p>{inline?<h2>Search by photo</h2>:<h1>Find a part with AI</h1>}<p>Describe the part or upload a photo. Suggestions are possible matches, not verified vehicle fitment.</p>
@@ -34,6 +37,8 @@ export function PartsAssistant({initialQuery="",inline=false}:{initialQuery?:str
  <label className={styles.consent}><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>I agree to send this description and selected photo to the configured AI provider for parts matching. Do not include personal information or vehicle identification numbers.</label>
  <button disabled={busy||processing||!consent||(!query.trim()&&!image)}>{busy?"Finding parts…":processing?"Preparing photo…":"Find possible matches"}</button></form>
  {login&&<p role="status"><Link href="/login?next=%2Fparts-assistant">Sign in</Link> to use the assistant.</p>}
+ {accountSupport==="orders"&&<p role="status"><Link href="/account/orders">Open your orders</Link> to check payment, receipts and delivery.</p>}
+ {accountSupport==="staff"&&<p role="status"><Link href="/contact">Contact our team</Link> with your request.</p>}
  {message&&<p role="alert">{message}</p>}{matches&&<section aria-label="Possible matches"><h2>Possible matches</h2>{matches.length===0?<p>No confident matches. Contact the parts counter.</p>:<ul>{matches.map(m=><li key={m.id}><Link href={"/parts/"+encodeURIComponent(m.id)}>{m.name} {m.category&&" · "+m.category} {m.fitment==="VERIFIED_FIT"?" · Verified fit":m.fitment==="FITMENT_UNRESOLVED"?" · Fitment not verified":""} →</Link></li>)}</ul>}<p>Confirm compatibility and current price on the product page.</p></section>}
  <p><Link href="/shop">Search stock normally</Link> · <Link href="/contact">Contact the parts counter</Link></p></div>;
 }
