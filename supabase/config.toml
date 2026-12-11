@@ -208,3 +208,6 @@ verify_jwt = true
 # Official RBZ refresh: gateway JWT plus worker shared-secret authorization.
 [functions.refresh-zig-exchange-rate]
 verify_jwt = true
+
+[functions.process-waha-support-replies]
+verify_jwt = true

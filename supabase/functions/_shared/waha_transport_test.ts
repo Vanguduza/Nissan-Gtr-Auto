@@ -317,3 +317,37 @@ Deno.test("stalled submission is uncertain and never retried", async () => {
     clearTimeout(keepAlive);
   }
 });
+Deno.test("customer support preserves the exact verified direct address", async () => {
+  for (const recipient of ["650987@lid", "263770000000@c.us"]) {
+    const m = mock();
+    const candidate: WahaIntent = {
+      ...intent,
+      purpose: "customer_support",
+      recipient,
+    };
+    equal(
+      (await submitWahaCandidate(cfg, candidate, m.http, async () => true))
+        .disposition,
+      "submitted",
+    );
+    equal((m.calls.at(-1)?.body as { chatId: string }).chatId, recipient);
+  }
+  for (
+    const candidate of [
+      { ...intent, recipient: "650987@lid" },
+      {
+        ...intent,
+        purpose: "customer_support" as const,
+        recipient: "650987@g.us",
+      },
+    ]
+  ) {
+    const m = mock();
+    equal(
+      (await submitWahaCandidate(cfg, candidate, m.http, async () => true))
+        .disposition,
+      "hold",
+    );
+    equal(m.calls.length, 0);
+  }
+});

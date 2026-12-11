@@ -1,16 +1,25 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "df9b74de82d2395c3333",
+  "change_id": "51b81de2d6bdf8c39c91",
   "changed_files": [
-    "tests/staff/backend-fixture.mjs"
+    "supabase/config.toml",
+    "supabase/functions/_shared/waha_reply_worker.ts",
+    "supabase/functions/_shared/waha_reply_worker_test.ts",
+    "supabase/functions/_shared/waha_transport.ts",
+    "supabase/functions/_shared/waha_transport_test.ts",
+    "supabase/functions/process-waha-support-replies/index.ts",
+    "supabase/migrations/20261211113500_waha_staff_reply_intents.sql",
+    "supabase/migrations/20261211113700_waha_next_staff_reply.sql",
+    "supabase/tests/run_waha_postgrest_lifecycle.sh",
+    "supabase/tests/waha_edge_postgrest_lifecycle.ts"
   ],
-  "diff_sha256": "df9b74de82d2395c33335029fca4626d76465e554311a4f6624b5d2409854f8e",
+  "diff_sha256": "51b81de2d6bdf8c39c91dc269daf1508f4409cdb03583358eee863d01d3508e7",
   "domains": [
-    "repository"
+    "backend"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-11T11:33:21.359246+00:00",
+  "recorded_at_utc": "2026-12-11T16:46:38.086848+00:00",
   "schema_version": 2,
-  "source_parent": "de87db31e81f1d8fac705c77734ee94968de9677"
+  "source_parent": "9d7d413c60fe5ae90e15a89346a7947b87b8cce8"
 }

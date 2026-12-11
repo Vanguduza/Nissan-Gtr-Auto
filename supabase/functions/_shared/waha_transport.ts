@@ -80,12 +80,23 @@ function payload(
   intent: WahaIntent,
   session: string,
 ): { path: string; body: object } {
-  if (
-    !intent.consentVerified || !purposes.has(intent.purpose) ||
-    !/^\+[1-9]\d{7,14}$/.test(intent.recipient)
-  ) throw Error("Intent not admitted");
-  const common = { session, chatId: intent.recipient.slice(1) + "@c.us" };
+  if (!intent.consentVerified || !purposes.has(intent.purpose)) {
+    throw Error("Intent not admitted");
+  }
   const content = intent.content;
+  const phoneRecipient = /^\+[1-9]\d{7,14}$/.test(intent.recipient);
+  const directSupportRecipient = intent.purpose === "customer_support" &&
+    content.kind === "text" &&
+    /^[0-9]{1,20}@(c[.]us|lid)$/.test(intent.recipient);
+  if (!phoneRecipient && !directSupportRecipient) {
+    throw Error("Invalid recipient");
+  }
+  const common = {
+    session,
+    chatId: phoneRecipient
+      ? intent.recipient.slice(1) + "@c.us"
+      : intent.recipient,
+  };
   if (content.kind === "text") {
     if (!content.text.trim() || content.text.length > 4096) {
       throw Error("Invalid text");

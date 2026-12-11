@@ -4,6 +4,8 @@ import {
   runWahaReceiptWorker,
 } from "../functions/_shared/waha_receipt_worker.ts";
 
+import { runWahaReplyWorker } from "../functions/_shared/waha_reply_worker.ts";
+
 const restOrigin = new URL(Deno.args[0]);
 const storageOrigin = Deno.args[1] ? new URL(Deno.args[1]) : null;
 const meiliOrigin = Deno.args[2] ? new URL(Deno.args[2]) : null;
@@ -364,6 +366,279 @@ try {
     (await startLink()).length,
     0,
   );
+  const linkedRequest = JSON.parse(body);
+  linkedRequest.id = "fixture-staff-linked-reply";
+  linkedRequest.payload.id = linkedRequest.id;
+  linkedRequest.payload.from = "650987@lid";
+  linkedRequest.payload.body = "Please reply with oil filter availability.";
+  await new Promise((resolve) => setTimeout(resolve, 1100));
+  linkedRequest.payload.timestamp = Math.floor(Date.now() / 1000);
+  equal(
+    "customer requests a staff reply through the verified contact",
+    (await send(webhookKey, JSON.stringify(linkedRequest))).status,
+    204,
+  );
+  const pendingReply = await rpc("next_gtr_waha_support_event", binding);
+  equal(
+    "linked request can be selected for review",
+    pendingReply?.messageId,
+    linkedRequest.id,
+  );
+  const draftText = "Please confirm your vehicle model and engine.";
+  equal(
+    "linked request has a review draft",
+    await rpc("store_gtr_waha_support_draft", {
+      ...binding,
+      p_event_key: pendingReply.key,
+      p_kind: "handoff",
+      p_text: draftText,
+      p_ownership_version: pendingReply.ownershipVersion,
+    }),
+    "stored",
+  );
+  const [replyThread] = await rpc("list_gtr_waha_support_conversation_page", {
+    p_contact_suffix: "0987",
+  }, staff);
+  const [replyDraft] = await rpc("list_gtr_waha_support_messages", {
+    p_conversation_id: replyThread.id,
+  }, staff);
+  const ownership = {
+    p_conversation_id: replyThread.id,
+    p_expected_version: replyThread.ownership_version,
+  };
+  const replyVersion = await rpc("set_gtr_waha_support_ownership", {
+    ...ownership,
+    p_take_over: true,
+  }, staff);
+  const intent = {
+    p_draft_id: replyDraft.draft_id,
+    p_expected_version: replyVersion,
+  };
+  const queueReply = (identity = staff, params = intent) =>
+    rpc("queue_gtr_waha_support_reply", params, identity);
+  equal("staff cannot queue an unapproved draft", await queueReply(), null);
+  equal(
+    "staff approves the exact linked customer reply",
+    await rpc("approve_gtr_waha_support_draft", {
+      ...intent,
+      p_text: draftText,
+    }, staff),
+    true,
+  );
+  equal(
+    "stale ownership cannot queue the approved reply",
+    await queueReply(staff, {
+      ...intent,
+      p_expected_version: replyVersion - 1,
+    }),
+    null,
+  );
+  const replyIds = await Promise.all([
+    queueReply(),
+    queueReply(),
+    queueReply(),
+  ]);
+  equal(
+    "concurrent explicit queue requests create one durable intent",
+    typeof replyIds[0] === "string" && new Set(replyIds).size === 1,
+    true,
+  );
+  const admission = { ...binding, p_intent_id: replyIds[0] };
+  equal(
+    "stale account generation cannot admit a reply",
+    await rpc(
+      "admit_gtr_waha_support_reply",
+      { ...admission, p_generation: binding.p_generation + 1 },
+    ),
+    null,
+  );
+  const admissions = await Promise.all(
+    Array.from(
+      { length: 3 },
+      () => rpc("admit_gtr_waha_support_reply", admission),
+    ),
+  );
+  const [granted] = admissions.filter(Boolean);
+  equal(
+    "only one concurrent worker obtains send admission",
+    admissions.filter(Boolean).length,
+    1,
+  );
+  equal(
+    "worker receives only the pinned reply and recipient",
+    JSON.stringify([
+      granted.recipient,
+      granted.text,
+    ]),
+    JSON.stringify(["650987@lid", draftText]),
+  );
+  const completion = { p_intent_id: replyIds[0], p_token: granted.token };
+  equal(
+    "a different admission token cannot finish the reply",
+    await rpc(
+      "finish_gtr_waha_support_reply",
+      { ...completion, p_token: crypto.randomUUID() },
+    ),
+    false,
+  );
+  equal(
+    "worker persists uncertainty after an ambiguous submission",
+    await rpc(
+      "finish_gtr_waha_support_reply",
+      completion,
+    ),
+    true,
+  );
+  equal(
+    "same uncertainty report is idempotent",
+    await rpc(
+      "finish_gtr_waha_support_reply",
+      completion,
+    ),
+    true,
+  );
+  equal(
+    "uncertain reply cannot be admitted again",
+    await rpc(
+      "admit_gtr_waha_support_reply",
+      admission,
+    ),
+    null,
+  );
+  equal(
+    "an uncertain reply cannot be rewritten as submitted",
+    await rpc(
+      "finish_gtr_waha_support_reply",
+      { ...completion, p_provider_message_id: "new-provider-id" },
+    ),
+    false,
+  );
+  equal(
+    "assigned staff can release the reply conversation",
+    await rpc("set_gtr_waha_support_ownership", {
+      ...ownership,
+      p_expected_version: replyVersion,
+      p_take_over: false,
+    }, staff),
+    replyVersion + 1,
+  );
+  equal(
+    "released ownership cannot complete a queue retry",
+    await queueReply(),
+    null,
+  );
+  const enqueueNext = async (messageId: string) => {
+    linkedRequest.id = messageId;
+    linkedRequest.payload.id = messageId;
+    linkedRequest.payload.timestamp = Math.floor(Date.now() / 1000);
+    equal(
+      "another linked support request is accepted",
+      (await send(webhookKey, JSON.stringify(linkedRequest))).status,
+      204,
+    );
+    const inbound = await rpc("next_gtr_waha_support_event", binding);
+    equal(
+      "new linked event is available for review",
+      inbound?.messageId,
+      messageId,
+    );
+    equal(
+      "new linked request is drafted",
+      await rpc("store_gtr_waha_support_draft", {
+        ...binding,
+        p_event_key: inbound.key,
+        p_kind: "handoff",
+        p_text: draftText,
+        p_ownership_version: inbound.ownershipVersion,
+      }),
+      "stored",
+    );
+    const [latestDraft] = await rpc("list_gtr_waha_support_messages", {
+      p_conversation_id: replyThread.id,
+    }, staff);
+    const version = await rpc("set_gtr_waha_support_ownership", {
+      p_conversation_id: replyThread.id,
+      p_expected_version: inbound.ownershipVersion,
+      p_take_over: true,
+    }, staff);
+    const input = {
+      p_draft_id: latestDraft.draft_id,
+      p_expected_version: version,
+    };
+    equal(
+      "staff approves the new exact reply",
+      await rpc(
+        "approve_gtr_waha_support_draft",
+        { ...input, p_text: draftText },
+        staff,
+      ),
+      true,
+    );
+    return { id: await queueReply(staff, input), version };
+  };
+  const toSubmit = await enqueueNext("fixture-submit-linked-reply");
+  let providerPosts = 0;
+  const runReply = () =>
+    runWahaReplyWorker(
+      {
+        origin: "https://waha.invalid",
+        apiKey: "synthetic-key",
+        session: binding.p_session,
+        accountId: binding.p_account_id,
+      },
+      binding.p_generation,
+      async (name, args, signal) => ({
+        data: await rpc(name, args, token, signal),
+        error: null,
+      }),
+      async (url, init) => {
+        const path = new URL(url).pathname;
+        if (path.endsWith("/fixture")) {
+          return Response.json({
+            name: binding.p_session,
+            status: "WORKING",
+            engine: { engine: "GOWS" },
+            me: { id: binding.p_account_id },
+          });
+        }
+        if (path.endsWith("/timelock")) {
+          return Response.json({ isActive: false });
+        }
+        if (path.endsWith("/capping")) {
+          return Response.json({ cappingStatus: "NONE" });
+        }
+        equal(
+          "reply worker posts the approved text to the exact direct address",
+          JSON.stringify(JSON.parse(String(init.body))),
+          JSON.stringify({
+            session: binding.p_session,
+            chatId: "650987@lid",
+            text: draftText,
+            linkPreview: false,
+            linkPreviewHighQuality: false,
+          }),
+        );
+        providerPosts++;
+        return Response.json({ id: "fixture-provider-reply" });
+      },
+    );
+  equal(
+    "worker submits and records one reply through real PostgREST",
+    await runReply(),
+    "submitted",
+  );
+  equal("submitted reply leaves the pending queue", await runReply(), "empty");
+  equal("synthetic WAHA sees one reply POST", providerPosts, 1);
+  equal(
+    "staff releases after the first reply",
+    await rpc("set_gtr_waha_support_ownership", {
+      p_conversation_id: replyThread.id,
+      p_expected_version: toSubmit.version,
+      p_take_over: false,
+    }, staff),
+    toSubmit.version + 1,
+  );
+  const toRevoke = await enqueueNext("fixture-revoke-linked-reply");
   equal(
     "another customer cannot revoke the verified link",
     await rpc("revoke_my_gtr_waha_customer_link", {}, otherCustomer),
@@ -380,6 +655,19 @@ try {
     0,
   );
   equal("revoked proof cannot be confirmed again", await confirmLink(), false);
+  equal(
+    "revoked contact cannot be admitted even with unchanged staff ownership",
+    await rpc(
+      "admit_gtr_waha_support_reply",
+      { ...binding, p_intent_id: toRevoke.id },
+    ),
+    null,
+  );
+  equal(
+    "revoked contact leaves the pending reply queue",
+    await runReply(),
+    "empty",
+  );
 
   equal(
     "invalid webhook signature denied",
