@@ -124,11 +124,11 @@ final class AuthTransportTests: XCTestCase {
             switch request.url?.path {
             case "/rest/v1/rpc/get_my_gtr_waha_customer_link":
                 return (200, Data(#"[{"state":"linked","contact_suffix":"0987","expires_at":null}]"#.utf8))
-            case "/rest/v1/rpc/list_my_gtr_waha_messages":
+            case "/rest/v1/rpc/list_my_gtr_waha_conversation":
                 let bytes = try AuthURLProtocol.bodyData(from: request)
                 let body = try XCTUnwrap(try JSONSerialization.jsonObject(with: bytes) as? [String: Int])
                 XCTAssertEqual(body, ["p_limit": 25])
-                return (200, Data(#"[{"received_at":"2026-12-11T10:00:00Z","message_text":"Oil filter fixture"}]"#.utf8))
+                return (200, Data(#"[{"occurred_at":"2026-12-11T10:00:00Z","direction":"support","message_text":"Oil filter fixture"}]"#.utf8))
             default:
                 throw URLError(.badURL)
             }
@@ -142,6 +142,7 @@ final class AuthTransportTests: XCTestCase {
         XCTAssertTrue(linked)
         let messages = try await api.listVerifiedWhatsAppMessages()
         XCTAssertEqual(messages.map(\.text), ["Oil filter fixture"])
+        XCTAssertEqual(messages.map(\.direction), ["support"])
     }
 
     @MainActor

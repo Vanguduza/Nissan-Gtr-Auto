@@ -74,7 +74,8 @@ for migration in \
   20261211113500_waha_staff_reply_intents.sql \
   20261211113700_waha_next_staff_reply.sql \
   20261211113900_waha_staff_reply_status.sql \
-  20261211114100_waha_staff_reply_health.sql
+  20261211114100_waha_staff_reply_health.sql \
+  20261211114300_waha_customer_conversation.sql
 do
   sql < "supabase/migrations/$migration"
 done

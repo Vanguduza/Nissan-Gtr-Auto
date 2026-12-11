@@ -54,6 +54,8 @@ struct ChatScreen: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(StorefrontFormat.chatTime(message.receivedAt))
                                     .font(GTRType.label(.caption2))
+                                Text(message.direction == "support" ? "Support" : "You")
+                                    .font(.caption.weight(.semibold))
                                 Text(message.text)
                             }
                         }

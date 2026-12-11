@@ -12707,6 +12707,10 @@ export type Database = {
           expires_at: string | null
         }[]
       }
+      list_my_gtr_waha_conversation: {
+        Args: { p_limit?: number }
+        Returns: { occurred_at: string; direction: "customer" | "support"; message_text: string }[]
+      }
       list_my_gtr_waha_messages: {
         Args: { p_limit?: number }
         Returns: { received_at: string; message_text: string }[]

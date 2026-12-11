@@ -172,6 +172,7 @@ data class ChatThread(
 
 data class WhatsAppHistoryMessage(
     val receivedAt: String,
+    val direction: String,
     val text: String,
 )
 

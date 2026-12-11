@@ -177,6 +177,12 @@ const server = createServer(async (req, res) => {
     if (fn === "get_my_gtr_waha_customer_link") {
       return send(s.wahaLink ? [s.wahaLink] : []);
     }
+    if (fn === "list_my_gtr_waha_conversation") {
+      return send(s.wahaLink?.state === "linked" ? [
+        { occurred_at: "2026-12-11T10:24:00Z", direction: "support", message_text: "Please confirm the vehicle model." },
+        { occurred_at: "2026-12-11T10:23:00Z", direction: "customer", message_text: "Could you check an air filter?" },
+      ] : []);
+    }
     if (fn === "list_my_gtr_waha_messages") {
       return send(s.wahaLink?.state === "linked"
         ? [{ received_at: "2026-12-11T10:23:00Z", message_text: "Could you check an air filter?" }]

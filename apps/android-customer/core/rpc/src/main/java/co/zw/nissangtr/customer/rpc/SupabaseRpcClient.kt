@@ -574,7 +574,7 @@ class SupabaseRpcClient(
     override suspend fun listVerifiedWhatsAppMessages(): List<WhatsAppHistoryMessage> =
         client.postgrest.rpc(RpcNames.LIST_MY_WHATSAPP_MESSAGES, buildJsonObject { put("p_limit", 25) })
             .decodeList<WhatsAppHistoryRow>()
-            .map { WhatsAppHistoryMessage(receivedAt = it.receivedAt, text = it.text) }
+            .map { WhatsAppHistoryMessage(receivedAt = it.receivedAt, direction = it.direction, text = it.text) }
 
     override suspend fun listChatMessages(threadId: String): List<ChatMessage> {
         require(threadId.isNotBlank())
@@ -1138,7 +1138,8 @@ private data class WhatsAppLinkRow(
 
 @Serializable
 private data class WhatsAppHistoryRow(
-    @SerialName("received_at") val receivedAt: String,
+    @SerialName("occurred_at") val receivedAt: String,
+    val direction: String,
     @SerialName("message_text") val text: String,
 )
 

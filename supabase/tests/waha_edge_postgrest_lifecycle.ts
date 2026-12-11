@@ -577,6 +577,15 @@ try {
     return { id: await queueReply(staff, input), version };
   };
   const toSubmit = await enqueueNext("fixture-submit-linked-reply");
+  const linkedHistory = (identity = customer) =>
+    rpc("list_my_gtr_waha_conversation", { p_limit: 12 }, identity);
+  equal(
+    "customer history hides review drafts and uncertain submissions",
+    (await linkedHistory()).some((row: { direction: string }) =>
+      row.direction === "support"
+    ),
+    false,
+  );
   const [replyHealth] = await rpc("get_gtr_waha_staff_reply_health", {}, staff);
   equal(
     "reply metrics separate available work from uncertain and overdue",
@@ -650,6 +659,23 @@ try {
   );
   equal("submitted reply leaves the pending queue", await runReply(), "empty");
   equal("synthetic WAHA sees one reply POST", providerPosts, 1);
+  const history = await linkedHistory();
+  equal(
+    "verified customer sees one accepted support message alongside inbound history",
+    JSON.stringify(history.map((row: { direction: string }) => row.direction)),
+    JSON.stringify(["support", "customer", "customer"]),
+  );
+  equal(
+    "customer sees the exact accepted reply",
+    history[0]?.message_text,
+    draftText,
+  );
+  equal(
+    "other customer does not receive outbound or inbound conversation",
+    (await linkedHistory(otherCustomer)).length,
+    0,
+  );
+
   equal(
     "staff sees provider acceptance without claiming delivery",
     await currentReplyState(),
@@ -713,6 +739,11 @@ try {
     "revoked contact leaves the pending reply queue",
     await runReply(),
     "empty",
+  );
+  equal(
+    "revoked customer loses both conversation directions",
+    (await linkedHistory()).length,
+    0,
   );
 
   equal(

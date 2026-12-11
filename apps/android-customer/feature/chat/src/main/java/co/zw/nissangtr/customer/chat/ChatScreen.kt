@@ -202,6 +202,10 @@ private fun ThreadListPane(
                         )
                         messages.forEach { message ->
                             Text(message.receivedAt, color = GtrPremiumColors.TextDisabled, style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                if (message.direction == "support") "Support" else "You",
+                                style = MaterialTheme.typography.labelLarge,
+                            )
                             Text(message.text)
                         }
                     }

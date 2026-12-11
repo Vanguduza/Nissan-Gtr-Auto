@@ -375,10 +375,12 @@ public struct ChatThread: Identifiable, Sendable, Equatable {
 public struct WhatsAppHistoryMessage: Decodable, Sendable, Equatable {
     public let receivedAt: Date
     public let text: String
+    public let direction: String
 
     enum CodingKeys: String, CodingKey {
-        case receivedAt = "received_at"
+        case receivedAt = "occurred_at"
         case text = "message_text"
+        case direction
     }
 }
 

@@ -30,7 +30,7 @@ public final class LiveStorefrontApi: StorefrontApi {
         public static let markChatThreadRead = "mark_chat_thread_read"
         public static let chatUnreadCount = "chat_unread_count"
         public static let getMyWhatsAppLink = "get_my_gtr_waha_customer_link"
-        public static let listMyWhatsAppMessages = "list_my_gtr_waha_messages"
+        public static let listMyWhatsAppMessages = "list_my_gtr_waha_conversation"
         public static let getDeliveryTrackPoint = "get_delivery_track_point"
         public static let addCustomerWishlistItem = "add_customer_wishlist_item"
         public static let removeCustomerWishlistItem = "remove_customer_wishlist_item"

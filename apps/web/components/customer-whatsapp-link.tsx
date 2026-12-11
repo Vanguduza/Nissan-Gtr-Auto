@@ -8,7 +8,7 @@ import styles from "@/components/chat.module.css";
 type Functions = Database["public"]["Functions"];
 type LinkStatus = Functions["get_my_gtr_waha_customer_link"]["Returns"][number];
 type WhatsAppMessage =
-  Functions["list_my_gtr_waha_messages"]["Returns"][number];
+  Functions["list_my_gtr_waha_conversation"]["Returns"][number];
 
 export function CustomerWhatsAppLink() {
   const [link, setLink] = useState<LinkStatus>();
@@ -80,7 +80,7 @@ export function CustomerWhatsAppLink() {
           break;
         }
         case "history": {
-          const result = await client.rpc("list_my_gtr_waha_messages", {
+          const result = await client.rpc("list_my_gtr_waha_conversation", {
             p_limit: 25,
           });
           if (result.error) {
@@ -218,13 +218,14 @@ export function CustomerWhatsAppLink() {
             : (
               <ul>
                 {history.map((message, index) => (
-                  <li key={message.received_at + "/" + index}>
+                  <li key={message.occurred_at + "/" + index}>
                     <time
-                      dateTime={message.received_at}
+                      dateTime={message.occurred_at}
                       className={styles.bubbleMeta}
                     >
-                      {new Date(message.received_at).toLocaleString()}
+                      {new Date(message.occurred_at).toLocaleString()}
                     </time>
+                    <p><strong>{message.direction === "support" ? "Support" : "You"}</strong></p>
                     <p>{message.message_text}</p>
                   </li>
                 ))}
