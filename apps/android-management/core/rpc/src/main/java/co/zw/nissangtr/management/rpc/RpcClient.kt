@@ -14,6 +14,13 @@ package co.zw.nissangtr.management.rpc
  * GPS / QR: Bridge-First only (`bridges/android/`) — never HTML5 or WebView APIs.
  */
 interface RpcClient {
+    /** Online BI is unavailable in an unconfigured/fake session, not simulated business data. */
+    suspend fun biRpc(operation: BiOperation, args: kotlinx.serialization.json.JsonObject): kotlinx.serialization.json.JsonElement =
+        error("Business intelligence requires a live staff connection.")
+
+    suspend fun biSpecialist(skill: BiSkill, period: BiPeriod, warehouseId: String? = null, question: String? = null, previous: List<String> = emptyList()): kotlinx.serialization.json.JsonObject =
+        error("Business intelligence requires a live staff connection.")
+
     suspend fun clockAttendance(
         employeeId: String,
         eventType: AttendanceEventType,
