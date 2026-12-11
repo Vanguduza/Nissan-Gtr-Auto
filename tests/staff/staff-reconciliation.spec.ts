@@ -277,3 +277,14 @@ test("staff reviews WhatsApp drafts and controls conversation ownership", async 
     { p_conversation_id: "80000000-0000-4000-8000-000000000021", p_expected_version: 2, p_take_over: false },
   ]);
 });
+
+test("staff can review distinct WhatsApp product-match conversations", async ({ page }) => {
+  await login(page, "admin", "/staff/chat");
+  const inbox = page.getByRole("region", { name: "WhatsApp support" });
+  await inbox.getByRole("link", { name: "Product matches" }).click();
+  await expect(page.getByRole("heading", { name: "WhatsApp product matches" })).toBeVisible();
+  const row = page.getByRole("row", { name: /Synthetic oil filter/ });
+  await expect(row.getByRole("cell")).toHaveText(["1", "2"]);
+  await page.getByLabel("Activity period").selectOption("7");
+  await expect(page.getByText("No product matches in this period.")).toBeVisible();
+});

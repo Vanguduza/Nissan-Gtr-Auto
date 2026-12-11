@@ -136,6 +136,11 @@ def test(base, secret):
     messages = rpc(base, "list_gtr_waha_support_messages", thread_id, staff)
     equal("staff can review the saved draft", messages[0]["draft_text"], draft["p_text"])
 
+    rpc(base, "list_gtr_waha_catalogue_activity", {}, owner, expected_status=403)
+    print("PASS customer cannot access product-match activity")
+    rpc(base, "list_gtr_waha_catalogue_activity", {"p_days": 365}, staff, expected_status=400)
+    print("PASS unsupported activity period denied")
+
     page_rpc = "list_gtr_waha_support_conversation_page"
     rpc(base, page_rpc, {}, owner, expected_status=403)
     print("PASS customer cannot access filtered staff inbox")

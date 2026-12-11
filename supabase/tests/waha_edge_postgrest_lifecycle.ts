@@ -278,6 +278,41 @@ try {
     JSON.stringify(["00000000-0000-4000-8000-000000000051"]),
   );
 
+  const followUp = JSON.stringify({
+    ...JSON.parse(body),
+    id: "fixture-edge-follow-up",
+    payload: { ...JSON.parse(body).payload, id: "fixture-follow-up-message" },
+  });
+  equal(
+    "related product enquiry was accepted",
+    (await send(webhookKey, followUp)).status,
+    204,
+  );
+  const followedUp = await fetch(worker.address, {
+    method: "POST",
+    headers: { "X-Worker-Secret": workerKey },
+  });
+  equal(
+    "same conversation receives another verified draft",
+    (await followedUp.json()).status,
+    "stored",
+  );
+  const activity = await rpc(
+    "list_gtr_waha_catalogue_activity",
+    { p_days: 7 },
+    staff,
+  );
+  equal(
+    "product-match activity counts distinct conversations",
+    activity[0]?.conversations,
+    1,
+  );
+  equal(
+    "related messages remain visible as a separate measure",
+    activity[0]?.messages,
+    2,
+  );
+
   if (storageOrigin) {
     const invoice = "00000000-0000-4000-8000-000000000012";
     const bytes = encoder.encode(

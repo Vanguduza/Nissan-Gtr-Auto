@@ -137,6 +137,7 @@ export function WahaStaffInbox() {
     <section aria-label="WhatsApp support">
       <div className={styles.threadBar}>
         <h2 className={styles.threadBarTitle}>WhatsApp support</h2>
+        <Link href="/staff/chat/catalogue-activity">Product matches</Link>
         <button
           type="button"
           className={styles.actionBtn}

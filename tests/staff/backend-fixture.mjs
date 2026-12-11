@@ -162,6 +162,12 @@ const server = createServer(async (req, res) => {
         assigned_to: s.wahaOwner, ownership_version: s.wahaOwnershipVersion,
       }]);
     }
+    if (fn === "list_gtr_waha_catalogue_activity") {
+      return send(body.p_days === 7 ? [] : [{
+        product_id: "00000000-0000-4000-8000-000000000051", product_title: "Synthetic oil filter",
+        conversations: 1, messages: 2,
+      }]);
+    }
     if (fn === "list_gtr_waha_support_messages") {
       return send(body.p_conversation_id === wahaConversationId ? [{
         received_at: "2026-12-11T07:00:00Z", message_text: "Do you stock an oil filter?",
