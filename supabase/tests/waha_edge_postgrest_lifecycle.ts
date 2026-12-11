@@ -87,6 +87,12 @@ async function jwt(claims: Record<string, string>) {
     base64url(await signature("SHA-256", fixtureSecret!, unsigned));
 }
 const token = await jwt({ role: "service_role" });
+const anonymous = await jwt({ role: "anon" });
+const staff = await jwt({
+  role: "authenticated",
+  sub: "00000000-0000-4000-8000-000000000041",
+  fixture_staff_role: "sales",
+});
 const customer = await jwt({
   role: "authenticated",
   sub: "00000000-0000-4000-8000-000000000001",
@@ -130,6 +136,7 @@ const proxy = listen((request) => {
 });
 
 Deno.env.set("SUPABASE_URL", proxy.address);
+Deno.env.set("SUPABASE_ANON_KEY", anonymous);
 Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", token);
 Deno.env.set("WAHA_WEBHOOK_ENABLED", "true");
 Deno.env.set("WAHA_WEBHOOK_HMAC_KEY", webhookKey);
@@ -164,7 +171,7 @@ try {
       from: "987@lid",
       fromMe: false,
       hasMedia: false,
-      body: "help",
+      body: "Do you stock an oil filter?",
     },
   });
   const hex = (bytes: Uint8Array) =>
@@ -221,6 +228,48 @@ try {
     "duplicate webhook did not leave a second draft pending",
     await rpc("next_gtr_waha_support_event", binding),
     null,
+  );
+
+  const publicProducts = await rpc("list_public_storefront_products", {
+    p_query: "oil filter",
+  }, anonymous);
+  equal(
+    "actual anonymous retail RPC excludes quarantine stock",
+    publicProducts.length,
+    1,
+  );
+  equal(
+    "public retrieval returns the saleable product",
+    publicProducts[0]?.stock_item_id,
+    "00000000-0000-4000-8000-000000000051",
+  );
+  equal(
+    "public projection excludes raw OEM fields",
+    "oem_part_number" in publicProducts[0],
+    false,
+  );
+  const threads = await rpc("list_gtr_waha_support_conversation_page", {
+    p_contact_suffix: "987",
+  }, staff);
+  const messages = await rpc("list_gtr_waha_support_messages", {
+    p_conversation_id: threads[0]?.id,
+  }, staff);
+  equal(
+    "natural-language enquiry produces a catalogue review draft",
+    messages[0]?.draft_kind,
+    "catalog",
+  );
+  equal(
+    "saved draft cites the verified storefront link",
+    messages[0]?.draft_text?.includes(
+      "/parts/00000000-0000-4000-8000-000000000051",
+    ),
+    true,
+  );
+  equal(
+    "saved draft excludes quarantine and private OEM evidence",
+    /quarantined|private-oem/i.test(messages[0]?.draft_text),
+    false,
   );
 
   if (storageOrigin) {

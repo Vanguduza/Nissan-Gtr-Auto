@@ -6,6 +6,7 @@ fixture="gtr-waha-http-$(python3 -c 'import secrets; print(secrets.token_hex(5))
 db="$fixture-db"
 rest="$fixture-rest"
 storage="$fixture-storage"
+postgres_image="${GTR_WAHA_POSTGRES_IMAGE:-postgres:16.10}"
 export GTR_WAHA_HTTP_FIXTURE_SECRET="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
 
 cleanup() {
@@ -14,12 +15,17 @@ cleanup() {
 }
 trap cleanup EXIT
 
-docker image inspect postgres:16.10 >/dev/null
+docker image inspect "$postgres_image" >/dev/null
 docker image inspect postgrest/postgrest:v14.18 >/dev/null
 docker network create --internal "$fixture" >/dev/null
+subnet="$(docker network inspect --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}' "$fixture")"
 docker run -d --rm --pull never --name "$db" --network "$fixture" --memory 256m \
-  --tmpfs /var/lib/postgresql/data:rw,size=192m \
-  -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16.10 >/dev/null
+  --tmpfs /pgfixture:rw,size=192m,mode=1777 --user postgres \
+  --entrypoint /bin/sh "$postgres_image" -c \
+  'set -e
+  initdb -D /pgfixture/data --auth=trust
+  printf "host all all %s trust\n" "$1" >> /pgfixture/data/pg_hba.conf
+  exec postgres -D /pgfixture/data -c listen_addresses="*"' fixture "$subnet" >/dev/null
 
 sql() {
   docker exec -i "$db" psql -X -v ON_ERROR_STOP=1 -U postgres "$@"
@@ -45,7 +51,9 @@ GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
 SQL
 
 sql < supabase/tests/waha_receipt_route_schema_fixture.sql
+sql < supabase/tests/waha_storefront_schema_fixture.sql
 for migration in \
+  20261210035324_public_storefront_products.sql \
   20261210223146_waha_durable_event_inbox.sql \
   20261210224625_waha_receipt_route.sql \
   20261211061701_waha_customer_receipt_status.sql \
@@ -83,6 +91,10 @@ for ((attempt=1; attempt<=30; attempt++)); do
   sleep 1
 done
 
+if ! curl --noproxy '*' --fail --silent --max-time 2 "$url/" >/dev/null; then
+  docker logs --tail 12 "$rest" >&2
+  exit 1
+fi
 python3 supabase/tests/waha_postgrest_lifecycle.py "$url"
 
 if [[ "${GTR_WAHA_RUN_EDGE_TEST:-}" == "1" ]]; then
