@@ -130,3 +130,9 @@ Deployment checklist:
 Legacy uncertain receipt attempts are quarantined. Exact-attempt completion
 prevents stale workers from overwriting a later disposition. Explicit rejection
 has a cooldown; missing provider configuration does not consume attempts.
+
+### WhatsApp support schedules
+
+The candidate timers process at most one event or reply per minute. The draft worker runs at 15 seconds past the minute, and the reply worker runs at 45 seconds. The jobs use independent scheduler state and the existing authenticated worker runner. The Edge flags are `WAHA_SUPPORT_DRAFTS_ENABLED` and `WAHA_SUPPORT_REPLIES_ENABLED`. The ERP queue button uses `WAHA_STAFF_REPLIES_ENABLED`.
+
+Install the applicable migrations, validate JWT and worker-secret enforcement, and verify the pinned GOWS account and restriction checks in staging before enabling the corresponding timer. An ambiguous reply result stops that reply schedule until the operator has independently reconciled the exact slot using an evidence ID and the existing runner. Never requeue an admitted intent to resolve an ambiguous submission. Draft, receipt and other worker schedules use independent state.

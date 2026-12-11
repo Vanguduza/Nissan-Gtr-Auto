@@ -9,6 +9,9 @@ on:
       - 'supabase/functions/process-customer-receipts/**'
       - 'supabase/functions/waha-webhook/**'
       - 'supabase/functions/process-waha-support-drafts/**'
+      - 'supabase/functions/process-waha-support-replies/**'
+      - 'infra/nissan-workers/**'
+      - 'scripts/tests/test_native_worker_scheduler.py'
       - 'supabase/migrations/*_waha_*.sql'
       - 'supabase/tests/*waha*'
       - '.github/workflows/hybrid-waha-regression.yml'
@@ -20,6 +23,9 @@ on:
       - 'supabase/functions/process-customer-receipts/**'
       - 'supabase/functions/waha-webhook/**'
       - 'supabase/functions/process-waha-support-drafts/**'
+      - 'supabase/functions/process-waha-support-replies/**'
+      - 'infra/nissan-workers/**'
+      - 'scripts/tests/test_native_worker_scheduler.py'
       - 'supabase/migrations/*_waha_*.sql'
       - 'supabase/tests/*waha*'
       - '.github/workflows/hybrid-waha-regression.yml'
@@ -45,6 +51,10 @@ jobs:
         run: deno check --frozen --config supabase/functions/deno.json supabase/functions/waha-webhook/index.ts
       - name: Check support draft worker with frozen dependencies
         run: deno check --frozen --config supabase/functions/deno.json supabase/functions/process-waha-support-drafts/index.ts
+      - name: Check support reply worker with frozen dependencies
+        run: deno check --frozen --config supabase/functions/deno.json supabase/functions/process-waha-support-replies/index.ts
+      - name: Test native worker scheduler
+        run: python3 -B scripts/tests/test_native_worker_scheduler.py
       - name: Test shared storefront catalogue retrieval
         run: deno test --allow-env --frozen --config supabase/functions/deno.json supabase/functions/storefront-assistant/handler_test.ts supabase/functions/storefront-assistant/retrieval_test.ts supabase/functions/storefront-assistant/retail_meili_test.ts
   database-http:
