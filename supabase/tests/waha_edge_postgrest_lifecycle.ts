@@ -917,6 +917,78 @@ try {
     2,
   );
 
+  const mediaEvent = JSON.parse(body);
+  mediaEvent.id = "fixture-image-event";
+  mediaEvent.payload = {
+    id: "fixture-picture",
+    from: "9009@lid",
+    fromMe: false,
+    hasMedia: true,
+    body: "PRIVATE-UNTRUSTED-CAPTION",
+    media: {
+      mimetype: "image/jpeg",
+      url: "https://fixture.invalid/private",
+      filename: "sensitive.jpg",
+    },
+  };
+  equal(
+    "signed direct media notification is accepted",
+    (await send(webhookKey, JSON.stringify(mediaEvent))).status,
+    204,
+  );
+  const attachment = await rpc("next_gtr_waha_support_event", binding);
+  equal(
+    "media inbox projects only a fixed label and media category",
+    JSON.stringify([
+      attachment?.attachment,
+      attachment?.text,
+      attachment?.media,
+    ]),
+    JSON.stringify(["image", "Customer sent an image.", null]),
+  );
+  equal(
+    "database rejects unexpected media metadata even for the service identity",
+    await rpc(
+      "ingest_gtr_waha_event",
+      {
+        ...binding,
+        p_event: {
+          kind: "inbound",
+          key: "fixture:illegal-media",
+          messageId: "illegal-media",
+          sender: "9009@lid",
+          text: "Customer sent an image.",
+          attachment: "image",
+          media: { url: "https://fixture.invalid/private" },
+        },
+      },
+    ),
+    "invalid",
+  );
+  const mediaDraftResponse = await fetch(worker.address, {
+    method: "POST",
+    headers: { "X-Worker-Secret": workerKey },
+  });
+  equal(
+    "signed media notification creates a review-only draft",
+    (await mediaDraftResponse.json()).status,
+    "stored",
+  );
+  const [mediaThread] = await rpc("list_gtr_waha_support_conversation_page", {
+    p_contact_suffix: "9009",
+  }, staff);
+  const [mediaEntry] = await rpc("list_gtr_waha_support_messages", {
+    p_conversation_id: mediaThread.id,
+  }, staff);
+  equal(
+    "staff sees an attachment handoff without the untrusted caption",
+    JSON.stringify([
+      mediaEntry.message_text,
+      mediaEntry.draft_kind,
+    ]),
+    JSON.stringify(["Customer sent an image.", "handoff"]),
+  );
+
   if (storageOrigin) {
     const invoice = "00000000-0000-4000-8000-000000000012";
     const bytes = encoder.encode(

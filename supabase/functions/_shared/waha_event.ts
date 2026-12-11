@@ -5,6 +5,32 @@ import {
   type WahaIdentity,
 } from "./waha_identity.ts";
 export type WahaWebhookConfig = Readonly<{ key: string } & WahaIdentity>;
+export type WahaAttachment = "image" | "voice" | "pdf" | "unsupported";
+const attachmentMessages: Record<WahaAttachment, string> = {
+  image: "Customer sent an image.",
+  voice: "Customer sent an audio message.",
+  pdf: "Customer sent a PDF.",
+  unsupported: "Customer sent an attachment.",
+};
+
+export function isWahaAttachment(value: unknown): value is WahaAttachment {
+  return typeof value === "string" && Object.hasOwn(attachmentMessages, value);
+}
+
+function describeAttachment(value: unknown): WahaAttachment {
+  const mime = object(value)?.mimetype;
+  if (typeof mime !== "string" || mime.length > 96) return "unsupported";
+  const contentType = mime.toLowerCase().split(";", 1)[0].trim();
+  if (
+    ["image/jpeg", "image/png", "image/webp", "image/gif"].includes(contentType)
+  ) return "image";
+  if (
+    ["audio/ogg", "audio/opus", "audio/mpeg", "audio/mp4", "audio/aac"]
+      .includes(contentType)
+  ) return "voice";
+  return contentType === "application/pdf" ? "pdf" : "unsupported";
+}
+
 export type WahaAck = "provider_accepted" | "delivered" | "read";
 export type WahaEvent =
   | { kind: "ack"; key: string; messageId: string; stage: WahaAck }
@@ -16,6 +42,7 @@ export type WahaEvent =
     messageId: string;
     text: string;
     sentAt?: number;
+    attachment?: WahaAttachment;
   };
 export const MAX_WAHA_EVENT_BODY = 64 * 1024;
 const validId = (v: unknown): v is string =>
@@ -134,10 +161,14 @@ export function normalizeAuthenticatedWahaEvent(
     }
     if (
       event.event === "message" && p.fromMe === false &&
-      typeof p.from === "string" && /^\d+@(c\.us|lid)$/.test(p.from) &&
-      p.hasMedia === false && typeof p.body === "string" && p.body.trim() &&
-      p.body.length <= 4096
+      typeof p.from === "string" && /^\d{1,20}@(c\.us|lid)$/.test(p.from) &&
+      p.participant == null && typeof p.hasMedia === "boolean"
     ) {
+      const attachment = p.hasMedia ? describeAttachment(p.media) : undefined;
+      const text = attachment ? attachmentMessages[attachment] : p.body;
+      if (typeof text !== "string" || !text.trim() || text.length > 4096) {
+        return null;
+      }
       // The payload timestamp marks message creation in Unix seconds. The
       // signed envelope timestamp marks webhook dispatch in milliseconds.
       const sentAt = typeof p.timestamp === "number" &&
@@ -151,7 +182,8 @@ export function normalizeAuthenticatedWahaEvent(
         key: prefix + p.id,
         messageId: p.id,
         sender: p.from,
-        text: p.body,
+        text,
+        ...(attachment ? { attachment } : {}),
         ...(sentAt === undefined ? {} : { sentAt }),
       };
     }

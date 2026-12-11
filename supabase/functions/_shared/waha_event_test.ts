@@ -1,4 +1,8 @@
-import { advanceWahaAck, verifyWahaEvent } from "./waha_event.ts";
+import {
+  advanceWahaAck,
+  normalizeAuthenticatedWahaEvent,
+  verifyWahaEvent,
+} from "./waha_event.ts";
 const cfg = {
   key: "synthetic-test-key-not-a-real-credential",
   session: "test",
@@ -212,4 +216,47 @@ Deno.test("status evidence from the signed me record cannot suppress a hold", as
     await verify({ ...base, payload: { ...base.payload, name: "other" } }),
     { kind: "hold", key: "test:evt_synthetic" },
   );
+});
+
+Deno.test("attachment triage strips captions, URLs and filenames from direct messages", () => {
+  const cases = [
+    ["image/jpeg", "image", "Customer sent an image."],
+    ["audio/ogg; codecs=opus", "voice", "Customer sent an audio message."],
+    ["application/pdf", "pdf", "Customer sent a PDF."],
+    ["application/x-executable", "unsupported", "Customer sent an attachment."],
+  ] as const;
+  for (const [mimetype, attachment, text] of cases) {
+    const event = {
+      ...envelope,
+      event: "message",
+      payload: {
+        id: "media-direct",
+        from: "12345678@lid",
+        fromMe: false,
+        participant: null,
+        hasMedia: true,
+        body: "Untrusted caption",
+        media: {
+          mimetype,
+          url: "https://fixture.invalid",
+          filename: "private.pdf",
+        },
+      },
+    };
+    equal(normalizeAuthenticatedWahaEvent(event, cfg), {
+      kind: "inbound",
+      key: "test:media-direct",
+      messageId: "media-direct",
+      sender: "12345678@lid",
+      text,
+      attachment,
+    });
+    equal(
+      normalizeAuthenticatedWahaEvent({
+        ...event,
+        payload: { ...event.payload, participant: "123@lid" },
+      }, cfg),
+      null,
+    );
+  }
 });

@@ -44,6 +44,7 @@ export async function prepareWahaSupportDraft(
     productIds,
     text,
   });
+  if (event.attachment) return result("handoff", handoff);
   const input = event.text.trim();
   if (/^(help|menu|hi|hello)$/i.test(input)) return result("help", help);
   const accountRoute = findCustomerAccountSupportRoute(input);

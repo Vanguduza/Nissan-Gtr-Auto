@@ -5,7 +5,7 @@ import {
   type PublicProductSearch,
 } from "./waha_support_draft.ts";
 import { withinDeadline } from "./waha_deadline.ts";
-import type { WahaEvent } from "./waha_event.ts";
+import { isWahaAttachment, type WahaEvent } from "./waha_event.ts";
 export type SupportRpc = (
   name: string,
   args: Record<string, unknown>,
@@ -42,13 +42,15 @@ export async function runWahaSupportWorker(
   }
   const x = value as Record<string, unknown>;
   const version = x.ownershipVersion;
+  const attachment = x.attachment;
   if (
     typeof version !== "number" || !Number.isSafeInteger(version) ||
     version < 1 || x.kind !== "inbound" || typeof x.messageId !== "string" ||
     !/^[a-zA-Z0-9_@.:-]{1,512}$/.test(x.messageId) ||
     x.key !== binding.session + ":" + x.messageId ||
     typeof x.sender !== "string" || !/^\d{1,20}@(c\.us|lid)$/.test(x.sender) ||
-    typeof x.text !== "string" || !x.text.trim() || x.text.length > 4096
+    typeof x.text !== "string" || !x.text.trim() || x.text.length > 4096 ||
+    (attachment !== undefined && !isWahaAttachment(attachment))
   ) throw Error("Invalid support event");
   const event = Object.freeze({
     kind: "inbound",
@@ -56,6 +58,7 @@ export async function runWahaSupportWorker(
     sender: x.sender,
     messageId: x.messageId,
     text: x.text,
+    ...(attachment ? { attachment } : {}),
   }) as WahaEvent;
   const draft = await prepareWahaSupportDraft(event, search);
   if (!draft || draft.sourceKey !== event.key || draft.text.length > 2048) {
