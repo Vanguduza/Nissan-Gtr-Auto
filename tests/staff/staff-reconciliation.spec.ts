@@ -18,7 +18,8 @@ test.afterEach(async ({ page }) => {
 async function login(page: Page, role = "admin", path = "/staff") {
   await page.request.post(`${backend}/__fixture/reset`, { data: { email: `${role}@staff-fixture.test` } });
   await page.goto(`/login?next=${encodeURIComponent(path)}`);
-  await page.getByLabel("Emp # / email / phone", { exact: true }).fill(`${role}@staff-fixture.test`);
+  const loginLabel = path.startsWith("/account") ? "Email" : "Emp # / email / phone";
+  await page.getByLabel(loginLabel, { exact: true }).fill(`${role}@staff-fixture.test`);
   await page.getByLabel("Password", { exact: true }).fill("staff-browser-fixture-only");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL((url) => url.pathname === (role === "customer" ? "/account" : path), { timeout: 45_000 });
