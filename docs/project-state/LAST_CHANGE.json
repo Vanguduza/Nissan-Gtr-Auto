@@ -1,16 +1,19 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/hybrid-waha-transport-20261210",
-  "change_id": "5dc0e21e5921329190d6",
+  "change_id": "4ec3bb259c5c92c52268",
   "changed_files": [
-    "docs/decisions/2026-12-10-hybrid-waha-gows.md"
+    ".github/workflows/hybrid-waha-regression.yml",
+    "supabase/functions/_shared/waha_receipt_attempt.ts",
+    "supabase/functions/_shared/waha_receipt_attempt_test.ts"
   ],
-  "diff_sha256": "5dc0e21e5921329190d6789e624be1ee10489c8c62089ca2cd95e77c38a12d6b",
+  "diff_sha256": "4ec3bb259c5c92c52268f625abe613f429861d890750196c32ba231e90593338",
   "domains": [
-    "documentation"
+    "backend",
+    "ci"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-11T06:37:56.993923+00:00",
+  "recorded_at_utc": "2026-12-11T06:54:56.848710+00:00",
   "schema_version": 2,
-  "source_parent": "6b7d336c65af4ba932958a25ad81d416997eeb28"
+  "source_parent": "51ca6c768a86d9f7dec54e44c459ff2ebdfde387"
 }

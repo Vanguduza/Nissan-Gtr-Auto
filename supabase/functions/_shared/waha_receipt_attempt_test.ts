@@ -205,3 +205,44 @@ Deno.test("document size mismatch is held", async () => {
   });
   equal(f.finished()?.disposition, "hold");
 });
+
+Deno.test("malformed claims cannot reach document loading", async () => {
+  const f = await fixture();
+  for (
+    const invalid of [
+      { ...f.claim, id: [f.claim.id] },
+      { ...f.claim, recipient: [f.claim.recipient] },
+      { ...f.claim, artifactSha256: [f.claim.artifactSha256] },
+      {
+        ...f.claim,
+        storagePath: "-".repeat(36) + "/" + f.claim.artifactSha256 + ".pdf",
+      },
+    ]
+  ) {
+    f.ports.claim = async () => invalid as unknown as ReceiptClaim;
+    let rejected = false;
+    try {
+      await runWahaReceiptAttempt(identity, f.ports);
+    } catch {
+      rejected = true;
+    }
+    equal(rejected, true);
+  }
+  equal(f.calls, []);
+});
+Deno.test("claim snapshot is immutable and detached from RPC result", async () => {
+  const f = await fixture();
+  let checked = false;
+  const original = f.ports.load;
+  f.ports.load = async (claim, max) => {
+    equal(Object.isFrozen(claim), true);
+    equal(claim === f.claim, false);
+    checked = true;
+    return original(claim, max);
+  };
+  equal(await runWahaReceiptAttempt(identity, f.ports), {
+    disposition: "submitted",
+    messageId: "synthetic-id",
+  });
+  equal(checked, true);
+});

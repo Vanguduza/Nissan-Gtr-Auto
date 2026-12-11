@@ -37,16 +37,19 @@ const uncertain = (): WahaResult => ({
   reason: "SUBMISSION_NOT_CONFIRMED",
 });
 function validClaim(c: ReceiptClaim, identity: WahaInboxBinding): boolean {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-    c.id,
-  ) && Number.isSafeInteger(c.attempt) && c.attempt > 0 &&
+  return typeof c.id === "string" && typeof c.recipient === "string" &&
+    typeof c.artifactSha256 === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      c.id,
+    ) && Number.isSafeInteger(c.attempt) && c.attempt > 0 &&
     c.provider === "waha_gows" && c.session === identity.session &&
     c.accountId === identity.accountId &&
     c.generation === identity.generation &&
     Number.isSafeInteger(c.byteSize) && c.byteSize >= 5 &&
     c.byteSize <= maxBytes &&
     typeof c.storagePath === "string" &&
-    /^[0-9a-f-]{36}\/[a-f0-9]{64}\.pdf$/.test(c.storagePath) &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[a-f0-9]{64}\.pdf$/
+      .test(c.storagePath) &&
     c.storagePath.endsWith("/" + c.artifactSha256 + ".pdf") &&
     /^\+[1-9]\d{7,14}$/.test(c.recipient) &&
     /^[a-f0-9]{64}$/.test(c.artifactSha256) && typeof c.caption === "string" &&
@@ -83,8 +86,12 @@ export async function runWahaReceiptAttempt(
   ) {
     throw Error("Invalid WAHA identity");
   }
-  const claim = await ports.claim(identity);
-  if (!claim) return "empty";
+  const rawClaim = await ports.claim(identity);
+  if (rawClaim === null) return "empty";
+  if (!rawClaim || typeof rawClaim !== "object" || Array.isArray(rawClaim)) {
+    throw Error("Invalid receipt claim; reconcile");
+  }
+  const claim = Object.freeze({ ...rawClaim });
   if (!validClaim(claim, identity)) {
     throw Error("Invalid receipt claim; reconcile");
   }

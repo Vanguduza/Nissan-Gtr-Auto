@@ -1,0 +1,35 @@
+name: Hybrid WAHA application regression
+on:
+  push:
+    branches: [feat/hybrid-waha-transport-20261210]
+    paths:
+      - 'supabase/functions/_shared/waha_*.ts'
+      - 'supabase/functions/process-customer-receipts/**'
+      - 'supabase/functions/waha-webhook/**'
+      - '.github/workflows/hybrid-waha-regression.yml'
+  pull_request:
+    paths:
+      - 'supabase/functions/_shared/waha_*.ts'
+      - 'supabase/functions/process-customer-receipts/**'
+      - 'supabase/functions/waha-webhook/**'
+      - '.github/workflows/hybrid-waha-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  application:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: v2.9.6
+      - name: Offline hybrid component tests
+        run: deno test --no-config --no-lock supabase/functions/_shared/waha_*_test.ts supabase/functions/process-customer-receipts/drain_test.ts
+      - name: Check receipt worker with frozen dependencies
+        run: deno check --frozen --config supabase/functions/deno.json supabase/functions/process-customer-receipts/index.ts
+      - name: Check inbound webhook with frozen dependencies
+        run: deno check --frozen --config supabase/functions/deno.json supabase/functions/waha-webhook/index.ts
