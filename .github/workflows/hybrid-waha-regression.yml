@@ -46,7 +46,7 @@ jobs:
       - name: Check support draft worker with frozen dependencies
         run: deno check --frozen --config supabase/functions/deno.json supabase/functions/process-waha-support-drafts/index.ts
       - name: Test shared storefront catalogue retrieval
-        run: deno test --allow-env --frozen --config supabase/functions/deno.json supabase/functions/storefront-assistant/handler_test.ts supabase/functions/storefront-assistant/retrieval_test.ts
+        run: deno test --allow-env --frozen --config supabase/functions/deno.json supabase/functions/storefront-assistant/handler_test.ts supabase/functions/storefront-assistant/retrieval_test.ts supabase/functions/storefront-assistant/retail_meili_test.ts
   database-http:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 12

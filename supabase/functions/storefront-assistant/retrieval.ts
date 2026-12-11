@@ -38,11 +38,35 @@ export async function publicRetailRows(
   if (error || !Array.isArray(data)) throw new Error("Retail retrieval unavailable");
   return data as RetailRow[];
 }
-async function hydrate(ids:string[]):Promise<RetailRow[]>{
+async function hydrate(ids:string[],signal?:AbortSignal):Promise<RetailRow[]>{
  if(!ids.length)return [];
- const {data,error}=await serviceClient().rpc("resolve_storefront_search_products",{p_ids:ids.slice(0,60)});
+ const request=serviceClient().rpc("resolve_storefront_search_products",{p_ids:ids.slice(0,60)});
+ const {data,error}=await (signal?request.abortSignal(signal):request);
  if(error||!Array.isArray(data))throw new Error("Stock hydration unavailable");
  return data as RetailRow[];
+}
+/** Merge only retail-index candidates with the live public catalogue.
+ * This path never queries the staff EPC search index or a model provider.
+ */
+export async function publicSupportRetailRows(
+  query: string,
+  limit: number,
+  signal: AbortSignal,
+): Promise<RetailRow[]> {
+  if (Deno.env.get("WAHA_SUPPORT_RETAIL_INDEX_ENABLED") !== "true") {
+    return publicRetailRows(query, limit, signal);
+  }
+  const [catalogue, index] = await Promise.allSettled([
+    publicRetailRows(query, limit, signal),
+    retailMeiliIds(query, limit, signal).then((ids) => hydrate(ids, signal)),
+  ]);
+  if (catalogue.status === "rejected" && index.status === "rejected") {
+    throw Error("Public retail retrieval unavailable");
+  }
+  return mergeRetail([
+    catalogue.status === "fulfilled" ? catalogue.value : [],
+    index.status === "fulfilled" ? index.value : [],
+  ], limit);
 }
 async function indexedRows(term:string,limit:number):Promise<RetailRow[]>{
  // Retail-only IDs from Meilisearch are never trusted as stock/price records.

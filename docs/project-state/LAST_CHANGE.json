@@ -1,19 +1,23 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "2acb492008cb87b44e1f",
+  "change_id": "c1b361fed793931e57a2",
   "changed_files": [
+    ".github/workflows/hybrid-waha-regression.yml",
     "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
-    "supabase/tests/waha_postgrest_lifecycle.py",
-    "supabase/tests/waha_receipt_route_schema_fixture.sql"
+    "supabase/functions/process-waha-support-drafts/index.ts",
+    "supabase/functions/storefront-assistant/retail_meili.ts",
+    "supabase/functions/storefront-assistant/retrieval.ts",
+    "supabase/functions/storefront-assistant/retrieval_test.ts"
   ],
-  "diff_sha256": "2acb492008cb87b44e1f46f90c72495519fd5d1b5a2ed8c9f4080e0c8aaabee8",
+  "diff_sha256": "c1b361fed793931e57a2679679a689ca135d73233e047a0f7b2feda4d72bca0b",
   "domains": [
     "backend",
+    "ci",
     "documentation"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-11T08:44:02.674925+00:00",
+  "recorded_at_utc": "2026-12-11T08:49:23.098856+00:00",
   "schema_version": 2,
-  "source_parent": "8084b31df4abcc22931b0ba5bc02ce61fe2095ba"
+  "source_parent": "faa75d150d3323ef48df78f0ed7e23bbb4df77fb"
 }
