@@ -5,10 +5,11 @@ cd "$(git rev-parse --show-toplevel)"
 fixture="gtr-waha-http-$(python3 -c 'import secrets; print(secrets.token_hex(5))')"
 db="$fixture-db"
 rest="$fixture-rest"
+storage="$fixture-storage"
 export GTR_WAHA_HTTP_FIXTURE_SECRET="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
 
 cleanup() {
-  docker rm -f "$rest" "$db" >/dev/null 2>&1 || true
+  docker rm -f "$storage" "$rest" "$db" >/dev/null 2>&1 || true
   docker network rm "$fixture" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -81,3 +82,48 @@ for ((attempt=1; attempt<=30; attempt++)); do
 done
 
 python3 supabase/tests/waha_postgrest_lifecycle.py "$url"
+
+if [[ "${GTR_WAHA_RUN_EDGE_TEST:-}" == "1" ]]; then
+  deno_hosts="127.0.0.1,$ip:3000"
+  storage_url=""
+  if [[ "${GTR_WAHA_RUN_STORAGE_TEST:-}" == "1" ]]; then
+    sql <<'SQL'
+INSERT INTO public.sales_invoices(id,customer_id,status,amount_paid)
+VALUES ('00000000-0000-4000-8000-000000000012','00000000-0000-4000-8000-000000000002','posted',10);
+WITH fixture AS (
+  SELECT convert_to(E'%PDF-1.4\n% synthetic receipt fixture\n%%EOF\n','UTF8') AS pdf
+)
+INSERT INTO public.receipt_pdf_artifacts(id,document_id,pdf_storage_path,source_amount_paid,signed_url_expires_at,content_sha256,byte_size)
+SELECT '00000000-0000-4000-8000-000000000022','00000000-0000-4000-8000-000000000012',
+  '00000000-0000-4000-8000-000000000012/'||encode(sha256(pdf),'hex')||'.pdf',10,
+  now()+interval '1 day',encode(sha256(pdf),'hex'),octet_length(pdf) FROM fixture;
+INSERT INTO public.customer_receipt_outbox(id,document_type,document_id,channel,recipient,summary_body,pdf_storage_path,download_url,receipt_pdf_artifact_id)
+SELECT '00000000-0000-4000-8000-000000000032','sales_invoice',document_id,'whatsapp',
+  '+263700000000','Synthetic',pdf_storage_path,'https://fixture.invalid',id
+FROM public.receipt_pdf_artifacts WHERE id='00000000-0000-4000-8000-000000000022';
+SQL
+    docker image inspect supabase/storage-api:v1.89.12 >/dev/null
+    docker run -d --rm --pull never --name "$storage" --network "$fixture" --memory 256m \
+      --tmpfs /var/lib/storage:rw,size=64m,mode=1777 \
+      -e "DATABASE_URL=postgres://postgres@$db:5432/postgres" \
+      -e "POSTGREST_URL=http://$rest:3000" \
+      -e "AUTH_JWT_SECRET=$GTR_WAHA_HTTP_FIXTURE_SECRET" \
+      -e DB_INSTALL_ROLES=true -e STORAGE_BACKEND=file \
+      -e FILE_STORAGE_BACKEND_PATH=/var/lib/storage -e FILE_SIZE_LIMIT=2097152 \
+      -e TENANT_ID=fixture -e REGION=local -e GLOBAL_S3_BUCKET=fixture \
+      supabase/storage-api:v1.89.12 >/dev/null
+    storage_ip="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$storage")"
+    storage_url="http://$storage_ip:5000"
+    for ((attempt=1; attempt<=30; attempt++)); do
+      if curl --noproxy '*' --fail --silent --max-time 2 "$storage_url/status" >/dev/null; then
+        break
+      fi
+      sleep 1
+    done
+    deno_hosts="$deno_hosts,$storage_ip:5000"
+  fi
+  deno run --cached-only --frozen --config supabase/functions/deno.json \
+    --allow-net="$deno_hosts" \
+    --allow-env \
+    supabase/tests/waha_edge_postgrest_lifecycle.ts "$url" "$storage_url"
+fi

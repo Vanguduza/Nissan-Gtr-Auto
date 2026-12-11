@@ -54,9 +54,18 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: v2.9.6
+      - name: Cache pinned Edge test dependencies
+        run: deno cache --frozen --config supabase/functions/deno.json supabase/tests/waha_edge_postgrest_lifecycle.ts
       - name: Pull disposable integration dependencies
         run: |
           docker pull postgres:16.10
           docker pull postgrest/postgrest:v14.18
-      - name: Verify PostgreSQL contracts and authenticated PostgREST lifecycle
+          docker pull supabase/storage-api:v1.89.12
+      - name: Verify PostgreSQL, PostgREST, Edge handlers and private Storage
+        env:
+          GTR_WAHA_RUN_EDGE_TEST: "1"
+          GTR_WAHA_RUN_STORAGE_TEST: "1"
         run: bash supabase/tests/run_waha_postgrest_lifecycle.sh

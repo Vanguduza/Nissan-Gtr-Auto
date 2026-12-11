@@ -1,0 +1,424 @@
+/** Real Deno HTTP entrypoints against disposable PostgreSQL/PostgREST. */
+import {
+  readBoundedReceipt,
+  runWahaReceiptWorker,
+} from "../functions/_shared/waha_receipt_worker.ts";
+
+const restOrigin = new URL(Deno.args[0]);
+const storageOrigin = Deno.args[1] ? new URL(Deno.args[1]) : null;
+const fixtureSecret = Deno.env.get("GTR_WAHA_HTTP_FIXTURE_SECRET");
+if (!fixtureSecret || fixtureSecret.length < 32) {
+  throw Error("Missing fixture key");
+}
+for (const origin of [restOrigin, ...(storageOrigin ? [storageOrigin] : [])]) {
+  const [first, second] = origin.hostname.split(".").map(Number);
+  const privateIp = first === 10 ||
+    (first === 172 && second >= 16 && second <= 31) ||
+    (first === 192 && second === 168);
+  if (
+    origin.protocol !== "http:" || !privateIp || origin.username ||
+    origin.password
+  ) {
+    throw Error("Expected the disposable Docker bridge endpoint");
+  }
+}
+
+const encoder = new TextEncoder();
+const binding = {
+  p_session: "fixture",
+  p_account_id: "111@c.us",
+  p_generation: 1,
+};
+const webhookKey = crypto.randomUUID() + crypto.randomUUID();
+const workerKey = crypto.randomUUID();
+const servers: Array<
+  { address: string; server: Deno.HttpServer<Deno.NetAddr> }
+> = [];
+const serve = Deno.serve;
+
+function listen(handler: Deno.ServeHandler<Deno.NetAddr>) {
+  const server = serve(
+    { hostname: "127.0.0.1", port: 0, onListen() {} },
+    handler,
+  );
+  const address = "http://127.0.0.1:" + server.addr.port;
+  const binding = { address, server };
+  servers.push(binding);
+  return binding;
+}
+
+function base64url(value: Uint8Array): string {
+  return btoa(String.fromCharCode(...value)).replaceAll("+", "-").replaceAll(
+    "/",
+    "_",
+  ).replace(/=+$/, "");
+}
+
+async function signature(
+  hash: "SHA-256" | "SHA-512",
+  secret: string,
+  input: string,
+) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    { name: "HMAC", hash },
+    false,
+    ["sign"],
+  );
+  return new Uint8Array(
+    await crypto.subtle.sign("HMAC", key, encoder.encode(input)),
+  );
+}
+
+function equal(label: string, actual: unknown, expected: unknown) {
+  if (actual !== expected) {
+    throw Error(label + " returned " + JSON.stringify(actual));
+  }
+  console.log("PASS " + label);
+}
+
+async function jwt(claims: Record<string, string>) {
+  const unsigned = [
+    { alg: "HS256", typ: "JWT" },
+    { ...claims, exp: Math.floor(Date.now() / 1000) + 300 },
+  ].map((item) => base64url(encoder.encode(JSON.stringify(item)))).join(".");
+  return unsigned + "." +
+    base64url(await signature("SHA-256", fixtureSecret!, unsigned));
+}
+const token = await jwt({ role: "service_role" });
+const customer = await jwt({
+  role: "authenticated",
+  sub: "00000000-0000-4000-8000-000000000001",
+});
+
+async function rpc(
+  name: string,
+  args: Record<string, unknown>,
+  identity = token,
+  signal?: AbortSignal,
+) {
+  const response = await fetch(new URL("/rpc/" + name, restOrigin), {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + identity,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(args),
+    signal,
+  });
+  if (!response.ok) {
+    throw Error("Unexpected fixture RPC status " + response.status);
+  }
+  return await response.json();
+}
+
+const proxy = listen((request) => {
+  const path = new URL(request.url).pathname.match(
+    /^\/rest\/v1\/rpc\/([a-z_]+)$/,
+  );
+  if (path && request.method === "POST") {
+    return fetch(new URL("/rpc/" + path[1], restOrigin), request);
+  }
+  const object = new URL(request.url).pathname.match(
+    /^\/storage\/v1(\/object\/authenticated\/customer-receipts\/[0-9a-f-]{36}\/[a-f0-9]{64}\.pdf)$/,
+  );
+  if (object && storageOrigin && request.method === "GET") {
+    return fetch(new URL(object[1], storageOrigin), request);
+  }
+  return new Response(null, { status: 404 });
+});
+
+Deno.env.set("SUPABASE_URL", proxy.address);
+Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", token);
+Deno.env.set("WAHA_WEBHOOK_ENABLED", "true");
+Deno.env.set("WAHA_WEBHOOK_HMAC_KEY", webhookKey);
+Deno.env.set("WAHA_SUPPORT_DRAFTS_ENABLED", "true");
+Deno.env.set("WORKER_SHARED_SECRET", workerKey);
+Deno.env.set("WAHA_SESSION", binding.p_session);
+Deno.env.set("WAHA_ACCOUNT_ID", binding.p_account_id);
+Deno.env.set("WAHA_ACCOUNT_GENERATION", String(binding.p_generation));
+
+try {
+  // Keep the production entrypoints and their handlers intact. Only redirect
+  // their listeners to independent ephemeral loopback addresses.
+  Deno.serve = ((handler: Deno.ServeHandler<Deno.NetAddr>) =>
+    listen(handler).server) as typeof Deno.serve;
+  await import("../functions/waha-webhook/index.ts");
+  await import("../functions/process-waha-support-drafts/index.ts");
+  Deno.serve = serve;
+  const [_, webhook, worker] = servers;
+  if (!webhook || !worker) {
+    throw Error("An Edge entrypoint did not listen");
+  }
+
+  const body = JSON.stringify({
+    id: "fixture-edge-event",
+    session: binding.p_session,
+    engine: "GOWS",
+    me: { id: binding.p_account_id },
+    timestamp: Date.now(),
+    event: "message",
+    payload: {
+      id: "fixture-edge-message",
+      from: "987@lid",
+      fromMe: false,
+      hasMedia: false,
+      body: "help",
+    },
+  });
+  const hex = (bytes: Uint8Array) =>
+    Array.from(bytes, (byte) =>
+      byte.toString(16).padStart(2, "0")).join("");
+  const send = async (secret: string, eventBody = body) =>
+    await fetch(webhook.address, {
+      method: "POST",
+      body: eventBody,
+      headers: {
+        "X-Webhook-Hmac-Algorithm": "sha512",
+        "X-Webhook-Hmac": hex(await signature("SHA-512", secret, eventBody)),
+        "Content-Type": "application/json",
+      },
+    });
+
+  equal(
+    "invalid webhook signature denied",
+    (await send(webhookKey + "wrong")).status,
+    401,
+  );
+  equal(
+    "invalid webhook did not reach PostgreSQL",
+    await rpc("next_gtr_waha_support_event", binding),
+    null,
+  );
+  equal(
+    "signed webhook accepted after commit",
+    (await send(webhookKey)).status,
+    204,
+  );
+  equal("signed webhook replay accepted", (await send(webhookKey)).status, 204);
+  const event = await rpc("next_gtr_waha_support_event", binding);
+  equal(
+    "exact inbound message persisted",
+    event?.messageId,
+    "fixture-edge-message",
+  );
+
+  const unauthorised = await fetch(worker.address, { method: "POST" });
+  equal("support worker refuses missing secret", unauthorised.status, 401);
+  await unauthorised.body?.cancel();
+  const reviewed = await fetch(worker.address, {
+    method: "POST",
+    headers: { "X-Worker-Secret": workerKey },
+  });
+  equal("authenticated support worker accepted", reviewed.status, 200);
+  equal(
+    "support worker persisted review draft",
+    (await reviewed.json()).status,
+    "stored",
+  );
+  equal(
+    "duplicate webhook did not leave a second draft pending",
+    await rpc("next_gtr_waha_support_event", binding),
+    null,
+  );
+
+  if (storageOrigin) {
+    const invoice = "00000000-0000-4000-8000-000000000012";
+    const bytes = encoder.encode(
+      "%PDF-1.4\n% synthetic receipt fixture\n%%EOF\n",
+    );
+    const digest = hex(
+      new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
+    );
+    const storagePath = invoice + "/" + digest + ".pdf";
+    const headers = { Authorization: "Bearer " + token, apikey: token };
+    const bucket = await fetch(new URL("/bucket", storageOrigin), {
+      method: "POST",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: "customer-receipts",
+        name: "customer-receipts",
+        public: false,
+      }),
+    });
+    if (!bucket.ok) {
+      throw Error("Private bucket setup returned HTTP " + bucket.status);
+    }
+    await bucket.body?.cancel();
+
+    const upload = await fetch(
+      new URL("/object/customer-receipts/" + storagePath, storageOrigin),
+      {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/pdf" },
+        body: bytes,
+      },
+    );
+    if (!upload.ok) {
+      throw Error(
+        "Private receipt fixture upload returned HTTP " + upload.status,
+      );
+    }
+    await upload.body?.cancel();
+
+    const anonymous = await fetch(
+      new URL("/object/public/customer-receipts/" + storagePath, storageOrigin),
+    );
+    equal("private receipt cannot be publicly downloaded", anonymous.ok, false);
+    await anonymous.body?.cancel();
+    const claim = {
+      id: "00000000-0000-4000-8000-000000000032",
+      attempt: 1,
+      provider: "waha_gows" as const,
+      session: binding.p_session,
+      accountId: binding.p_account_id,
+      generation: binding.p_generation,
+      recipient: "+263700000000",
+      artifactSha256: digest,
+      storagePath,
+      byteSize: bytes.length,
+      caption: "Synthetic fixture",
+    };
+    const downloaded = await readBoundedReceipt(
+      claim,
+      2097152,
+      proxy.address,
+      token,
+      fetch,
+    );
+    equal(
+      "production receipt loader preserved private PDF bytes",
+      hex(downloaded),
+      hex(bytes),
+    );
+    let mismatchRejected = false;
+    try {
+      await readBoundedReceipt(
+        { ...claim, byteSize: claim.byteSize - 1 },
+        2097152,
+        proxy.address,
+        token,
+        fetch,
+      );
+    } catch {
+      mismatchRejected = true;
+    }
+    equal(
+      "receipt loader rejects an invalid claimed size",
+      mismatchRejected,
+      true,
+    );
+
+    const providerId = "true_263700000000@c.us_FIXTURE";
+    const config = {
+      origin: "https://waha-fixture.invalid",
+      apiKey: crypto.randomUUID(),
+      session: binding.p_session,
+      accountId: binding.p_account_id,
+      generation: binding.p_generation,
+    };
+    let submissions = 0;
+    let documentMatches = false;
+    const run = () =>
+      runWahaReceiptWorker(
+        config,
+        async (name, args, signal) => ({
+          data: await rpc(name, args, token, signal),
+          error: null,
+        }),
+        (receipt, maxBytes) =>
+          readBoundedReceipt(receipt, maxBytes, proxy.address, token, fetch),
+        async (url, request) => {
+          const endpoint = new URL(url);
+          if (
+            endpoint.origin !== config.origin ||
+            new Headers(request?.headers).get("X-Api-Key") !== config.apiKey
+          ) {
+            throw Error("Invalid fixture transport configuration");
+          }
+          switch (endpoint.pathname) {
+            case "/api/sessions/fixture":
+              return Response.json({
+                name: config.session,
+                status: "WORKING",
+                engine: { engine: "GOWS" },
+                me: { id: config.accountId },
+              });
+            case "/api/sessions/fixture/timelock":
+              return Response.json({ isActive: false });
+            case "/api/sessions/fixture/capping":
+              return Response.json({ cappingStatus: "NONE" });
+            case "/api/sendFile": {
+              if (
+                request?.method !== "POST" || typeof request.body !== "string"
+              ) throw Error("Expected a document submission");
+              const payload = JSON.parse(request.body);
+              documentMatches = payload.chatId === "263700000000@c.us" &&
+                payload.session === binding.p_session &&
+                payload.file?.mimetype === "application/pdf" &&
+                payload.file?.data === btoa(new TextDecoder().decode(bytes)) &&
+                !payload.file?.url;
+              submissions++;
+              return Response.json({ id: providerId });
+            }
+            default:
+              throw Error("Unexpected fixture transport path");
+          }
+        },
+      );
+    equal(
+      "verified customer selected the WAHA receipt",
+      await rpc("request_waha_receipt", { p_outbox_id: claim.id }, customer),
+      true,
+    );
+    equal(
+      "receipt worker committed provider submission",
+      await run(),
+      "submitted",
+    );
+    equal(
+      "synthetic provider received exact PDF and confirmed recipient",
+      documentMatches,
+      true,
+    );
+    equal(
+      "already submitted receipt is not attempted again",
+      await run(),
+      "empty",
+    );
+    equal("exactly one provider submission", submissions, 1);
+    equal(
+      "owner sees submitted before acknowledgement",
+      (await rpc("get_my_waha_receipt", { p_invoice_id: invoice }, customer))
+        ?.state,
+      "submitted",
+    );
+    const acknowledgement = JSON.stringify({
+      ...JSON.parse(body),
+      id: "fixture-ack-event",
+      event: "message.ack",
+      payload: {
+        id: providerId,
+        from: "263700000000@c.us",
+        fromMe: true,
+        ack: 3,
+        ackName: "READ",
+      },
+    });
+    equal(
+      "signed provider acknowledgement accepted",
+      (await send(webhookKey, acknowledgement)).status,
+      204,
+    );
+    equal(
+      "owner sees correlated read state",
+      (await rpc("get_my_waha_receipt", { p_invoice_id: invoice }, customer))
+        ?.state,
+      "read",
+    );
+  }
+} finally {
+  Deno.serve = serve;
+  await Promise.all(servers.map(({ server }) => server.shutdown()));
+}
