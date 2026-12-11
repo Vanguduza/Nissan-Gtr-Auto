@@ -4,7 +4,7 @@ const http = require("node:http");
 const os = require("node:os");
 const { setTimeout: sleep } = require("node:timers/promises");
 
-const fixtureKey = "gtr-unlinked-fixture-only-20261210";
+const fixtureKey = process.env.WAHA_API_KEY;
 
 function request(path, authorized, timeoutMs) {
   return new Promise((resolve, reject) => {
@@ -39,6 +39,8 @@ function request(path, authorized, timeoutMs) {
 
 async function main() {
   assert.deepEqual(Object.keys(os.networkInterfaces()).sort(), ["lo"]);
+  assert.ok(fixtureKey?.trim(), "The isolated WAHA fixture key is missing");
+  assert.ok(!fixtureKey.startsWith("sha512:"), "Use a disposable plaintext key in the offline rehearsal");
   let version;
   for (let attempt = 0; attempt < 60; attempt++) {
     try {
