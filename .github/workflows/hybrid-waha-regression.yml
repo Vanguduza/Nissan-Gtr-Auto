@@ -6,12 +6,14 @@ on:
       - 'supabase/functions/_shared/waha_*.ts'
       - 'supabase/functions/process-customer-receipts/**'
       - 'supabase/functions/waha-webhook/**'
+      - 'supabase/functions/process-waha-support-drafts/**'
       - '.github/workflows/hybrid-waha-regression.yml'
   pull_request:
     paths:
       - 'supabase/functions/_shared/waha_*.ts'
       - 'supabase/functions/process-customer-receipts/**'
       - 'supabase/functions/waha-webhook/**'
+      - 'supabase/functions/process-waha-support-drafts/**'
       - '.github/workflows/hybrid-waha-regression.yml'
   workflow_dispatch:
 permissions:
@@ -33,3 +35,5 @@ jobs:
         run: deno check --frozen --config supabase/functions/deno.json supabase/functions/process-customer-receipts/index.ts
       - name: Check inbound webhook with frozen dependencies
         run: deno check --frozen --config supabase/functions/deno.json supabase/functions/waha-webhook/index.ts
+      - name: Check support draft worker with frozen dependencies
+        run: deno check --frozen --config supabase/functions/deno.json supabase/functions/process-waha-support-drafts/index.ts

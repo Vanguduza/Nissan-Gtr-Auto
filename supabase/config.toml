@@ -105,6 +105,10 @@ verify_jwt = false
 [functions.waha-webhook]
 verify_jwt = false
 
+# Review-only internal worker; requires configured worker secret, no local bypass.
+[functions.process-waha-support-drafts]
+verify_jwt = false
+
 [functions.contipay-initiate]
 verify_jwt = true
 
