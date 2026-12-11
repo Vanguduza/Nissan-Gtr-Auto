@@ -1,16 +1,23 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "afc3be5e088cc19a1d87",
+  "change_id": "e98762394cd08b4c2542",
   "changed_files": [
-    "apps/android-customer/core/rpc/src/main/java/co/zw/nissangtr/customer/rpc/SupabaseRpcClient.kt"
+    "apps/android-management/core/rpc/src/main/java/co/zw/nissangtr/management/rpc/RpcClient.kt",
+    "apps/android-management/core/rpc/src/main/java/co/zw/nissangtr/management/rpc/RpcModels.kt",
+    "apps/android-management/core/rpc/src/main/java/co/zw/nissangtr/management/rpc/RpcNames.kt",
+    "apps/android-management/core/rpc/src/main/java/co/zw/nissangtr/management/rpc/SupabaseRpcClient.kt",
+    "apps/android-management/feature/chat/src/main/java/co/zw/nissangtr/management/chat/ChatScreen.kt",
+    "apps/android-management/feature/chat/src/main/java/co/zw/nissangtr/management/chat/ChatViewModel.kt",
+    "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md"
   ],
-  "diff_sha256": "afc3be5e088cc19a1d8798b7a2c59fe72aab1a54fe5be637e86166b8462de692",
+  "diff_sha256": "e98762394cd08b4c2542e991aec6b8b5459b051984b87482ed7b16bb46ddece9",
   "domains": [
-    "customer-android"
+    "documentation",
+    "management-android"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-11T11:18:11.870395+00:00",
+  "recorded_at_utc": "2026-12-11T11:18:40.607746+00:00",
   "schema_version": 2,
-  "source_parent": "2a475657627fa5e0d9375ba43f3624952970e521"
+  "source_parent": "72e830b6bfddd9f20a34a60623b9b657b2004f2c"
 }

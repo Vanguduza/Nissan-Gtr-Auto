@@ -145,6 +145,7 @@ object RpcNames {
     const val MARK_CHAT_THREAD_READ = "mark_chat_thread_read"
     const val POST_CHAT_MESSAGE = "post_chat_message"
     const val CHAT_UNREAD_COUNT = "chat_unread_count"
+    const val STAFF_WHATSAPP_QUEUE = "get_gtr_waha_staff_queue_health"
 
     // Phase 8b procurement / blankets
     const val CREATE_BLANKET_PURCHASE_ORDER = "create_blanket_purchase_order"
