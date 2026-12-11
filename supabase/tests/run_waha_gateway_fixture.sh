@@ -64,7 +64,7 @@ install -m 0644 "$repo/supabase/functions/deno.json" "$fixture/functions/deno.js
 install -m 0644 "$repo/supabase/functions/deno.lock" "$fixture/functions/deno.lock"
 cp -a "$repo/supabase/functions/_shared" "$repo/supabase/functions/waha-webhook" \
   "$repo/supabase/functions/process-waha-support-drafts" "$repo/supabase/functions/storefront-assistant" \
-  "$fixture/functions/"
+  "$repo/supabase/functions/process-waha-support-replies" "$fixture/functions/"
 install -m 0644 "$fixture/candidate/default.conf" "$fixture/candidate.conf"
 docker network create "$network" >/dev/null
 docker run -d --rm --pull never --network "$network" --name "$edge" \
@@ -74,6 +74,7 @@ docker run -d --rm --pull never --network "$network" --name "$edge" \
   -e WAHA_WEBHOOK_ENABLED=true -e WAHA_WEBHOOK_HMAC_KEY=disposable-gateway-hmac-example-only \
   -e WAHA_SESSION=fixture-gateway -e WAHA_ACCOUNT_ID=112@c.us -e WAHA_ACCOUNT_GENERATION=1 \
   -e WAHA_SUPPORT_DRAFTS_ENABLED=true -e WORKER_SHARED_SECRET=disposable-gateway-worker-example-only \
+  -e WAHA_SUPPORT_REPLIES_ENABLED=true -e WAHA_ORIGIN=https://waha.invalid -e WAHA_API_KEY=fixture-unused \
   -e "SUPABASE_URL=$supabase_url" -e "SUPABASE_SERVICE_ROLE_KEY=$service_token" \
   supabase/edge-runtime:v1.77.9 start --user-worker-request-idle-timeout 150000 \
   --main-service /home/deno/functions/main >/dev/null
@@ -163,8 +164,19 @@ if sys.argv[2]:
     worker_headers = {"apikey": "gateway-fixture", "Authorization": "Bearer " + payload + "." + encode(jwt_signature.digest())}
     worker_path = "/process-waha-support-drafts"
     assert_status("valid gateway JWT still requires the worker secret", worker_path, 401, b"{}", worker_headers)
+    reply_path = "/process-waha-support-replies"
+    assert_status("reply worker gateway denies requests without JWT", reply_path, 401,
+                  b"{}", {"apikey": "gateway-fixture"})
+    assert_status("reply worker denies a valid JWT without worker secret", reply_path, 401,
+                  b"{}", worker_headers)
     worker_headers["X-Worker-Secret"] = "disposable-gateway-worker-example-only"
     assert_status("authenticated worker processes the durable inbound event through the gateway", worker_path, 200, b"{}", worker_headers)
+
+    request = urllib.request.Request(base + reply_path, data=b"{}", headers=worker_headers)
+    with client.open(request, timeout=18) as response:
+        if response.status != 200 or json.load(response) != {"status": "empty"}:
+            raise AssertionError("reply worker did not complete an authenticated empty queue lookup")
+    print("PASS reply worker validates gateway JWT and secret before an empty queue lookup", flush=True)
 
     postgres_secret = os.environ["GTR_WAHA_HTTP_FIXTURE_SECRET"].encode()
 

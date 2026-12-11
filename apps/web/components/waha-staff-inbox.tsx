@@ -13,6 +13,7 @@ type Conversation =
 const pageSize = 25;
 type Cursor = Pick<Conversation, "id" | "last_message_at">;
 type Assignment = "all" | "mine" | "unassigned";
+type ReplyHealth = Rpcs["get_gtr_waha_staff_reply_health"]["Returns"][number];
 type QueueHealth = Rpcs["get_gtr_waha_staff_queue_health"]["Returns"][number];
 type Message = Rpcs["list_gtr_waha_support_messages"]["Returns"][number];
 
@@ -53,6 +54,22 @@ export function WahaStaffInbox({ repliesEnabled = false }: { repliesEnabled?: bo
 
   const [health, setHealth] = useState<QueueHealth>();
   const [healthUnavailable, setHealthUnavailable] = useState(false);
+  const [replyHealth, setReplyHealth] = useState<ReplyHealth>();
+  const [replyHealthUnavailable, setReplyHealthUnavailable] = useState(false);
+
+  useEffect(() => {
+    const client = createWebClient();
+    if (!client || !userId || !repliesEnabled) return;
+    const request = new AbortController();
+    void (async () => {
+      const result = await client.rpc("get_gtr_waha_staff_reply_health")
+        .abortSignal(request.signal);
+      if (request.signal.aborted) return;
+      setReplyHealth(result.data?.[0]);
+      setReplyHealthUnavailable(!!result.error);
+    })();
+    return () => request.abort();
+  }, [refresh, repliesEnabled, userId]);
 
   useEffect(() => {
     const client = createWebClient();
@@ -223,6 +240,14 @@ export function WahaStaffInbox({ repliesEnabled = false }: { repliesEnabled?: bo
           Refresh
         </button>
       </div>
+      {replyHealth && (
+        <dl className={styles.queueHealth} aria-label="WhatsApp reply queue">
+          <div><dt>Replies ready to send</dt><dd>{replyHealth.ready}</dd></div>
+          <div><dt>Replies with overdue submissions</dt><dd>{replyHealth.overdue}</dd></div>
+          <div><dt>Replies awaiting reconciliation</dt><dd>{replyHealth.uncertain}</dd></div>
+        </dl>
+      )}
+      {replyHealthUnavailable && <p>WhatsApp reply queue metrics are unavailable.</p>}
       {health && (
         <dl
           className={styles.queueHealth}

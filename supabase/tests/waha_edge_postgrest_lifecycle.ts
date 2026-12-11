@@ -577,6 +577,16 @@ try {
     return { id: await queueReply(staff, input), version };
   };
   const toSubmit = await enqueueNext("fixture-submit-linked-reply");
+  const [replyHealth] = await rpc("get_gtr_waha_staff_reply_health", {}, staff);
+  equal(
+    "reply metrics separate available work from uncertain and overdue",
+    JSON.stringify([
+      replyHealth.ready,
+      replyHealth.uncertain,
+      replyHealth.overdue,
+    ]),
+    JSON.stringify([1, 1, 0]),
+  );
   const currentReplyState = async () => {
     const [latest] = await rpc("list_gtr_waha_support_messages", {
       p_conversation_id: replyThread.id,

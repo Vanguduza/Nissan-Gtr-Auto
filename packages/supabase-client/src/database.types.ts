@@ -3646,7 +3646,6 @@ export type Database = {
       driver_cash_handins: {
         Row: {
           approved_at: string | null
-          reply_status: string | null
           approved_by: string | null
           approver_notes: string | null
           collection_count: number
@@ -12720,6 +12719,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      get_gtr_waha_staff_reply_health: {
+        Args: Record<PropertyKey, never>
+        Returns: { ready: number; overdue: number; uncertain: number }[]
+      }
       queue_gtr_waha_support_reply: {
         Args: { p_draft_id: string; p_expected_version: number }
         Returns: string | null
@@ -12739,6 +12742,7 @@ export type Database = {
           draft_id: string | null
           approved_text: string | null
           approved_at: string | null
+          reply_status: string | null
         }[]
       }
       set_gtr_waha_support_ownership: {

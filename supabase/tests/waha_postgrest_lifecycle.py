@@ -152,6 +152,8 @@ def test(base, secret):
 
     rpc(base, "get_gtr_waha_staff_queue_health", {}, owner, expected_status=403)
     print("PASS customer cannot access transport queue metrics")
+    rpc(base, "get_gtr_waha_staff_reply_health", {}, owner, expected_status=403)
+    print("PASS customer cannot access support reply queue metrics")
     queue = rpc(base, "get_gtr_waha_staff_queue_health", {}, staff)[0]
     equal("staff sees one configured account and one processed event", [queue["enabled_accounts"], queue["recent_inbound"]], [1, 1])
     equal("staff sees reviewed message does not await processing", queue["awaiting_draft"], 0)

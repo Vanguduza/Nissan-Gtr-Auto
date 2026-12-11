@@ -1,27 +1,27 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "6d76169794ac8cae6f2e",
+  "change_id": "60071f6c61390f837622",
   "changed_files": [
-    "apps/android-management/app/src/main/java/co/zw/nissangtr/management/BusinessIntelligenceScreen.kt",
-    "apps/android-management/app/src/main/java/co/zw/nissangtr/management/MainActivity.kt",
-    "apps/android-management/core/rpc/src/main/java/co/zw/nissangtr/management/rpc/BiAdvisoryModels.kt",
-    "apps/android-management/core/rpc/src/main/java/co/zw/nissangtr/management/rpc/BiEvidencePresentation.kt",
-    "apps/android-management/core/rpc/src/main/java/co/zw/nissangtr/management/rpc/BiWarehousePlanning.kt",
-    "apps/android-management/core/rpc/src/main/java/co/zw/nissangtr/management/rpc/BusinessIntelligence.kt",
-    "apps/android-management/core/rpc/src/main/java/co/zw/nissangtr/management/rpc/RpcClient.kt",
-    "apps/android-management/core/rpc/src/main/java/co/zw/nissangtr/management/rpc/SupabaseRpcClient.kt",
-    "apps/android-management/core/rpc/src/test/java/co/zw/nissangtr/management/rpc/BiAdvisoryModelsTest.kt",
-    "apps/android-management/core/rpc/src/test/java/co/zw/nissangtr/management/rpc/BiEvidencePresentationTest.kt",
-    "apps/android-management/core/rpc/src/test/java/co/zw/nissangtr/management/rpc/BiWarehousePlanningTest.kt",
-    "apps/android-management/core/rpc/src/test/java/co/zw/nissangtr/management/rpc/BusinessIntelligenceTest.kt"
+    "apps/web/components/waha-staff-inbox.tsx",
+    "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
+    "packages/supabase-client/src/database.types.ts",
+    "supabase/migrations/20261211114100_waha_staff_reply_health.sql",
+    "supabase/tests/run_waha_gateway_fixture.sh",
+    "supabase/tests/run_waha_postgrest_lifecycle.sh",
+    "supabase/tests/waha_edge_postgrest_lifecycle.ts",
+    "supabase/tests/waha_postgrest_lifecycle.py",
+    "tests/staff/backend-fixture.mjs"
   ],
-  "diff_sha256": "6d76169794ac8cae6f2eab312e125b04c92f9a741d6e758773325200534355a7",
+  "diff_sha256": "60071f6c61390f8376222dc60e9ece2121b5be7a9fc01c87f52af8c9522ee2f5",
   "domains": [
-    "management-android"
+    "backend",
+    "documentation",
+    "repository",
+    "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-11T16:50:52.371666+00:00",
+  "recorded_at_utc": "2026-12-11T16:53:57.334960+00:00",
   "schema_version": 2,
-  "source_parent": "7c4282d421bc25e6c462330497f1daf3f9ebcc75"
+  "source_parent": "c198ec0bb76586337d68eeccc0c5feccf189626c"
 }

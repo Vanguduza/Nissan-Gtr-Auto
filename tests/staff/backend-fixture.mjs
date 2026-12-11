@@ -215,6 +215,9 @@ const server = createServer(async (req, res) => {
       s.wahaApprovedText = body.p_text;
       return send(true);
     }
+    if (fn === "get_gtr_waha_staff_reply_health") {
+      return send([{ ready: Number(s.wahaReplyQueued && !!s.wahaOwner), overdue: 0, uncertain: 0 }]);
+    }
     if (fn === "queue_gtr_waha_support_reply") {
       if (body.p_draft_id !== wahaDraftId || body.p_expected_version !== s.wahaOwnershipVersion ||
         s.wahaOwner !== user.id || !s.wahaApprovedText) return send(null);
