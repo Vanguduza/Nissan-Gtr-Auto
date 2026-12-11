@@ -64,8 +64,10 @@ jobs:
           docker pull postgres:16.10
           docker pull postgrest/postgrest:v14.18
           docker pull supabase/storage-api:v1.89.12
-      - name: Verify PostgreSQL, PostgREST, Edge handlers and private Storage
+          docker pull getmeili/meilisearch:v1.11.3
+      - name: Verify PostgreSQL, PostgREST, Edge handlers, Storage and Meilisearch
         env:
           GTR_WAHA_RUN_EDGE_TEST: "1"
           GTR_WAHA_RUN_STORAGE_TEST: "1"
+          GTR_WAHA_RUN_RETAIL_INDEX_TEST: "1"
         run: bash supabase/tests/run_waha_postgrest_lifecycle.sh

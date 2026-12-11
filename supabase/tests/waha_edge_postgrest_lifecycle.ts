@@ -6,11 +6,13 @@ import {
 
 const restOrigin = new URL(Deno.args[0]);
 const storageOrigin = Deno.args[1] ? new URL(Deno.args[1]) : null;
+const meiliOrigin = Deno.args[2] ? new URL(Deno.args[2]) : null;
 const fixtureSecret = Deno.env.get("GTR_WAHA_HTTP_FIXTURE_SECRET");
 if (!fixtureSecret || fixtureSecret.length < 32) {
   throw Error("Missing fixture key");
 }
-for (const origin of [restOrigin, ...(storageOrigin ? [storageOrigin] : [])]) {
+for (const origin of [restOrigin, storageOrigin, meiliOrigin]) {
+  if (!origin) continue;
   const [first, second] = origin.hostname.split(".").map(Number);
   const privateIp = first === 10 ||
     (first === 172 && second >= 16 && second <= 31) ||
@@ -146,6 +148,60 @@ Deno.env.set("WAHA_SESSION", binding.p_session);
 Deno.env.set("WAHA_ACCOUNT_ID", binding.p_account_id);
 Deno.env.set("WAHA_ACCOUNT_GENERATION", String(binding.p_generation));
 
+async function prepareRetailIndex(origin: URL) {
+  const secret = Deno.env.get("GTR_WAHA_MEILI_FIXTURE_SECRET");
+  if (!secret) throw Error("Missing retail-index fixture credential");
+
+  const headers = {
+    Authorization: "Bearer " + secret,
+    "Content-Type": "application/json",
+  };
+  const documents = await fetch(
+    new URL("/indexes/storefront_retail/documents?primaryKey=id", origin),
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify([
+        {
+          id: "00000000-0000-4000-8000-000000000051",
+          title: "Synthetic oil element",
+        },
+        {
+          id: "00000000-0000-4000-8000-000000000052",
+          title: "Quarantined oil element",
+        },
+      ]),
+    },
+  );
+  if (!documents.ok) throw Error("Could not load retail-index fixtures");
+  const { taskUid } = await documents.json();
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const task = await fetch(new URL("/tasks/" + taskUid, origin), { headers });
+    if (!task.ok) throw Error("Retail-index task unavailable");
+    const state = (await task.json()).status;
+    if (state === "succeeded") break;
+    if (state === "failed" || state === "canceled" || attempt === 39) {
+      throw Error("Retail-index fixture did not load");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  const searchKey = await fetch(new URL("/keys", origin), {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      actions: ["search"],
+      indexes: ["storefront_retail"],
+      expiresAt: null,
+    }),
+  });
+  if (!searchKey.ok) {
+    throw Error("Read-only retail-index fixture key not created");
+  }
+  Deno.env.set("MEILI_HOST", origin.origin);
+  Deno.env.set("MEILI_RETAIL_SEARCH_KEY", (await searchKey.json()).key);
+  Deno.env.set("WAHA_SUPPORT_RETAIL_INDEX_ENABLED", "true");
+}
+
 try {
   // Keep the production entrypoints and their handlers intact. Only redirect
   // their listeners to independent ephemeral loopback addresses.
@@ -278,6 +334,17 @@ try {
     JSON.stringify(["00000000-0000-4000-8000-000000000051"]),
   );
 
+  if (meiliOrigin) {
+    await prepareRetailIndex(meiliOrigin);
+    const sqlOnly = await rpc("list_public_storefront_products", {
+      p_query: "oil element",
+    }, anonymous);
+    equal(
+      "indexed synonym has no direct storefront SQL match",
+      sqlOnly.length,
+      0,
+    );
+  }
   const followUp = JSON.stringify({
     ...JSON.parse(body),
     id: "fixture-edge-follow-up",
@@ -297,6 +364,21 @@ try {
     (await followedUp.json()).status,
     "stored",
   );
+  if (meiliOrigin) {
+    const indexed = await rpc("list_gtr_waha_support_messages", {
+      p_conversation_id: threads[0]?.id,
+    }, staff);
+    equal(
+      "real Meilisearch synonym supplied grounded catalogue evidence",
+      indexed[0]?.draft_kind,
+      "catalog",
+    );
+    equal(
+      "live retail hydration dropped indexed quarantine stock",
+      JSON.stringify(indexed[0]?.product_ids),
+      JSON.stringify(["00000000-0000-4000-8000-000000000051"]),
+    );
+  }
   const activity = await rpc(
     "list_gtr_waha_catalogue_activity",
     { p_days: 7 },

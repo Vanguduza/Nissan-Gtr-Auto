@@ -6,11 +6,12 @@ fixture="gtr-waha-http-$(python3 -c 'import secrets; print(secrets.token_hex(5))
 db="$fixture-db"
 rest="$fixture-rest"
 storage="$fixture-storage"
+meili="$fixture-meili"
 postgres_image="${GTR_WAHA_POSTGRES_IMAGE:-postgres:16.10}"
 export GTR_WAHA_HTTP_FIXTURE_SECRET="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
 
 cleanup() {
-  docker rm -f "$storage" "$rest" "$db" >/dev/null 2>&1 || true
+  docker rm -f "$meili" "$storage" "$rest" "$db" >/dev/null 2>&1 || true
   docker network rm "$fixture" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -68,6 +69,15 @@ for migration in \
 do
   sql < "supabase/migrations/$migration"
 done
+
+if [[ "${GTR_WAHA_RUN_RETAIL_INDEX_TEST:-}" == "1" ]]; then
+  # Apply the exact public hydration function without installing embeddings in this fixture.
+  sql <<'SQL'
+GRANT EXECUTE ON FUNCTION public.list_public_storefront_products(uuid,text,text[],text,numeric,numeric,integer) TO service_role;
+SQL
+  sed -n '/^CREATE FUNCTION public.resolve_storefront_search_products(/,$p' \
+    supabase/migrations/20261210115429_storefront_multimodal_retrieval.sql | sql
+fi
 
 for contract in waha_event_inbox waha_receipt_route waha_customer_receipt_status waha_support_drafts; do
   sql < "supabase/tests/${contract}_contract.sql"
@@ -143,8 +153,27 @@ SQL
     done
     deno_hosts="$deno_hosts,$storage_ip:5000"
   fi
+  meili_url=""
+  if [[ "${GTR_WAHA_RUN_RETAIL_INDEX_TEST:-}" == "1" ]]; then
+    meili_image="${GTR_WAHA_MEILI_IMAGE:-getmeili/meilisearch:v1.11.3}"
+    docker image inspect "$meili_image" >/dev/null
+    export GTR_WAHA_MEILI_FIXTURE_SECRET="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
+    docker run -d --rm --pull never --name "$meili" --network "$fixture" --memory 256m \
+      --tmpfs /fixture-index:rw,size=64m,mode=1777 -e MEILI_DB_PATH=/fixture-index \
+      -e MEILI_NO_ANALYTICS=true -e MEILI_ENV=production -e "MEILI_MASTER_KEY=$GTR_WAHA_MEILI_FIXTURE_SECRET" \
+      "$meili_image" >/dev/null
+    meili_ip="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$meili")"
+    meili_url="http://$meili_ip:7700"
+    for ((attempt=1; attempt<=30; attempt++)); do
+      if curl --noproxy '*' --fail --silent --max-time 2 "$meili_url/health" >/dev/null; then
+        break
+      fi
+      sleep 1
+    done
+    deno_hosts="$deno_hosts,$meili_ip:7700"
+  fi
   deno run --cached-only --frozen --config supabase/functions/deno.json \
     --allow-net="$deno_hosts" \
     --allow-env \
-    supabase/tests/waha_edge_postgrest_lifecycle.ts "$url" "$storage_url"
+    supabase/tests/waha_edge_postgrest_lifecycle.ts "$url" "$storage_url" "$meili_url"
 fi
