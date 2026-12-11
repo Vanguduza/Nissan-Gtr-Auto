@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import ipaddress
 import json
+from concurrent.futures import ThreadPoolExecutor
 import os
 import sys
 import time
@@ -87,23 +88,31 @@ def test(base, secret):
     equal("cross-customer cancellation denied", rpc(base, "revoke_waha_receipt", outbox, other), False)
     rpc(base, "claim_waha_receipt", BINDING, owner, expected_status=403)
     print("PASS customer cannot claim outbound receipt")
-    claim = rpc(base, "claim_waha_receipt", BINDING, service)
-    equal("service claims exact receipt", claim["id"], OUTBOX)
+    with ThreadPoolExecutor(max_workers=4) as workers:
+        claims = list(workers.map(lambda _: rpc(base, "claim_waha_receipt", BINDING, service), range(4)))
+    equal("concurrent workers claim one exact receipt", [claim["id"] for claim in claims if claim], [OUTBOX])
     admission = {**BINDING, "p_id": OUTBOX, "p_attempt": 1}
-    equal("service admits exact claim", rpc(base, "admit_waha_receipt", admission, service), True)
-    equal("admission is single use", rpc(base, "admit_waha_receipt", admission, service), False)
+    with ThreadPoolExecutor(max_workers=4) as workers:
+        decisions = list(workers.map(lambda _: rpc(base, "admit_waha_receipt", admission, service), range(4)))
+    equal("concurrent admission succeeds exactly once", decisions.count(True), 1)
+    equal("admission remains single use after the race", rpc(base, "admit_waha_receipt", admission, service), False)
     equal("admitted receipt cannot be cancelled", rpc(base, "revoke_waha_receipt", outbox, owner), False)
     result = {**admission, "p_disposition": "submitted", "p_provider_message_id": "synthetic_id"}
-    equal("service records submission", rpc(base, "finish_waha_receipt", result, service), True)
-    equal("submission is not delivery", rpc(base, "get_my_waha_receipt", invoice, owner)["state"], "submitted")
     ack = {"kind": "ack", "key": "fixture:synthetic_id:read", "messageId": "synthetic_id", "stage": "read"}
-    equal("read acknowledgement", rpc(base, "ingest_gtr_waha_event", {**BINDING, "p_event": ack}, service), "stored")
-    equal("customer sees read", rpc(base, "get_my_waha_receipt", invoice, owner)["state"], "read")
+    equal("early read acknowledgement accepted", rpc(base, "ingest_gtr_waha_event", {**BINDING, "p_event": ack}, service), "stored")
+    equal("unbound acknowledgement leaves the receipt processing", rpc(base, "get_my_waha_receipt", invoice, owner)["state"], "processing")
+    equal("service commits exact provider message identity", rpc(base, "finish_waha_receipt", result, service), True)
+    equal("early acknowledgement reconciles through exact provider identity", rpc(base, "get_my_waha_receipt", invoice, owner)["state"], "read")
+    delayed = {"kind": "ack", "key": "fixture:synthetic_id:delivered", "messageId": "synthetic_id", "stage": "delivered"}
+    equal("delayed older acknowledgement stored as audit evidence", rpc(base, "ingest_gtr_waha_event", {**BINDING, "p_event": delayed}, service), "stored")
+    equal("delayed older acknowledgement cannot regress the customer state", rpc(base, "get_my_waha_receipt", invoice, owner)["state"], "read")
 
     message = {"kind": "inbound", "key": "fixture:msg", "messageId": "msg", "sender": "123@lid", "text": "Do you stock oil filters?"}
     inbound = {**BINDING, "p_event": message}
-    equal("inbound committed", rpc(base, "ingest_gtr_waha_event", inbound, service), "stored")
-    equal("inbound replay deduplicated", rpc(base, "ingest_gtr_waha_event", inbound, service), "duplicate")
+    with ThreadPoolExecutor(max_workers=4) as workers:
+        outcomes = list(workers.map(lambda _: rpc(base, "ingest_gtr_waha_event", inbound, service), range(4)))
+    equal("concurrent inbound webhook delivery is written once", sorted(outcomes), ["duplicate", "duplicate", "duplicate", "stored"])
+    equal("stale account generation cannot persist the same inbound event", rpc(base, "ingest_gtr_waha_event", {**inbound, "p_generation": 2}, service), "inactive")
     rpc(base, "next_gtr_waha_support_event", BINDING, owner, expected_status=403)
     print("PASS customer cannot access draft inbox")
     claimed = rpc(base, "next_gtr_waha_support_event", BINDING, service)
