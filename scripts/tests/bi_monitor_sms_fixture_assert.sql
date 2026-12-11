@@ -1,0 +1,55 @@
+DO $$
+DECLARE saved uuid; monitor uuid; normal_saved uuid; normal_monitor uuid; r jsonb; run uuid; owner uuid:='00000000-0000-4000-8000-000000000001'; other uuid:='00000000-0000-4000-8000-000000000002'; f timestamptz:='2026-12-01 00:00+02'; t timestamptz:='2026-12-04 00:00+02'; slot timestamptz:='2026-12-04 06:00+02';
+BEGIN
+ IF current_database()<>'gtr_bi_fixture_20261211' THEN RAISE EXCEPTION 'isolated fixture required'; END IF;
+ PERFORM set_config('fixture.auth','yes',true); PERFORM set_config('fixture.actor',owner::text,true); PERFORM set_config('fixture.scopes','business,sales,finance,analytics,warehouse',true);
+ saved:=public.save_staff_bi_workspace('business',f,t,'query','Confidential revenue alert','{"query":{"dataset":"invoices","metrics":["gross_total"],"having":[{"metric":"gross_total","op":"gt","value":250}]}}');
+ monitor:=public.create_staff_bi_monitor(saved,'daily',3);
+ UPDATE private.bi_monitor_rules SET next_run=slot WHERE id=monitor;
+ PERFORM private.sweep_bi_monitors(slot);
+ IF EXISTS(SELECT 1 FROM public.sms_outbox) THEN RAISE EXCEPTION 'default opt-in violation'; END IF;
+ BEGIN PERFORM public.set_staff_bi_monitor_sms(monitor,true);RAISE EXCEPTION 'unexpected success'; EXCEPTION WHEN OTHERS THEN IF SQLERRM='unexpected success' THEN RAISE;END IF; END;
+ UPDATE auth.users SET phone='263771000001',phone_confirmed_at=now() WHERE id=owner;
+ PERFORM set_config('fixture.actor',other::text,true);
+ IF public.set_staff_bi_monitor_sms(monitor,true) THEN RAISE EXCEPTION 'cross-owner opt-in'; END IF;
+ PERFORM set_config('fixture.actor',owner::text,true);
+ normal_saved:=public.save_staff_bi_workspace('business',f,t,'query','Normal report','{"query":{"dataset":"invoices","metrics":["gross_total"]}}');
+ normal_monitor:=public.create_staff_bi_monitor(normal_saved,'daily',3);
+ BEGIN PERFORM public.set_staff_bi_monitor_sms(normal_monitor,true);RAISE EXCEPTION 'unexpected success'; EXCEPTION WHEN OTHERS THEN IF SQLERRM='unexpected success' THEN RAISE;END IF; END;
+ PERFORM public.delete_staff_bi_monitor(normal_monitor);PERFORM public.delete_staff_bi_workspace(normal_saved);
+ IF NOT public.set_staff_bi_monitor_sms(monitor,true) THEN RAISE EXCEPTION 'opt-in failed'; END IF;
+ r:=public.list_staff_bi_monitors('business');IF r#>>'{0,notify_sms}' IS DISTINCT FROM 'true' OR r#>>'{0,sms_recipient_ready}' IS DISTINCT FROM 'true' OR r::text LIKE '%263771000001%' THEN RAISE EXCEPTION 'unsafe monitor list'; END IF;
+ slot:=slot+interval '1 minute'; UPDATE private.bi_monitor_rules SET next_run=slot WHERE id=monitor;
+ PERFORM private.sweep_bi_monitors(slot);PERFORM private.sweep_bi_monitors(slot);
+ IF (SELECT count(*) FROM public.sms_outbox)<>1 OR NOT EXISTS(SELECT 1 FROM public.sms_outbox WHERE recipient_user_id=owner AND phone_e164='+263771000001' AND body NOT LIKE '%Confidential%' AND body NOT LIKE '%250%' AND event_code='bi_exception_attention') THEN RAISE EXCEPTION 'outbox queue/recipient/dedup failure'; END IF;
+ SELECT id INTO run FROM private.bi_monitor_runs WHERE rule_id=monitor AND scheduled_for=slot;
+ IF (SELECT sms_enqueue_status FROM private.bi_monitor_runs WHERE id=run)<>'queued' THEN RAISE EXCEPTION 'queue evidence missing'; END IF;
+ UPDATE public.sms_outbox SET status='sent';
+ -- Directly read the precise run status, independent of fixture wall-clock ordering.
+ IF NOT EXISTS(SELECT 1 FROM private.bi_monitor_runs a JOIN public.sms_outbox o ON o.domain_event_id=a.sms_event_id WHERE a.id=run AND o.status='sent') THEN RAISE EXCEPTION 'receipt linkage missing'; END IF;
+ UPDATE auth.users SET phone='263771000099' WHERE id=owner;
+ slot:=slot+interval '1 minute'; UPDATE private.bi_monitor_rules SET next_run=slot WHERE id=monitor;
+ PERFORM private.sweep_bi_monitors(slot);
+ IF (SELECT count(*) FROM public.sms_outbox)<>1 OR NOT EXISTS(SELECT 1 FROM private.bi_monitor_runs WHERE rule_id=monitor AND scheduled_for=slot AND sms_enqueue_status='recipient_unavailable') THEN RAISE EXCEPTION 'changed phone must not receive messages'; END IF;
+ IF NOT public.set_staff_bi_monitor_sms(monitor,true) THEN RAISE EXCEPTION 'renewed consent failed'; END IF;
+ UPDATE public.sms_event_catalog SET is_active=false WHERE code='bi_exception_attention';
+ slot:=slot+interval '1 minute'; UPDATE private.bi_monitor_rules SET next_run=slot WHERE id=monitor;
+ PERFORM private.sweep_bi_monitors(slot);
+ IF NOT EXISTS(SELECT 1 FROM private.bi_monitor_runs WHERE rule_id=monitor AND scheduled_for=slot AND status='attention' AND sms_enqueue_status='failed') THEN RAISE EXCEPTION 'enqueue failure must preserve analytical result'; END IF;
+ UPDATE public.sms_event_catalog SET is_active=true WHERE code='bi_exception_attention';
+ -- Even an opted-in monitor must never send for a clear result.
+ normal_saved:=public.save_staff_bi_workspace('business',f,t,'query','Within threshold','{"query":{"dataset":"invoices","metrics":["gross_total"],"having":[{"metric":"gross_total","op":"gt","value":1000}]}}');
+ normal_monitor:=public.create_staff_bi_monitor(normal_saved,'daily',3);
+ IF NOT public.set_staff_bi_monitor_sms(normal_monitor,true) THEN RAISE EXCEPTION 'clear monitor opt-in failed'; END IF;
+ UPDATE private.bi_monitor_rules SET next_run=slot WHERE id=normal_monitor;
+ PERFORM private.sweep_bi_monitors(slot);
+ IF (SELECT count(*) FROM public.sms_outbox)<>1 OR NOT EXISTS(SELECT 1 FROM private.bi_monitor_runs WHERE rule_id=normal_monitor AND status='clear' AND sms_enqueue_status='not_requested') THEN RAISE EXCEPTION 'clear result must not send SMS'; END IF;
+ PERFORM public.delete_staff_bi_monitor(normal_monitor);PERFORM public.delete_staff_bi_workspace(normal_saved);
+ IF NOT public.set_staff_bi_monitor_sms(monitor,false) THEN RAISE EXCEPTION 'opt-out failed'; END IF;
+ slot:=slot+interval '1 minute'; UPDATE private.bi_monitor_rules SET next_run=slot WHERE id=monitor;
+ PERFORM private.sweep_bi_monitors(slot);
+ IF (SELECT count(*) FROM public.sms_outbox)<>1 THEN RAISE EXCEPTION 'opt-out failure'; END IF;
+ IF has_function_privilege('anon','public.set_staff_bi_monitor_sms(uuid,boolean)','EXECUTE') OR has_function_privilege('authenticated','private.bi_verified_phone(uuid)','EXECUTE') OR has_function_privilege('authenticated','private.bi_enqueue_exception_sms()','EXECUTE') THEN RAISE EXCEPTION 'notification privilege exposed'; END IF;
+ PERFORM public.delete_staff_bi_monitor(monitor);PERFORM public.delete_staff_bi_workspace(saved);
+ RAISE NOTICE 'PASS: default off, unverified and cross-owner rejection, ordinary report rejection, explicit consent, verified recipient, generic content, dedupe, phone-change suppression, failure isolation, opt-out and private privileges';
+END $$;

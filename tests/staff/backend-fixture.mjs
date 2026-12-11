@@ -210,7 +210,8 @@ const server = createServer(async (req, res) => {
     if(fn==='get_staff_bi_workspace')return send(s.biWorkspace.find(x=>x.id===body.p_id)||null);
     if(fn==='delete_staff_bi_workspace'){s.biWorkspace=s.biWorkspace.filter(x=>x.id!==body.p_id);return send(true);}
     if(fn==='list_staff_bi_monitors')return send(s.biMonitors.filter(x=>x.scope===body.p_scope));
-    if(fn==='create_staff_bi_monitor'){const e=s.biWorkspace.find(x=>x.id===body.p_saved_id);if(!e)return send({message:'saved query not found'},400);const id=`a2000000-0000-4000-8000-${String(s.biMonitors.length+1).padStart(12,'0')}`;s.biMonitors.push({id,title:e.title,scope:e.scope,cadence:body.p_cadence,lookback_days:body.p_days,enabled:true,next_run:'2026-12-12T04:00:00Z',latest:null});return send(id);}
+    if(fn==='create_staff_bi_monitor'){const e=s.biWorkspace.find(x=>x.id===body.p_saved_id);if(!e)return send({message:'saved query not found'},400);const id=`a2000000-0000-4000-8000-${String(s.biMonitors.length+1).padStart(12,'0')}`;s.biMonitors.push({id,title:e.title,scope:e.scope,cadence:body.p_cadence,lookback_days:body.p_days,enabled:true,next_run:'2026-12-12T04:00:00Z',latest:null,notify_sms:false,sms_phone_verified:true,sms_recipient_ready:false,is_exception_monitor:!!body.p_change_metric||!!e.payload.query.having?.length});return send(id);}
+    if(fn==='set_staff_bi_monitor_sms'){const e=s.biMonitors.find(x=>x.id===body.p_id);if(!e||!e.is_exception_monitor)return send(false);e.notify_sms=body.p_enabled;e.sms_recipient_ready=body.p_enabled;return send(true);}
     if(fn==='set_staff_bi_monitor_enabled'){const e=s.biMonitors.find(x=>x.id===body.p_id);if(!e)return send(false);e.enabled=body.p_enabled;return send(true);}
     if(fn==='delete_staff_bi_monitor'){s.biMonitors=s.biMonitors.filter(x=>x.id!==body.p_id);return send(true);}
     if(fn==='get_staff_bi_catalog')return send(biCatalog(body.p_scope));
