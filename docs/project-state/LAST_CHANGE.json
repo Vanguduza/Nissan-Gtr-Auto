@@ -1,16 +1,17 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/hybrid-waha-transport-20261210",
-  "change_id": "61bfd646e2de21bc71e0",
+  "change_id": "240c68cc64f12b4faac1",
   "changed_files": [
-    ".github/workflows/hybrid-waha-customer.yml"
+    "supabase/functions/_shared/waha_support_draft.ts",
+    "supabase/functions/_shared/waha_support_draft_test.ts"
   ],
-  "diff_sha256": "61bfd646e2de21bc71e06af4e9db11629e493cb1b838f67eeca33f9364162f51",
+  "diff_sha256": "240c68cc64f12b4faac1b7fa122bc92c74f1f5ff1f2bab636d8130bf06fa57b5",
   "domains": [
-    "ci"
+    "backend"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-11T06:27:36.972479+00:00",
+  "recorded_at_utc": "2026-12-11T06:37:00.831377+00:00",
   "schema_version": 2,
-  "source_parent": "1de7f734be35d4943c2a0e20ed0f1a8db80c92ea"
+  "source_parent": "f97a55edbdc460a68ebd794105169cbe41d53060"
 }

@@ -1,0 +1,111 @@
+import { prepareWahaSupportDraft } from "./waha_support_draft.ts";
+import type { WahaEvent } from "./waha_event.ts";
+const inbound = (text: string): WahaEvent => ({
+  kind: "inbound",
+  key: "fixture:synthetic",
+  messageId: "synthetic",
+  sender: "123@lid",
+  text,
+});
+const noSearch = () => Promise.reject(Error("unexpected lookup"));
+function equal(a: unknown, b: unknown) {
+  if (a !== b) throw Error("Unexpected fixture result");
+}
+Deno.test("help and noncatalog requests have no database lookup", async () => {
+  let calls = 0;
+  const search = () => {
+    calls++;
+    return Promise.resolve([]);
+  };
+  equal((await prepareWahaSupportDraft(inbound("help"), search))?.kind, "help");
+  equal(
+    (await prepareWahaSupportDraft(inbound("Where is my order?"), search))
+      ?.kind,
+    "handoff",
+  );
+  equal(
+    (await prepareWahaSupportDraft(
+      inbound("FIND https://fixture.invalid"),
+      search,
+    ))?.kind,
+    "handoff",
+  );
+  equal(calls, 0);
+});
+Deno.test("public product draft uses only public titles and product links", async () => {
+  const id = "00000000-0000-4000-8000-000000000101";
+  const draft = await prepareWahaSupportDraft(
+    inbound("FIND oil filter"),
+    async (query, limit) => {
+      equal(query, "oil filter");
+      equal(limit, 5);
+      return [
+        {
+          stock_item_id: id,
+          title: "Nissan oil filter",
+          supplier: "private",
+          cost: 1,
+          oem_part_number: "private",
+        },
+        { stock_item_id: id, title: "Duplicate" },
+        { stock_item_id: "bad", title: "Bad" },
+      ];
+    },
+  );
+  equal(draft?.kind, "catalog");
+  equal(draft?.sourceKey, "fixture:synthetic");
+  if (
+    !draft?.text.includes("https://www.nissangtrauto.co.zw/parts/" + id) ||
+    draft.text.includes("private") || draft.text.includes("Duplicate")
+  ) throw Error("Invalid draft projection");
+});
+Deno.test("failed or empty search hands off without exposing exception", async () => {
+  for (
+    const search of [
+      noSearch,
+      async () => [],
+      async () => ({ data: "unexpected" }),
+    ]
+  ) {
+    const draft = await prepareWahaSupportDraft(
+      inbound("FIND oil filter"),
+      search,
+    );
+    equal(draft?.kind, "handoff");
+    if (draft?.text.includes("unexpected")) {
+      throw Error("Internal error exposed");
+    }
+  }
+});
+Deno.test("acknowledgements and account holds never create customer drafts", async () => {
+  equal(
+    await prepareWahaSupportDraft(
+      { kind: "hold", key: "fixture:hold" },
+      noSearch,
+    ),
+    null,
+  );
+  equal(
+    await prepareWahaSupportDraft({
+      kind: "ack",
+      key: "fixture:ack",
+      messageId: "x",
+      stage: "read",
+    }, noSearch),
+    null,
+  );
+});
+Deno.test("lookup deadline returns a handoff without waiting forever", async () => {
+  const keepAlive = setTimeout(() => {}, 4000);
+  try {
+    equal(
+      (await prepareWahaSupportDraft(
+        inbound("FIND oil filter"),
+        () => new Promise(() => {}),
+      ))?.kind,
+      "handoff",
+    );
+  } finally {
+    clearTimeout(keepAlive);
+  }
+});
