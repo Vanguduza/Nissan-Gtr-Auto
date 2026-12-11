@@ -209,9 +209,10 @@ try {
     listen(handler).server) as typeof Deno.serve;
   await import("../functions/waha-webhook/index.ts");
   await import("../functions/process-waha-support-drafts/index.ts");
+  await import("../functions/storefront-assistant/index.ts");
   Deno.serve = serve;
-  const [_, webhook, worker] = servers;
-  if (!webhook || !worker) {
+  const [_, webhook, worker, storefront] = servers;
+  if (!webhook || !worker || !storefront) {
     throw Error("An Edge entrypoint did not listen");
   }
 
@@ -303,6 +304,26 @@ try {
     "public projection excludes raw OEM fields",
     "oem_part_number" in publicProducts[0],
     false,
+  );
+  const suggest = async (query: string) => {
+    const response = await fetch(storefront.address + "?mode=suggest", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query }),
+    });
+    if (!response.ok) throw Error("Storefront suggestion failed");
+    return (await response.json()).matches;
+  };
+  const suggestions = await suggest("Do you stock an oil filter?");
+  equal(
+    "storefront natural-language suggestion shares the live public product",
+    JSON.stringify(suggestions.map((product: { id: string }) => product.id)),
+    JSON.stringify([publicProducts[0].stock_item_id]),
+  );
+  equal(
+    "public storefront suggestion returns no private order data",
+    (await suggest("Can you find my order?")).length,
+    0,
   );
   const threads = await rpc("list_gtr_waha_support_conversation_page", {
     p_contact_suffix: "987",

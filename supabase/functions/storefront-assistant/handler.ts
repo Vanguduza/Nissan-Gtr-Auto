@@ -1,7 +1,8 @@
 import { userClient,serviceClient,corsHeaders,jsonResponse,isPendingSignup } from "../_shared/auth_edge.ts";
 import { runAi } from "../_shared/ai_provider.ts";
 import { candidateIndexes,parseInput } from "./contract.ts";
-import { retrieveRetail,retrievalTerms,semanticRows } from "./retrieval.ts";
+import { mergeRetail,publicRetailRows,retrieveRetail,retrievalTerms,semanticRows } from "./retrieval.ts";
+import { interpretCustomerCatalogueQuery } from "../_shared/customer_service_catalog_query.ts";
 import { validateFitment } from "./fitment.ts";
 async function readBounded(req:Request){
  if(!req.body)throw new Error("missing body");
@@ -18,7 +19,11 @@ export async function handle(req:Request):Promise<Response>{
    if(typeof q!=="string"||q.trim().length<2||q.length>120)return jsonResponse(req,{matches:[]});
    const requested=(raw as {limit?:unknown})?.limit;
    const limit=typeof requested==="number"&&Number.isInteger(requested)?Math.min(Math.max(requested,1),60):12;
-   const matches=await retrieveRetail(retrievalTerms(q,null),limit);
+   const enquiry=interpretCustomerCatalogueQuery(q);
+   if(enquiry.kind==="review_required")return jsonResponse(req,{matches:[]});
+   const matches=enquiry.kind==="catalogue"
+    ?mergeRetail([await publicRetailRows(enquiry.query,limit)],limit)
+    :await retrieveRetail(retrievalTerms(q,null),limit);
    return jsonResponse(req,{matches:matches.map(p=>({id:p.stock_item_id,name:p.title,category:p.category}))});
   }
   const token=req.headers.get("Authorization")?.match(/^Bearer (\S+)$/i)?.[1];

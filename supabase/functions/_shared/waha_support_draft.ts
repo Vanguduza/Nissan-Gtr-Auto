@@ -1,4 +1,4 @@
-import { customerServiceCatalogQuery } from "./customer_service_catalog_query.ts";
+import { interpretCustomerCatalogueQuery } from "./customer_service_catalog_query.ts";
 import { withinDeadline } from "./waha_deadline.ts";
 import type { WahaEvent } from "./waha_event.ts";
 
@@ -45,12 +45,12 @@ export async function prepareWahaSupportDraft(
   });
   const input = event.text.trim();
   if (/^(help|menu|hi|hello)$/i.test(input)) return result("help", help);
-  const query = customerServiceCatalogQuery(event.text);
-  if (!query) return result("handoff", handoff);
+  const request = interpretCustomerCatalogueQuery(event.text);
+  if (request.kind !== "catalogue") return result("handoff", handoff);
   let data: unknown;
   try {
     const signal = AbortSignal.timeout(3000);
-    data = await withinDeadline(search(query, 5, signal), signal);
+    data = await withinDeadline(search(request.query, 5, signal), signal);
   } catch {
     return result("handoff", handoff);
   }

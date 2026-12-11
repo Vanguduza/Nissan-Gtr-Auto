@@ -4,12 +4,12 @@ import { handle } from "./handler.ts";
 const ID="00000000-0000-4000-8000-000000000101", OTHER="00000000-0000-4000-8000-000000000102";
 const env={SUPABASE_URL:"http://127.0.0.1:54321",SUPABASE_ANON_KEY:"fixture-anon",SUPABASE_SERVICE_ROLE_KEY:"fixture-runtime",GEMINI_API_KEY:"fixture-ai",GEMINI_MODEL:"fixture-model",MEILI_HOST:"",MEILI_SEARCH_KEY:"",MEILI_MASTER_KEY:"",CATALOG_SEARCH_BACKEND:"fts"};
 const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{"content-type":"application/json"}});
-type State={auth:boolean;quota:boolean;provider:boolean;calls:string[];image:boolean;semantic:boolean;paymentRequired:boolean;fitment?:string};
+type State={queries:string[];auth:boolean;quota:boolean;provider:boolean;calls:string[];image:boolean;semantic:boolean;paymentRequired:boolean;fitment?:string};
 async function fixture(fn:(s:State)=>Promise<void>){
  const old=new Map(Object.keys(env).map(k=>[k,Deno.env.get(k)]));
  for(const [k,v] of Object.entries(env))Deno.env.set(k,v);
  const realFetch=globalThis.fetch;
- const state:State={auth:true,quota:true,provider:true,calls:[],image:false,semantic:true,paymentRequired:false};
+ const state:State={queries:[],auth:true,quota:true,provider:true,calls:[],image:false,semantic:true,paymentRequired:false};
  globalThis.fetch=async(input,init)=>{
   const req=new Request(input,init),url=new URL(req.url);
   state.calls.push(url.pathname);
@@ -18,6 +18,7 @@ async function fixture(fn:(s:State)=>Promise<void>){
    if(url.pathname.endsWith("/list_public_storefront_products")){
     assertEquals(req.headers.get("apikey"),env.SUPABASE_ANON_KEY);
     const args=await req.json();assert(args.p_query||args.p_id); // no unfiltered first-100 lookup
+    if(args.p_query)state.queries.push(args.p_query);
     return json([{stock_item_id:ID,title:"Nissan oil filter",category:"Filters",qty_saleable:2},{stock_item_id:OTHER,title:"Out of stock part",qty_saleable:0}].filter(r=>!args.p_id||args.p_id===r.stock_item_id));
    }
    if(url.pathname.endsWith("/catalog-live-r2"))return json({fitment:{status:state.fitment??"FITMENT_UNRESOLVED"}});
@@ -88,4 +89,20 @@ Deno.test("embedding HTTP 402 retains stock-only retrieval when extraction remai
  assertEquals(response.status,200);assertEquals((await response.json()).matches,[{id:ID,name:"Nissan oil filter",category:"Filters"}]);
  assertEquals(s.calls.filter(x=>x.endsWith(":embedContent")).length,1);
  assert(!s.calls.some(x=>x.endsWith("/search_storefront_embeddings")));
+}));
+
+
+Deno.test("public storefront suggestions share the support catalogue enquiry parser",()=>fixture(async s=>{
+ const suggest=(query:string)=>handle(new Request("http://fixture.invalid/storefront-assistant?mode=suggest",{
+  method:"POST",body:JSON.stringify({query}),
+ }));
+ const response=await suggest("Do you stock an oil filter?");
+ assertEquals(response.status,200);
+ assertEquals((await response.json()).matches,[{id:ID,name:"Nissan oil filter",category:"Filters"}]);
+ assertEquals(s.queries,["oil filter"]);
+ assertEquals(s.calls,["/rest/v1/rpc/list_public_storefront_products"]);
+ const review=await suggest("Can you find my order?");
+ assertEquals(review.status,200);
+ assertEquals((await review.json()).matches,[]);
+ assertEquals(s.calls,["/rest/v1/rpc/list_public_storefront_products"]);
 }));
