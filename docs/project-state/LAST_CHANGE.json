@@ -1,18 +1,18 @@
 {
   "actor": "ubuntu",
-  "branch_at_record": "fix/bi-native-evidence-20261211",
-  "change_id": "a7a770d850cd15e34cec",
+  "branch_at_record": "fix/native-warehouse-planning-20261211",
+  "change_id": "1eb4a726a88b38e7d152",
   "changed_files": [
     "apps/android-management/app/src/main/java/co/zw/nissangtr/management/BusinessIntelligenceScreen.kt",
-    "apps/android-management/core/rpc/src/main/java/co/zw/nissangtr/management/rpc/BiEvidencePresentation.kt",
-    "apps/android-management/core/rpc/src/test/java/co/zw/nissangtr/management/rpc/BiEvidencePresentationTest.kt"
+    "apps/android-management/core/rpc/src/main/java/co/zw/nissangtr/management/rpc/BiWarehousePlanning.kt",
+    "apps/android-management/core/rpc/src/test/java/co/zw/nissangtr/management/rpc/BiWarehousePlanningTest.kt"
   ],
-  "diff_sha256": "a7a770d850cd15e34cec17756a8fa825af648a4a84484b1cd5fcb75275818bf6",
+  "diff_sha256": "1eb4a726a88b38e7d152f02f3ece8c36430426a0964316bde5f7801d139c45f9",
   "domains": [
     "management-android"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-11T11:57:34.080653+00:00",
+  "recorded_at_utc": "2026-12-11T12:47:05.618215+00:00",
   "schema_version": 2,
-  "source_parent": "5ea61b088a443b3d531baa206e4280a6b49fcc16"
+  "source_parent": "6b68de62593518f45549a7eaa0c697a905abba4a"
 }
