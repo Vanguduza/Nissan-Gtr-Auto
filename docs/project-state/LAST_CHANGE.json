@@ -1,25 +1,23 @@
 {
   "actor": "ubuntu",
-  "branch_at_record": "feature/bi-exception-alerts-20261211",
-  "change_id": "4ebc0273e131b37a5170",
+  "branch_at_record": "feature/android-bi-20261211",
+  "change_id": "83d1f43937aa462c498a",
   "changed_files": [
-    ".github/workflows/ci.yml",
-    "apps/web/components/bi-monitor.tsx",
-    "scripts/tests/bi_monitor_sms_fixture.sql",
-    "scripts/tests/bi_monitor_sms_fixture_assert.sql",
-    "supabase/migrations/20261211102213_bi_exception_sms.sql",
-    "tests/staff/backend-fixture.mjs",
-    "tests/staff/staff-reconciliation.spec.ts"
+    "apps/android-management/app/src/main/java/co/zw/nissangtr/management/BusinessIntelligenceScreen.kt",
+    "apps/android-management/app/src/main/java/co/zw/nissangtr/management/MainActivity.kt",
+    "apps/android-management/core/rpc/src/main/java/co/zw/nissangtr/management/rpc/BiAdvisoryModels.kt",
+    "apps/android-management/core/rpc/src/main/java/co/zw/nissangtr/management/rpc/BusinessIntelligence.kt",
+    "apps/android-management/core/rpc/src/main/java/co/zw/nissangtr/management/rpc/RpcClient.kt",
+    "apps/android-management/core/rpc/src/main/java/co/zw/nissangtr/management/rpc/SupabaseRpcClient.kt",
+    "apps/android-management/core/rpc/src/test/java/co/zw/nissangtr/management/rpc/BiAdvisoryModelsTest.kt",
+    "apps/android-management/core/rpc/src/test/java/co/zw/nissangtr/management/rpc/BusinessIntelligenceTest.kt"
   ],
-  "diff_sha256": "4ebc0273e131b37a51704c41ddb7535925cbaac5222344a06854b58dc8b0889a",
+  "diff_sha256": "83d1f43937aa462c498a4d7a528637db14ca390d4b06e34832c493930cb1ae4d",
   "domains": [
-    "backend",
-    "ci",
-    "repository",
-    "web"
+    "management-android"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-11T10:25:58.949076+00:00",
+  "recorded_at_utc": "2026-12-11T10:39:48.376538+00:00",
   "schema_version": 2,
-  "source_parent": "4291f5845c1aa11443dbc53999cff8e5207ba3bb"
+  "source_parent": "7242456700d78d97e003b59013354baa6201f53a"
 }

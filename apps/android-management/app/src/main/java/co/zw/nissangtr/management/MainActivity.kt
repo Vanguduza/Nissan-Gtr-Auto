@@ -69,6 +69,7 @@ import co.zw.nissangtr.management.kiosk.LockTaskController
 import co.zw.nissangtr.management.pos.PosModule
 import co.zw.nissangtr.management.procurement.BlanketsScreen
 import co.zw.nissangtr.management.procurement.ProcurementModule
+import co.zw.nissangtr.management.rpc.BiSkill
 import co.zw.nissangtr.management.rpc.ChatStaffRoles
 import co.zw.nissangtr.management.rpc.CreditStaffRoles
 import co.zw.nissangtr.management.rpc.FleetStaffRoles
@@ -95,6 +96,7 @@ private enum class HubModule(val title: String) {
     Logistics("Logistics"),
     Fleet("Company fleet"),
     Chat("Chat"),
+    Intelligence("Business intelligence"),
 }
 
 private enum class ManagementRoute {
@@ -113,6 +115,7 @@ private enum class ManagementRoute {
     Blankets,
     Credit,
     Chat,
+    Intelligence,
     DeviceAdmin,
 }
 
@@ -599,6 +602,10 @@ private fun ManagementApp(
             BackHandler { backFromFeature() }
             CreditScreen(rpc = rpc, onBack = ::backFromFeature)
         }
+        ManagementRoute.Intelligence -> {
+            BackHandler { backFromFeature() }
+            BusinessIntelligenceScreen(rpc, staffRoles, moduleAccess, onBack = ::backFromFeature)
+        }
         ManagementRoute.Chat -> {
             BackHandler { backFromFeature() }
             ChatScreen(rpc = rpc, onBack = ::backFromFeature)
@@ -753,6 +760,9 @@ private fun ManagementHome(
         if (showFleet && allowed("fleet")) {
             HubModuleTile(HubModule.Fleet, "Vehicles · drivers", Icons.Filled.DirectionsCar, onOpenModule)
         }
+        if (BiSkill.visible(staffRoles, moduleAccess).isNotEmpty()) {
+            HubModuleTile(HubModule.Intelligence, "Specialist reports · custom analysis", Icons.Filled.AccountBalance, onOpenModule)
+        }
         if (showChat && allowed("chat")) {
             HubModuleTile(HubModule.Chat, "Counter threads", Icons.AutoMirrored.Filled.Chat, onOpenModule)
         }
@@ -836,6 +846,7 @@ private fun featuresFor(
     HubModule.Fleet -> listOf(
         "Vehicles" to ManagementRoute.Fleet,
     )
+    HubModule.Intelligence -> listOf("Business intelligence" to ManagementRoute.Intelligence),
     HubModule.Chat -> listOf(
         "Inbox" to ManagementRoute.Chat,
     )
