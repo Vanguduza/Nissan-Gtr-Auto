@@ -24,7 +24,9 @@ if [[ -n "$postgres_network" ]]; then
   [[ "$postgres_ip" =~ ^[0-9.]+$ ]]
   docker exec "$postgres_network-db" psql -X -v ON_ERROR_STOP=1 -U postgres -c \
     "INSERT INTO private.gtr_waha_account_binding(session,account_id,generation,enabled)
-     VALUES ('fixture-gateway','112@c.us',1,true)" >/dev/null
+     VALUES ('fixture-gateway','112@c.us',1,true);
+     UPDATE private.gtr_waha_account_binding SET enabled=false
+       WHERE (session,account_id,generation)=('fixture','111@c.us',1)" >/dev/null
   postgres_location="location /rest/v1/ { proxy_pass http://$postgres_ip:3000/; }"
   supabase_url="http://$nginx:8080"
   service_token="$(python3 - <<'PYJWT'
@@ -99,6 +101,7 @@ import base64
 import hashlib
 import hmac
 import json
+import os
 import sys
 import time
 import urllib.error
@@ -160,6 +163,32 @@ if sys.argv[2]:
     assert_status("valid gateway JWT still requires the worker secret", worker_path, 401, b"{}", worker_headers)
     worker_headers["X-Worker-Secret"] = "disposable-gateway-worker-example-only"
     assert_status("authenticated worker processes the durable inbound event through the gateway", worker_path, 200, b"{}", worker_headers)
+
+    claims = encode(json.dumps({
+        "role": "authenticated", "sub": "00000000-0000-4000-8000-000000000001",
+    }).encode())
+    auth_payload = encode(b'{"alg":"HS256","typ":"JWT"}') + "." + claims
+    postgres_secret = os.environ["GTR_WAHA_HTTP_FIXTURE_SECRET"].encode()
+    postgres_signature = encode(hmac.new(postgres_secret, auth_payload.encode(), hashlib.sha256).digest())
+    browser_headers = {"Authorization": f"Bearer {auth_payload}.{postgres_signature}", "Content-Type": "application/json"}
+
+    def link_rpc(name, args=None):
+        url = base.removesuffix("/functions/v1") + "/rest/v1/rpc/" + name
+        request = urllib.request.Request(url, data=json.dumps(args or {}).encode(), headers=browser_headers)
+        with client.open(request, timeout=18) as response:
+            return json.load(response)
+
+    [challenge] = link_rpc("start_gtr_waha_customer_link")
+    event["payload"].update(id="fixture-gateway-proof", body=challenge["code"])
+    event.update(id="fixture-gateway-proof", timestamp=time.time_ns() // 1_000_000)
+    body = json.dumps(event).encode()
+    headers["X-Webhook-Hmac"] = hmac.new(key, body, hashlib.sha512).hexdigest()
+    assert_status("signed link proof crosses native Edge and the HMAC-only route", "/waha-webhook", 204, body, headers)
+    [proof] = link_rpc("get_my_gtr_waha_customer_link")
+    assert proof["state"] == "awaiting_confirmation" and proof["contact_suffix"] == "654"
+    print("PASS native Edge proof waits for the authenticated customer confirmation")
+    assert link_rpc("confirm_gtr_waha_customer_link", {"p_challenge_expires_at": challenge["expires_at"]}) is True
+    print("PASS owner confirms native gateway link through PostgREST")
 PY
 if [[ -n "$postgres_network" ]]; then
   count="$(docker exec "$postgres_network-db" psql -XAt -U postgres -c \
@@ -170,4 +199,8 @@ if [[ -n "$postgres_network" ]]; then
     "SELECT count(*) FROM private.gtr_waha_support_drafts WHERE session = 'fixture-gateway'")"
   [[ "$drafts" == 1 ]]
   printf '%s\n' 'PASS PostgreSQL contains one review draft from the authenticated gateway worker'
+  proofs="$(docker exec "$postgres_network-db" psql -XAt -U postgres -c \
+    "SELECT count(*) FROM private.gtr_waha_event_inbox WHERE event->>'text' LIKE 'GTR LINK %'")"
+  [[ "$proofs" == 0 ]]
+  printf '%s\n' 'PASS native Edge does not retain link codes in the durable conversation inbox'
 fi

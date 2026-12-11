@@ -252,6 +252,23 @@ test('BI private workspace, schedules, scenario and conversation restore',async(
  await page.getByRole('button',{name:'Close data explorer',exact:true}).click();await page.getByRole('button',{name:'Run specialist analysis',exact:true}).click();await page.getByLabel('Your question').fill('What should we review first?');await page.getByRole('button',{name:'Ask specialist',exact:true}).click();await expect(page.getByText('Check the source records.',{exact:true})).toBeVisible();await page.getByRole('button',{name:'Open saved conversations',exact:true}).click();await page.getByLabel('Save name',{exact:true}).fill('Management review');await page.getByRole('button',{name:'Save new conversation',exact:true}).click();await expect(page.getByRole('button',{name:'Load Management review',exact:true})).toBeVisible();await page.getByRole('button',{name:'Clear conversation',exact:true}).click();await page.getByRole('button',{name:'Load Management review',exact:true}).click();await expect(page.getByText('Saved historical conversation. Ask again to refresh any figures.',{exact:true})).toBeVisible();await page.getByLabel('Your question').fill('What information is missing?');await page.getByRole('button',{name:'Ask specialist',exact:true}).click();await expect.poll(async()=>{const s=await fixtureState(page);return s.biWorkspace.find((x:{title:string})=>x.title==='Management review')?.payload.turns.length;}).toBe(2);await page.setViewportSize({width:390,height:844});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);await screenshot(page,info,'persistent-bi-mobile');
 });
 
+test("verified customer explicitly links and removes a WhatsApp contact", async ({ page }) => {
+  await login(page, "customer", "/account");
+  await page.goto("/account/chat");
+  const link = page.getByRole("region", { name: "Link WhatsApp" });
+  await link.getByRole("button", { name: "Create WhatsApp link code" }).click();
+  await expect(link.getByText("GTR LINK 0123456789abcdef0123456789abcdef", { exact: true })).toBeVisible();
+  await expect(link.getByRole("button", { name: "Confirm WhatsApp link" })).toHaveCount(0);
+  const proof = await page.request.post(backend + "/__fixture/whatsapp-proof");
+  expect(proof.ok()).toBe(true);
+  await link.getByRole("button", { name: "Check WhatsApp", exact: true }).click();
+  await expect(link.getByText(/contact ending 0987/)).toBeVisible();
+  await link.getByRole("button", { name: "Confirm WhatsApp link" }).click();
+  await expect(link.getByText("Linked WhatsApp contact ending 0987.", { exact: true })).toBeVisible();
+  await link.getByRole("button", { name: "Remove WhatsApp link", exact: true }).click();
+  await expect(link.getByRole("button", { name: "Create WhatsApp link code" })).toBeVisible();
+});
+
 test("staff reviews WhatsApp drafts and controls conversation ownership", async ({ page }) => {
   await login(page, "admin", "/staff/chat");
   const inbox = page.getByRole("region", { name: "WhatsApp support" });

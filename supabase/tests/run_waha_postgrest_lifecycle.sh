@@ -68,7 +68,8 @@ for migration in \
   20261211083600_waha_staff_queue_health.sql \
   20261211102700_waha_staff_draft_approvals.sql \
   20261211104400_waha_recover_pre_admission_claim.sql \
-  20261211104700_waha_staff_receipt_lease_health.sql
+  20261211104700_waha_staff_receipt_lease_health.sql \
+  20261211105500_waha_customer_link_proof.sql
 do
   sql < "supabase/migrations/$migration"
 done
@@ -114,6 +115,12 @@ fi
 python3 supabase/tests/waha_postgrest_lifecycle.py "$url"
 
 if [[ "${GTR_WAHA_RUN_EDGE_TEST:-}" == "1" ]]; then
+  sql <<'SQL'
+INSERT INTO auth.users(id,email_confirmed_at)
+VALUES ('00000000-0000-4000-8000-000000000061',now());
+INSERT INTO public.customers(id,profile_id,whatsapp_receipts)
+VALUES ('00000000-0000-4000-8000-000000000062','00000000-0000-4000-8000-000000000061',false);
+SQL
   deno_hosts="127.0.0.1,$ip:3000"
   storage_url=""
   if [[ "${GTR_WAHA_RUN_STORAGE_TEST:-}" == "1" ]]; then

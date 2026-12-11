@@ -12695,6 +12695,26 @@ export type Database = {
         Args: { p_days?: 7 | 30 | 90 }
         Returns: { product_id: string; product_title: string | null; conversations: number; messages: number }[]
       }
+      start_gtr_waha_customer_link: {
+        Args: Record<PropertyKey, never>
+        Returns: { code: string; expires_at: string }[]
+      }
+      get_my_gtr_waha_customer_link: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          state: "awaiting_whatsapp" | "awaiting_confirmation" | "linked" | "relink_required"
+          contact_suffix: string | null
+          expires_at: string | null
+        }[]
+      }
+      confirm_gtr_waha_customer_link: {
+        Args: { p_challenge_expires_at: string }
+        Returns: boolean
+      }
+      revoke_my_gtr_waha_customer_link: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       approve_gtr_waha_support_draft: {
         Args: { p_draft_id: string; p_expected_version: number; p_text: string }
         Returns: boolean

@@ -9,7 +9,7 @@ $$;
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
   SELECT coalesce(auth.jwt()->>'sub',nullif(current_setting('request.jwt.claim.sub',true),''))::uuid
 $$;
-CREATE TABLE auth.users(id uuid PRIMARY KEY,phone text,phone_confirmed_at timestamptz);
+CREATE TABLE auth.users(id uuid PRIMARY KEY,phone text,phone_confirmed_at timestamptz,email_confirmed_at timestamptz);
 CREATE TABLE public.customers(id uuid PRIMARY KEY,profile_id uuid,whatsapp_receipts boolean NOT NULL);
 CREATE TABLE public.sales_invoices(id uuid PRIMARY KEY,customer_id uuid,status text,amount_paid numeric);
 CREATE TYPE public.receipt_channel AS ENUM ('sms','email','whatsapp');

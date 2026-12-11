@@ -95,6 +95,10 @@ const staff = await jwt({
   sub: "00000000-0000-4000-8000-000000000041",
   fixture_staff_role: "sales",
 });
+const otherCustomer = await jwt({
+  role: "authenticated",
+  sub: "00000000-0000-4000-8000-000000000061",
+});
 const customer = await jwt({
   role: "authenticated",
   sub: "00000000-0000-4000-8000-000000000001",
@@ -244,6 +248,138 @@ try {
         "Content-Type": "application/json",
       },
     });
+
+  const startLink = () => rpc("start_gtr_waha_customer_link", {}, customer);
+  const linkStatus = (identity = customer) =>
+    rpc("get_my_gtr_waha_customer_link", {}, identity);
+  const [challenge] = await startLink();
+  equal(
+    "verified customer can start a WhatsApp challenge",
+    /^GTR LINK [a-f0-9]{32}$/.test(challenge?.code),
+    true,
+  );
+  const confirmation = { p_challenge_expires_at: challenge.expires_at };
+  const confirmLink = (identity = customer) =>
+    rpc("confirm_gtr_waha_customer_link", confirmation, identity);
+  equal(
+    "a second verified customer cannot read the challenge",
+    (await linkStatus(otherCustomer)).length,
+    0,
+  );
+  equal(
+    "browser confirmation cannot precede signed WhatsApp proof",
+    await confirmLink(),
+    false,
+  );
+
+  const proofMessage = (
+    eventId: string,
+    code: string,
+    account = binding.p_account_id,
+  ) => {
+    const proof = JSON.parse(body);
+    proof.id = eventId;
+    proof.me.id = account;
+    proof.payload = {
+      ...proof.payload,
+      id: eventId,
+      from: "650987@lid",
+      body: code,
+    };
+    return JSON.stringify(proof);
+  };
+  const proof = proofMessage("fixture-link-proof", challenge.code);
+  equal(
+    "forged WhatsApp link proof denied",
+    (await send(webhookKey + "wrong", proof)).status,
+    401,
+  );
+  const misbound = proofMessage(
+    "fixture-misbound-proof",
+    challenge.code,
+    "112@c.us",
+  );
+  equal(
+    "signed proof on a different account is ignored",
+    (await send(webhookKey, misbound)).status,
+    204,
+  );
+  equal(
+    "wrong-account proof leaves the challenge pending",
+    (await linkStatus())[0]?.state,
+    "awaiting_whatsapp",
+  );
+  equal(
+    "malformed link proof is acknowledged without conversation intake",
+    (await send(
+      webhookKey,
+      proofMessage("fixture-bad-link-proof", "GTR LINK malformed"),
+    )).status,
+    204,
+  );
+  equal(
+    "signed WhatsApp link proof accepted",
+    (await send(webhookKey, proof)).status,
+    204,
+  );
+  equal(
+    "signed link proof replay is idempotent",
+    (await send(webhookKey, proof)).status,
+    204,
+  );
+  equal(
+    "link codes stay out of support conversation and draft intake",
+    await rpc("next_gtr_waha_support_event", binding),
+    null,
+  );
+  const [proven] = await linkStatus();
+  equal(
+    "browser sees only the masked proven contact",
+    proven?.contact_suffix,
+    "0987",
+  );
+  equal(
+    "proof awaits explicit browser confirmation",
+    proven?.state,
+    "awaiting_confirmation",
+  );
+  equal(
+    "a different verified customer cannot confirm proof",
+    await confirmLink(otherCustomer),
+    false,
+  );
+  equal("owner confirms the exact challenge", await confirmLink(), true);
+  equal(
+    "identical confirmation retry returns the current link",
+    await confirmLink(),
+    true,
+  );
+  equal(
+    "customer sees the verified link",
+    (await linkStatus())[0]?.state,
+    "linked",
+  );
+  equal(
+    "linked customer cannot silently replace the sender",
+    (await startLink()).length,
+    0,
+  );
+  equal(
+    "another customer cannot revoke the verified link",
+    await rpc("revoke_my_gtr_waha_customer_link", {}, otherCustomer),
+    false,
+  );
+  equal(
+    "owner can revoke the verified link",
+    await rpc("revoke_my_gtr_waha_customer_link", {}, customer),
+    true,
+  );
+  equal(
+    "revocation removes the active link from the owner view",
+    (await linkStatus()).length,
+    0,
+  );
+  equal("revoked proof cannot be confirmed again", await confirmLink(), false);
 
   equal(
     "invalid webhook signature denied",

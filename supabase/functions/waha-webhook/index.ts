@@ -34,7 +34,48 @@ function handler(): (request: Request) => Promise<Response> {
       (args, signal) =>
         db.rpc("ingest_gtr_waha_event", args).abortSignal(signal),
     );
-    return createWahaWebhookHandler({ ...binding, key }, sink);
+    return createWahaWebhookHandler(
+      { ...binding, key },
+      async (event, signal) => {
+        if (event.kind !== "inbound") return await sink(event, signal);
+        const text = event.text.trim();
+        if (!/^gtr\s+link(?:\s|$)/i.test(text)) {
+          return await sink(event, signal);
+        }
+        const code = /^gtr\s+link\s+([0-9a-f]{32})$/i.exec(text)?.[1];
+        if (!code) {
+          return "duplicate";
+        }
+
+        // Link proofs use their own restricted RPC. Keep the code out of the
+        // conversation inbox, support drafts and database request body.
+        const bytes = new Uint8Array(
+          await crypto.subtle.digest(
+            "SHA-256",
+            new TextEncoder().encode(code.toLowerCase()),
+          ),
+        );
+        const hash = Array.from(
+          bytes,
+          (byte) => byte.toString(16).padStart(2, "0"),
+        ).join("");
+        const { data, error } = await db.rpc(
+          "record_gtr_waha_customer_link_proof",
+          {
+            p_session: binding.session,
+            p_account_id: binding.accountId,
+            p_generation: binding.generation,
+            p_sender: event.sender,
+            p_event_key: event.key,
+            p_code_hash: hash,
+          },
+        ).abortSignal(signal);
+        if (error) {
+          throw Error("Link proof could not be stored");
+        }
+        return data === true ? "stored" : "duplicate";
+      },
+    );
   } catch {
     return unavailable;
   }
