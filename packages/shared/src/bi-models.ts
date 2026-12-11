@@ -43,3 +43,30 @@ export function forecastGroups(result:unknown,metric:string,now=new Date()):{buc
  for(const row of r.rows){const o=object(row),g=object(o.group),v=object(o.values)[metric],date=g[bucket];if(typeof date!=='string'||!dates.has(date))continue;const key=JSON.stringify(dimensions.map(k=>g[k]??null)),label=dimensions.map(k=>String(g[k]??'Unknown')).join(' · ')||'Overall';if(!series.has(key))series.set(key,{label,points:[]});if(finite(v))series.get(key)!.points.push({date,value:v});}
  return {bucket,series:[...series.values()].filter(s=>s.points.length===expected.length&&new Set(s.points.map(p=>p.date)).size===expected.length)};
 }
+
+/** Bounded complete Harare month windows. Each RPC remains within the existing 366-day limit. */
+export type ForecastHistoryRange={from:string;to:string};
+export function monthlyForecastRanges(end:string,months:36|48,now=new Date()):ForecastHistoryRange[]{
+ const cutoff=Math.min(Date.parse(end),now.getTime());if(!finite(cutoff)||![36,48].includes(months))return [];
+ const local=new Date(cutoff+7200000),y=local.getUTCFullYear(),m=local.getUTCMonth();
+ const boundary=(offset:number)=>new Date(Date.UTC(y,m+offset,1)-7200000).toISOString();
+ return Array.from({length:months/12},(_,i)=>({from:boundary(-months+i*12),to:boundary(-months+(i+1)*12)}));
+}
+/** Join only full, contiguous monthly results with matching governed metadata; never infer absent values. */
+export function mergeMonthlyForecastHistory(chunks:unknown[],ranges:ForecastHistoryRange[],metric:string):unknown|null{
+ if(![3,4].includes(chunks.length)||chunks.length!==ranges.length)return null;
+ const first=object(chunks[0]),defs=object(first.metric_definitions),groupBy=first.group_by;
+ if(typeof first.dataset!=='string'||!Array.isArray(groupBy)||groupBy.filter(g=>['day','week','month'].includes(String(g))).join(',')!=='month'||object(defs[metric]).reduce!=='sum')return null;
+ const rows:Record<string,unknown>[]=[],seen=new Set<string>();
+ for(let i=0;i<chunks.length;i++){
+  const r=object(chunks[i]),range=ranges[i],from=Date.parse(range.from),to=Date.parse(range.to);
+  if(!finite(from)||!finite(to)||to<=from||to-from>366*86400000||(i>0&&Date.parse(ranges[i-1].to)!==from)||r.version!=='bi-v1'||r.dataset!==first.dataset||r.source!==first.source||r.snapshot===true||r.comparison===true||r.combined===true||r.offset!==0||!Array.isArray(r.rows)||r.rows.length!==r.total_groups||r.rows.length>100||!Array.isArray(r.having)||r.having.length||!Array.isArray(r.filters)||r.filters.some(f=>['day','week','month'].includes(String(object(f).field)))||JSON.stringify(r.filters)!==JSON.stringify(first.filters)||JSON.stringify(r.group_by)!==JSON.stringify(groupBy)||JSON.stringify(r.metric_definitions)!==JSON.stringify(defs)||!Array.isArray(r.metrics)||r.metrics.length!==1||r.metrics[0]!==metric||typeof r.from!=='string'||typeof r.to!=='string'||Date.parse(r.from)!==from||Date.parse(r.to)!==to)return null;
+  for(const raw of r.rows){const row=object(raw),g=object(row.group),month=g.month;
+   if(typeof month!=='string'||!dateValid(month)||!aligned(month,'month')||Date.parse(month+'T00:00:00+02:00')<from||Date.parse(nextBucket(month,'month')+'T00:00:00+02:00')>to)return null;
+   const key=JSON.stringify(groupBy.map(k=>g[String(k)]??null));if(seen.has(key))return null;seen.add(key);
+   const count=row.source_rows,observed=object(row.observations)[metric],v=object(row.values)[metric];
+   rows.push({...row,values:{...object(row.values),[metric]:finite(count)&&count>0&&observed===count&&finite(v)?v:null}});
+  }
+ }
+ return {...first,from:ranges[0].from,to:ranges[ranges.length-1].to,rows,total_groups:rows.length,offset:0};
+}
