@@ -1,19 +1,19 @@
 {
   "actor": "ubuntu",
-  "branch_at_record": "fix/commerce-expiry-provider-guard-20261211",
-  "change_id": "22ac6b817aa51a599cb5",
+  "branch_at_record": "feature/paynow-express-protocol-20261211",
+  "change_id": "6d38f0a90c314546d835",
   "changed_files": [
-    "scripts/verify-database-baseline.py",
-    "supabase/migrations/20261211180000_commerce_expiry_provider_guard.sql",
-    "supabase/tests/commerce_expiry_provider_guard_smoke.sql"
+    ".github/workflows/payment-security.yml",
+    "supabase/functions/_shared/paynow_express_protocol.ts",
+    "supabase/functions/_shared/paynow_express_protocol_test.ts"
   ],
-  "diff_sha256": "22ac6b817aa51a599cb5f21939b28f84374d50febe3c8ae033362c4b93491a7c",
+  "diff_sha256": "6d38f0a90c314546d83582b8c428677c0e9a95a1482a148de15d423d1fc6ae52",
   "domains": [
     "backend",
-    "repository"
+    "ci"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-11T17:51:12.692638+00:00",
+  "recorded_at_utc": "2026-12-11T18:27:15.515274+00:00",
   "schema_version": 2,
-  "source_parent": "8787063740745bec4a8424c56401c494120d2838"
+  "source_parent": "cecc7b7457cbfef6957e500bbbaac71e4493d7e0"
 }
