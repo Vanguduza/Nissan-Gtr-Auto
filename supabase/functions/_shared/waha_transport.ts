@@ -175,6 +175,9 @@ export async function submitWahaCandidate(
       return { disposition: "hold", reason: "RESTRICTION_OR_UNKNOWN" };
     }
     const capping = await get(sessionPath + "/capping");
+    if (capping.cappingStatus === "CAPPED") {
+      return { disposition: "hold", reason: "ACCOUNT_MESSAGE_CAP_REACHED" };
+    }
     if (capping.cappingStatus !== "NONE") {
       return { disposition: "hold", reason: "CAP_OR_UNKNOWN" };
     }

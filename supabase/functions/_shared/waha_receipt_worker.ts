@@ -157,15 +157,18 @@ export async function runWahaReceiptWorker(
     },
     submit: async (_claim, intent, admit) => {
       const result = await submitWahaCandidate(cfg, intent, http, admit);
-      if (
-        result.disposition === "hold" &&
-        result.reason === "ACCOUNT_TIMELOCK_ACTIVE"
-      ) {
+      if (result.disposition !== "hold") return result;
+      const restriction = result.reason === "ACCOUNT_TIMELOCK_ACTIVE"
+        ? "timelock"
+        : result.reason === "ACCOUNT_MESSAGE_CAP_REACHED"
+        ? "message-cap"
+        : null;
+      if (restriction) {
         const persisted = await call("ingest_gtr_waha_event", {
           ...args,
           p_event: {
             kind: "hold",
-            key: binding.session + ":preflight-timelock",
+            key: binding.session + ":preflight-" + restriction,
           },
         });
         if (persisted !== "stored" && persisted !== "duplicate") {

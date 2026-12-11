@@ -163,3 +163,56 @@ Deno.test("unknown claim result never reaches transport", async () => {
   }
   equal(rejected, true);
 });
+
+Deno.test("confirmed message cap persists an account hold before any send admission", async () => {
+  const f = await fixture();
+  for (
+    const [status, shouldPersist] of [["CAPPED", true], [
+      "FIRST_WARNING",
+      false,
+    ], ["FUTURE_STATE", false]] as const
+  ) {
+    const calls: string[] = [];
+    const rpc: ReceiptRpc = async (name, args) => {
+      calls.push(name);
+      switch (name) {
+        case "claim_waha_receipt":
+          return { data: f.claim, error: null };
+        case "ingest_gtr_waha_event":
+          equal(args.p_event, {
+            kind: "hold",
+            key: "fixture:preflight-message-cap",
+          });
+          return { data: "stored", error: null };
+        case "finish_waha_receipt":
+          equal(args.p_disposition, "hold");
+          return { data: true, error: null };
+        default:
+          throw Error("Unexpected admission");
+      }
+    };
+    const http: HttpClient = async (url) => {
+      const path = new URL(url).pathname;
+      if (path.endsWith("/timelock")) return Response.json({ isActive: false });
+      if (path.endsWith("/capping")) {
+        return Response.json({ cappingStatus: status });
+      }
+      equal(path, "/api/sessions/fixture");
+      return Response.json({
+        name: cfg.session,
+        status: "WORKING",
+        engine: { engine: "GOWS" },
+        me: { id: cfg.accountId },
+      });
+    };
+    equal(
+      await runWahaReceiptWorker(cfg, rpc, async () => f.bytes, http),
+      "hold",
+    );
+    equal(calls, [
+      "claim_waha_receipt",
+      ...(shouldPersist ? ["ingest_gtr_waha_event"] : []),
+      "finish_waha_receipt",
+    ]);
+  }
+});
