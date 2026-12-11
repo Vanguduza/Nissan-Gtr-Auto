@@ -1,0 +1,114 @@
+"""Exercise the seeded WAHA receipt and draft contracts over disposable PostgREST."""
+import base64
+import hashlib
+import hmac
+import ipaddress
+import json
+import os
+import sys
+import time
+from urllib.error import HTTPError
+from urllib.parse import urlparse
+from urllib.request import ProxyHandler, Request, build_opener
+
+OWNER = "00000000-0000-4000-8000-000000000001"
+OTHER_CUSTOMER = "00000000-0000-4000-8000-000000000009"
+INVOICE = "00000000-0000-4000-8000-000000000011"
+OUTBOX = "00000000-0000-4000-8000-000000000031"
+BINDING = {"p_session": "fixture", "p_account_id": "111@c.us", "p_generation": 1}
+OPENER = build_opener(ProxyHandler({}))
+
+
+def encoded(data):
+    return base64.urlsafe_b64encode(data).rstrip(b"=")
+
+
+def fixture_jwt(secret, role, **claims):
+    payload = {"role": role, "exp": int(time.time()) + 300, **claims}
+    unsigned = b".".join([
+        encoded(b'{"alg":"HS256","typ":"JWT"}'),
+        encoded(json.dumps(payload).encode()),
+    ])
+    signature = hmac.digest(secret, unsigned, hashlib.sha256)
+    return (unsigned + b"." + encoded(signature)).decode()
+
+
+def rpc(base, name, args, token=None, expected_status=200):
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    request = Request(f"{base}/rpc/{name}", json.dumps(args).encode(), headers)
+    try:
+        response = OPENER.open(request, timeout=5)
+    except HTTPError as error:
+        response = error
+    with response:
+        body = response.read()
+        if response.status != expected_status:
+            raise AssertionError(f"{name} returned HTTP {response.status}, expected {expected_status}")
+        return json.loads(body) if body else None
+
+
+def equal(name, result, expected):
+    if result != expected:
+        raise AssertionError(f"{name} did not match expected fixture result")
+    print(f"PASS {name}")
+
+
+def test(base, secret):
+    base = base.rstrip("/")
+    url = urlparse(base)
+    if url.scheme != "http" or not url.hostname or url.username or url.path:
+        raise ValueError("Expected an isolated fixture URL")
+    if not ipaddress.ip_address(url.hostname).is_private:
+        raise ValueError("Expected an isolated fixture IP")
+    owner = fixture_jwt(secret, "authenticated", sub=OWNER)
+    other = fixture_jwt(secret, "authenticated", sub=OTHER_CUSTOMER)
+    anonymous = fixture_jwt(secret, "authenticated", sub=OWNER, is_anonymous=True)
+    service = fixture_jwt(secret, "service_role")
+    invoice = {"p_invoice_id": INVOICE}
+    outbox = {"p_outbox_id": OUTBOX}
+
+    rpc(base, "get_my_waha_receipt", invoice, expected_status=401)
+    print("PASS unauthenticated status denied")
+    equal("cross-customer status hidden", rpc(base, "get_my_waha_receipt", invoice, other), None)
+    equal("anonymous identity status hidden", rpc(base, "get_my_waha_receipt", invoice, anonymous), None)
+    equal("cross-customer request denied", rpc(base, "request_waha_receipt", outbox, other), False)
+    equal("owner sees masked availability", rpc(base, "get_my_waha_receipt", invoice, owner), {
+        "state": "available", "requestId": OUTBOX, "phoneSuffix": "0000",
+        "canRequest": True, "canCancel": False,
+    })
+    equal("owner requests receipt", rpc(base, "request_waha_receipt", outbox, owner), True)
+    equal("queued projection", rpc(base, "get_my_waha_receipt", invoice, owner)["state"], "queued")
+    equal("anonymous identity cannot cancel", rpc(base, "revoke_waha_receipt", outbox, anonymous), False)
+    equal("cross-customer cancellation denied", rpc(base, "revoke_waha_receipt", outbox, other), False)
+    rpc(base, "claim_waha_receipt", BINDING, owner, expected_status=403)
+    print("PASS customer cannot claim outbound receipt")
+    claim = rpc(base, "claim_waha_receipt", BINDING, service)
+    equal("service claims exact receipt", claim["id"], OUTBOX)
+    admission = {**BINDING, "p_id": OUTBOX, "p_attempt": 1}
+    equal("service admits exact claim", rpc(base, "admit_waha_receipt", admission, service), True)
+    equal("admission is single use", rpc(base, "admit_waha_receipt", admission, service), False)
+    equal("admitted receipt cannot be cancelled", rpc(base, "revoke_waha_receipt", outbox, owner), False)
+    result = {**admission, "p_disposition": "submitted", "p_provider_message_id": "synthetic_id"}
+    equal("service records submission", rpc(base, "finish_waha_receipt", result, service), True)
+    equal("submission is not delivery", rpc(base, "get_my_waha_receipt", invoice, owner)["state"], "submitted")
+    ack = {"kind": "ack", "key": "fixture:synthetic_id:read", "messageId": "synthetic_id", "stage": "read"}
+    equal("read acknowledgement", rpc(base, "ingest_gtr_waha_event", {**BINDING, "p_event": ack}, service), "stored")
+    equal("customer sees read", rpc(base, "get_my_waha_receipt", invoice, owner)["state"], "read")
+
+    message = {"kind": "inbound", "key": "fixture:msg", "messageId": "msg", "sender": "123@lid", "text": "Do you stock oil filters?"}
+    inbound = {**BINDING, "p_event": message}
+    equal("inbound committed", rpc(base, "ingest_gtr_waha_event", inbound, service), "stored")
+    equal("inbound replay deduplicated", rpc(base, "ingest_gtr_waha_event", inbound, service), "duplicate")
+    rpc(base, "next_gtr_waha_support_event", BINDING, owner, expected_status=403)
+    print("PASS customer cannot access draft inbox")
+    equal("worker receives exact inbound message", rpc(base, "next_gtr_waha_support_event", BINDING, service), message)
+    draft = {**BINDING, "p_event_key": message["key"], "p_kind": "handoff", "p_text": "Synthetic draft"}
+    equal("review draft persisted", rpc(base, "store_gtr_waha_support_draft", draft, service), "stored")
+    equal("draft replay deduplicated", rpc(base, "store_gtr_waha_support_draft", draft, service), "duplicate")
+    equal("drafted event no longer queued", rpc(base, "next_gtr_waha_support_event", BINDING, service), None)
+
+
+if __name__ == "__main__":
+    test(sys.argv[1], os.environ["GTR_WAHA_HTTP_FIXTURE_SECRET"].encode())

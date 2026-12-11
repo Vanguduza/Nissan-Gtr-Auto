@@ -9,6 +9,8 @@ on:
       - 'supabase/functions/process-customer-receipts/**'
       - 'supabase/functions/waha-webhook/**'
       - 'supabase/functions/process-waha-support-drafts/**'
+      - 'supabase/migrations/*_waha_*.sql'
+      - 'supabase/tests/*waha*'
       - '.github/workflows/hybrid-waha-regression.yml'
   pull_request:
     paths:
@@ -18,6 +20,8 @@ on:
       - 'supabase/functions/process-customer-receipts/**'
       - 'supabase/functions/waha-webhook/**'
       - 'supabase/functions/process-waha-support-drafts/**'
+      - 'supabase/migrations/*_waha_*.sql'
+      - 'supabase/tests/*waha*'
       - '.github/workflows/hybrid-waha-regression.yml'
   workflow_dispatch:
 permissions:
@@ -43,3 +47,16 @@ jobs:
         run: deno check --frozen --config supabase/functions/deno.json supabase/functions/process-waha-support-drafts/index.ts
       - name: Test shared storefront catalogue retrieval
         run: deno test --allow-env --frozen --config supabase/functions/deno.json supabase/functions/storefront-assistant/handler_test.ts supabase/functions/storefront-assistant/retrieval_test.ts
+  database-http:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Pull disposable integration dependencies
+        run: |
+          docker pull postgres:16.10
+          docker pull postgrest/postgrest:v14.18
+      - name: Verify PostgreSQL contracts and authenticated PostgREST lifecycle
+        run: bash supabase/tests/run_waha_postgrest_lifecycle.sh
