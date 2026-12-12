@@ -232,6 +232,52 @@ if sys.argv[2]:
     assert link_rpc("revoke_my_gtr_waha_customer_link") is True
     assert link_rpc("list_my_gtr_waha_messages") == []
     print("PASS revocation immediately removes history access")
+
+    if os.environ.get("GTR_WAHA_RUN_LOAD_TEST") == "1":
+        from concurrent.futures import ThreadPoolExecutor
+
+        def run_load(workers):
+            def make_event(index):
+                event_id = f"load-{workers}-{index:03d}"
+                return json.dumps({
+                    "id": event_id, "timestamp": time.time_ns() // 1_000_000,
+                    "session": "fixture-gateway", "engine": "GOWS",
+                    "me": {"id": "112@c.us"}, "event": "message",
+                    "payload": {
+                        "id": event_id, "from": f"{900000+index}@lid",
+                        "body": "Synthetic catalogue benchmark", "fromMe": False, "hasMedia": False,
+                    },
+                }).encode()
+
+            def submit(payload):
+                signature = hmac.new(key, payload, hashlib.sha512).hexdigest()
+                request = urllib.request.Request(base + "/waha-webhook", data=payload, headers={
+                    "Content-Type": "application/json",
+                    "X-Webhook-Hmac": signature,
+                    "X-Webhook-Hmac-Algorithm": "sha512",
+                })
+                started = time.perf_counter()
+                with client.open(request, timeout=15) as response:
+                    if response.status != 204:
+                        raise AssertionError(f"Unexpected benchmark response {response.status}")
+                return (time.perf_counter() - started) * 1000
+
+            events = [make_event(index) for index in range(80)]
+            workload = [body for index, body in enumerate(events) for _ in range(2 if index % 4 == 0 else 1)]
+            started = time.perf_counter()
+            with ThreadPoolExecutor(max_workers=workers) as workers_pool:
+                latencies = sorted(workers_pool.map(submit, workload))
+            duration = time.perf_counter() - started
+            print("WAHA_GATEWAY_LOAD " + json.dumps({
+                "clients": workers, "requests": len(workload), "given_unique_events": len(events),
+                "requests_per_second": round(len(workload) / duration, 2),
+                "p50_ms": round(latencies[49], 2),
+                "p95_ms": round(latencies[94], 2),
+                "p99_ms": round(latencies[98], 2),
+            }), flush=True)
+
+        for clients in (1, 8):
+            run_load(clients)
 PY
 if [[ -n "$postgres_network" ]]; then
   count="$(docker exec "$postgres_network-db" psql -XAt -U postgres -c \
@@ -246,4 +292,10 @@ if [[ -n "$postgres_network" ]]; then
     "SELECT count(*) FROM private.gtr_waha_event_inbox WHERE event->>'text' LIKE 'GTR LINK %'")"
   [[ "$proofs" == 0 ]]
   printf '%s\n' 'PASS native Edge does not retain link codes in the durable conversation inbox'
+  if [[ "${GTR_WAHA_RUN_LOAD_TEST:-}" == "1" ]]; then
+    load_rows="$(docker exec "$postgres_network-db" psql -XAt -U postgres -c \
+      "SELECT count(*) FROM private.gtr_waha_event_inbox WHERE session='fixture-gateway' AND event_key LIKE 'fixture-gateway:load-%'")"
+    [[ "$load_rows" == 160 ]]
+    printf '%s\n' 'PASS benchmark persisted 160 unique events after 200 signed requests'
+  fi
 fi
