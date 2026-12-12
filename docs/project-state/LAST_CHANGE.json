@@ -1,19 +1,20 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "8ba080d13f8386d35b37",
+  "change_id": "ec0592704694917f3833",
   "changed_files": [
     ".github/workflows/hybrid-waha-major-dependency.yml",
-    "services/whatsapp-runtime-profile/OFFLINE_QUALIFICATION.md",
-    "services/whatsapp-runtime-profile/patches/0004-npm-high-advisory-experiment.patch"
+    "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
+    "services/whatsapp-runtime-profile/OFFLINE_QUALIFICATION.md"
   ],
-  "diff_sha256": "8ba080d13f8386d35b374f119e3ab1d36e3f6be46eb68a827e4c367bad0923c0",
+  "diff_sha256": "ec0592704694917f383362bfaa266e2dbd4c6a30550da3b039ab9a02224192fa",
   "domains": [
     "ci",
+    "documentation",
     "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-12T23:55:13.666247+00:00",
+  "recorded_at_utc": "2026-12-12T23:59:43.974739+00:00",
   "schema_version": 2,
-  "source_parent": "4ceef770ff94b8838a1ded830b720c03082c1edc"
+  "source_parent": "aadb4317c2316eb0638ddaaefb537be0bc360321"
 }

@@ -35,7 +35,12 @@ jobs:
           git -C upstream-waha apply "$patch_dir/0004-npm-high-advisory-experiment.patch"
           python3 services/whatsapp-runtime-profile/render_lean_waha.py upstream-waha/Dockerfile > upstream-waha/Dockerfile.lean
       - name: Compile and build separate browser-free ARM64 image
-        run: docker build --file upstream-waha/Dockerfile.lean --target release --build-arg USE_BROWSER=none --build-arg WHATSAPP_DEFAULT_ENGINE=GOWS -t "$GTR_WAHA_LOCAL_IMAGE" upstream-waha
+        run: |
+          docker build --file upstream-waha/Dockerfile.lean --target release \
+            --build-arg NODE_IMAGE_TAG=24.22-bookworm-slim@sha256:221646a62126710eec41d5acdb3e220ce1f16fa0a5ae223ebe339853a78b4824 \
+            --build-arg GOLANG_IMAGE_TAG=1.24-bookworm@sha256:ca0741815eee3625da09eddf15cc8ff678efa16520fcbcdbeb2ae0b0c519c82c \
+            --build-arg USE_BROWSER=none --build-arg WHATSAPP_DEFAULT_ENGINE=GOWS \
+            -t "$GTR_WAHA_LOCAL_IMAGE" upstream-waha
       - name: Verify unchanged GOWS and authenticate the offline API
         run: |
           actual="$(docker run --rm --network none --entrypoint sha256sum "$GTR_WAHA_LOCAL_IMAGE" /app/gows | cut -d' ' -f1)"
