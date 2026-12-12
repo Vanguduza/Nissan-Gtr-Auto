@@ -1,0 +1,65 @@
+name: Compare WAHA ARM64 runtime dependency footprint
+on:
+  push:
+    branches: [feat/omnichannel-customer-service-20261211]
+    paths:
+      - 'services/whatsapp-runtime-profile/render_lean_waha.py'
+      - '.github/workflows/hybrid-waha-lean-image.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 35
+    env:
+      GTR_WAHA_OFFLINE_API_KEY: gtr-runtime-footprint-fixture-only
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Checkout exact WAHA source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: devlikeapro/waha
+          ref: 985aa2de9cadd2eb9320418b669da98ed69fba30
+          path: upstream-waha
+          persist-credentials: false
+      - name: Apply qualified webhook TLS patch
+        run: git -C upstream-waha apply "$GITHUB_WORKSPACE/services/whatsapp-runtime-profile/patches/0001-verify-webhook-tls.patch"
+      - name: Render lean comparison recipe
+        run: python3 services/whatsapp-runtime-profile/render_lean_waha.py upstream-waha/Dockerfile > upstream-waha/Dockerfile.lean
+      - name: Build reference release
+        run: docker build --target release --build-arg USE_BROWSER=none --build-arg WHATSAPP_DEFAULT_ENGINE=GOWS -t gtr-waha-reference:fixture upstream-waha
+      - name: Build release with production dependencies
+        run: docker build --file upstream-waha/Dockerfile.lean --target release --build-arg USE_BROWSER=none --build-arg WHATSAPP_DEFAULT_ENGINE=GOWS -t gtr-waha-lean:fixture upstream-waha
+      - name: Compare image and authenticate both offline runtimes
+        shell: bash
+        run: |
+          set -o pipefail
+          compose=services/whatsapp-runtime-profile/compose.offline.yml
+          for variant in reference lean; do
+            export GTR_WAHA_LOCAL_IMAGE="gtr-waha-${variant}:fixture"
+            expected=cc0f69ff3c4b84a76f8fbef1fb634b7a2e6cc5b3594ab0bef391b2e83a8f5052
+            actual="$(docker run --rm --network none --entrypoint sha256sum "$GTR_WAHA_LOCAL_IMAGE" /app/gows | cut -d' ' -f1)"
+            test "$actual" = "$expected"
+            docker image inspect "$GTR_WAHA_LOCAL_IMAGE" --format '{{.Id}} {{.Os}}/{{.Architecture}} {{.Size}}' | tee "$variant-image.txt"
+            docker compose -f "$compose" up -d
+            docker compose -f "$compose" exec -T waha node < services/whatsapp-runtime-profile/verify_waha_unlinked.cjs | tee "$variant-api.json"
+            docker compose -f "$compose" exec -T waha node < services/whatsapp-runtime-profile/list_installed_node_packages.cjs > "$variant-node.json"
+            docker stats --no-stream --format '{{.MemUsage}}' "$(docker compose -f "$compose" ps -q waha)" | tee "$variant-memory.txt"
+            docker compose -f "$compose" down --volumes
+          done
+      - name: Retain comparison receipts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: waha-arm64-runtime-footprint-comparison
+          path: |
+            reference-*
+            lean-*
+      - name: Remove disposable comparison runtime
+        if: always()
+        env:
+          GTR_WAHA_LOCAL_IMAGE: gtr-waha-reference:fixture
+        run: docker compose -f services/whatsapp-runtime-profile/compose.offline.yml down --volumes || true
