@@ -192,3 +192,16 @@ Deno.test("return requests use the authenticated returns workflow for staff revi
   equal(draft?.text.includes("PRIVATE-DO-NOT-ECHO"), false);
   equal(draft?.text.includes("review your request"), true);
 });
+
+Deno.test("quotation drafts direct the customer to the staffed parts inbox", async () => {
+  const draft = await prepareWahaSupportDraft(
+    inbound("Please prepare a quote for two bearings. Ref PRIVATE-DO-NOT-ECHO"),
+    noSearch,
+  );
+  equal(draft?.kind, "handoff");
+  equal(
+    draft?.text.split("\n").at(-1),
+    "https://www.nissangtrauto.co.zw/account/chat?kind=parts&subject=Quotation%20request",
+  );
+  equal(draft?.text.includes("PRIVATE-DO-NOT-ECHO"), false);
+});

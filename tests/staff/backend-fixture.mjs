@@ -151,6 +151,7 @@ const server = createServer(async (req, res) => {
   if (url.pathname === "/functions/v1/storefront-assistant") {
     if (user?.name !== "customer") return send({ error: "authentication required" }, 401);
     if (body.query === "I want to return this part") return send({ matches: [], accountSupport: "returns" });
+    if (body.query === "Please prepare a quote for two bearings") return send({ matches: [], accountSupport: "quotation" });
     if (body.query === "Find a Nissan oil filter") {
       return send({ matches: [{ id: itemId, name: "Assistant candidate title", category: "Filters", fitment: "FITMENT_UNRESOLVED" }] });
     }

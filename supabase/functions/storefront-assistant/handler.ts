@@ -42,6 +42,7 @@ export async function handle(req:Request):Promise<Response>{
   if(support){
    if(support==="review")return jsonResponse(req,{matches:[],accountSupport:"staff"});
    if(support.intent==="return_request")return jsonResponse(req,{matches:[],accountSupport:"returns"});
+   if(support.intent==="quotation_request")return jsonResponse(req,{matches:[],accountSupport:"quotation"});
    const order=support.intent==="order_status"?await readOwnedOrderStatus(input.query,token).catch(()=>null):null;
    return jsonResponse(req,{matches:[],accountSupport:"orders",...(order?{order}: {})});
   }

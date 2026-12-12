@@ -288,6 +288,19 @@ test("signed-in website support opens an exact order with a verified status", as
   expect(request.args.p_request_id).toMatch(/^[0-9a-f-]{36}$/);
 });
 
+test("quotation enquiry opens a parts chat with a prefilled subject", async ({ page }) => {
+  await login(page, "customer", "/account");
+  await page.goto("/parts-assistant");
+  await page.getByLabel("Describe the part").fill("Please prepare a quote for two bearings");
+  await page.getByRole("checkbox", { name: /I agree to send this description/ }).check();
+  await page.getByRole("button", { name: "Find possible matches" }).click();
+  await page.getByRole("link", { name: "Ask the parts counter for a quotation" }).click();
+  await expect(page.getByRole("heading", { name: "Live chat" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Thread kind" })).toHaveValue("parts");
+  await expect(page.getByPlaceholder("Subject (optional)")).toHaveValue("Quotation request");
+  await expect(page.getByPlaceholder("First message (optional)")).toHaveValue("");
+});
+
 test("verified customer explicitly links and removes a WhatsApp contact", async ({ page }) => {
   await login(page, "customer", "/account");
   await page.goto("/account/chat");

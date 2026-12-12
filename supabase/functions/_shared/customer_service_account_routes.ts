@@ -23,6 +23,14 @@ const accountSupportRoutes = [
     introduction:
       "Sign in to request a return against your invoice. Our team will review your request.",
   },
+  {
+    intent: "quotation_request",
+    matches:
+      /\b(?:(?:request|prepare|send|get|need|want) (?:me )?(?:a |an )?(?:quote|quotation)|(?:a |an )(?:quote|quotation) (?:for|on)|(?:quote|quotation) (?:please|for))\b/iu,
+    path: "/account/chat?kind=parts&subject=Quotation%20request",
+    introduction:
+      "Sign in to ask the parts counter for a quotation. Share the parts and quantities you need.",
+  },
 ] as const;
 
 export function findCustomerAccountSupportRoute(input: string) {
