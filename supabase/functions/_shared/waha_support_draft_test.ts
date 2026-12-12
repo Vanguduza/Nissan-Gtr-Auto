@@ -178,3 +178,17 @@ Deno.test("account requests offer only the fixed signed-in orders route", async 
   );
   equal(ambiguous?.text.includes("/account/orders"), false);
 });
+
+Deno.test("return requests use the authenticated returns workflow for staff review", async () => {
+  const draft = await prepareWahaSupportDraft(
+    inbound("I want to return this part. Invoice PRIVATE-DO-NOT-ECHO"),
+    noSearch,
+  );
+  equal(draft?.kind, "handoff");
+  equal(
+    draft?.text.split("\n").at(-1),
+    "https://www.nissangtrauto.co.zw/account/returns",
+  );
+  equal(draft?.text.includes("PRIVATE-DO-NOT-ECHO"), false);
+  equal(draft?.text.includes("review your request"), true);
+});

@@ -18,7 +18,7 @@ async function photoData(file:File){
 }
 export function PartsAssistant({initialQuery="",inline=false}:{initialQuery?:string;inline?:boolean}){
  const [order,setOrder]=useState<{id:string;status:string}>();
- const [accountSupport,setAccountSupport]=useState<"staff"|"orders">();
+ const [accountSupport,setAccountSupport]=useState<"staff"|"orders"|"returns">();
  const [query,setQuery]=useState(initialQuery);const [image,setImage]=useState<string>();const [consent,setConsent]=useState(false);const [busy,setBusy]=useState(false);const [processing,setProcessing]=useState(false);const [matches,setMatches]=useState<Match[]|null>(null);const [message,setMessage]=useState("");const [login,setLogin]=useState(false);
  async function submit(e:React.FormEvent){e.preventDefault();if(busy||processing||!consent||(!query.trim()&&!image))return;setBusy(true);setMessage("");setMatches(null);setAccountSupport(undefined);setOrder(undefined);setLogin(false);
  try{const c=createWebClient();if(!c)throw new Error("Assistant unavailable");const {data}=await c.auth.getSession();if(!data.session){setLogin(true);return;}
@@ -28,7 +28,7 @@ export function PartsAssistant({initialQuery="",inline=false}:{initialQuery?:str
  const r=await c.functions.invoke("storefront-assistant",{body:{query:contextualQuery,consent:true,...(vehicle?.vehicleMasterId?{vehicleId:vehicle.vehicleMasterId}:{}),...(image?{image}:{})}});
  if(r.error)throw new Error("Assistant unavailable or daily usage limit reached. Try normal search or contact the counter.");
  const support=r.data?.accountSupport;
- if(support==="staff"||support==="orders"){
+ if(support==="staff"||support==="orders"||support==="returns"){
   const current=r.data?.order;
   if(support==="orders"&&typeof current?.id==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(current.id)&&typeof current.status==="string"){
    setOrder({id:current.id,status:current.status});
@@ -47,6 +47,7 @@ export function PartsAssistant({initialQuery="",inline=false}:{initialQuery?:str
  {accountSupport==="orders"&&<p role="status">{order
   ? <><strong>{order.status}.</strong> <Link href={"/account/orders/"+order.id}>Open this order</Link></>
   : <><Link href="/account/orders">Open your orders</Link> to check payment, receipts and delivery.</>}</p>}
+ {accountSupport==="returns"&&<p role="status"><Link href="/account/returns">Open returns</Link> to submit a request against your invoice for review.</p>}
  {accountSupport==="staff"&&<p role="status"><Link href="/contact">Contact our team</Link> with your request.</p>}
  {message&&<p role="alert">{message}</p>}{matches&&<section aria-label="Possible matches"><h2>Possible matches</h2>{matches.length===0?<p>No confident matches. Contact the parts counter.</p>:<ul>{matches.map(m=><li key={m.id}><Link href={"/parts/"+encodeURIComponent(m.id)}>{m.name} {m.category&&" · "+m.category} {m.fitment==="VERIFIED_FIT"?" · Verified fit":m.fitment==="FITMENT_UNRESOLVED"?" · Fitment not verified":""} →</Link></li>)}</ul>}<p>Confirm compatibility and current price on the product page.</p></section>}
  <p><Link href="/shop">Search stock normally</Link> · <Link href="/contact">Contact the parts counter</Link></p></div>;

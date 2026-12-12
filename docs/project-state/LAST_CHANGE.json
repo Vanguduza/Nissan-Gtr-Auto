@@ -1,23 +1,26 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "e9dcf528411c5ab52a71",
+  "change_id": "bc7b9a34180cbf1a9282",
   "changed_files": [
+    "apps/web/components/parts-assistant.tsx",
     "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
-    "scripts/tests/test_waha_linked_staging.py",
-    "scripts/tests/test_waha_session_archive.py",
-    "scripts/verify_waha_linked_staging.py",
-    "scripts/waha_session_archive.py",
-    "services/whatsapp-runtime-profile/OFFLINE_QUALIFICATION.md",
-    "services/whatsapp-runtime-profile/compose.linked-staging.yml"
+    "supabase/functions/_shared/customer_service_account_routes.ts",
+    "supabase/functions/_shared/waha_support_draft_test.ts",
+    "supabase/functions/storefront-assistant/handler.ts",
+    "supabase/functions/storefront-assistant/handler_test.ts",
+    "tests/staff/backend-fixture.mjs",
+    "tests/staff/staff-reconciliation.spec.ts"
   ],
-  "diff_sha256": "e9dcf528411c5ab52a71155a34966fc2e74c5db3a76981559cf5e1957b0b46fd",
+  "diff_sha256": "bc7b9a34180cbf1a9282a13c1d9a23d0847e64f1e20f3a25dbd4efb0b11e498b",
   "domains": [
+    "backend",
     "documentation",
-    "repository"
+    "repository",
+    "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-12T04:05:30.668890+00:00",
+  "recorded_at_utc": "2026-12-12T04:07:47.676509+00:00",
   "schema_version": 2,
-  "source_parent": "6301cfeb027d51e3644768005a192f4121f1e826"
+  "source_parent": "5c4df70b9b01f65288ad92629f9663d2b82b5756"
 }

@@ -264,6 +264,9 @@ test("signed-in website support opens an exact order with a verified status", as
   await expect(status).toBeVisible();
   await expect(status.getByRole("link", { name: "Open this order" }))
     .toHaveAttribute("href", "/account/orders/" + orderId);
+  await page.getByLabel("Describe the part").fill("I want to return this part");
+  await page.getByRole("button", { name: "Find possible matches" }).click();
+  await expect(page.getByRole("link", { name: "Open returns" })).toHaveAttribute("href", "/account/returns");
 });
 
 test("verified customer explicitly links and removes a WhatsApp contact", async ({ page }) => {

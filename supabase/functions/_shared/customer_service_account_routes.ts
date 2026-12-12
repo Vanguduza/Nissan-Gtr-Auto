@@ -15,6 +15,14 @@ const accountSupportRoutes = [
     introduction:
       "Sign in and open your order to check its payment status or available receipts.",
   },
+  {
+    intent: "return_request",
+    matches:
+      /\b(?:(?:want|need) to return|return (?:this|the|an?) (?:part|product|item)|(?:request|start) a return)\b/iu,
+    path: "/account/returns",
+    introduction:
+      "Sign in to request a return against your invoice. Our team will review your request.",
+  },
 ] as const;
 
 export function findCustomerAccountSupportRoute(input: string) {

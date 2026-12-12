@@ -40,6 +40,7 @@ export async function handle(req:Request):Promise<Response>{
   const support=findCustomerAccountSupportRoute(input.query);
   if(support){
    if(support==="review")return jsonResponse(req,{matches:[],accountSupport:"staff"});
+   if(support.intent==="return_request")return jsonResponse(req,{matches:[],accountSupport:"returns"});
    const order=support.intent==="order_status"?await readOwnedOrderStatus(input.query,token).catch(()=>null):null;
    return jsonResponse(req,{matches:[],accountSupport:"orders",...(order?{order}: {})});
   }

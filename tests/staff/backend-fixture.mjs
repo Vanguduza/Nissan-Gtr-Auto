@@ -149,6 +149,7 @@ const server = createServer(async (req, res) => {
   }
   if (url.pathname === "/functions/v1/storefront-assistant") {
     if (user?.name !== "customer") return send({ error: "authentication required" }, 401);
+    if (body.query === "I want to return this part") return send({ matches: [], accountSupport: "returns" });
     return send({
       matches: [], accountSupport: "orders",
       ...(typeof body.query === "string" && body.query.includes(journalId) ? { order: { id: journalId, status: "Dispatched" } } : {}),
