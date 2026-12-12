@@ -30,6 +30,10 @@ public final class LiveStorefrontApi: StorefrontApi {
         public static let markChatThreadRead = "mark_chat_thread_read"
         public static let chatUnreadCount = "chat_unread_count"
         public static let getMyWhatsAppLink = "get_my_gtr_waha_customer_link"
+        static let canStartWhatsAppLink = "can_start_gtr_waha_customer_link"
+        static let startWhatsAppLink = "start_gtr_waha_customer_link"
+        static let confirmWhatsAppLink = "confirm_gtr_waha_customer_link"
+        static let revokeWhatsAppLink = "revoke_my_gtr_waha_customer_link"
         public static let listMyWhatsAppMessages = "list_my_gtr_waha_conversation"
         public static let getDeliveryTrackPoint = "get_delivery_track_point"
         public static let addCustomerWishlistItem = "add_customer_wishlist_item"
@@ -484,8 +488,29 @@ public final class LiveStorefrontApi: StorefrontApi {
     }
 
     public func hasVerifiedWhatsAppLink() async throws -> Bool {
-        let links: [WhatsAppLinkRow] = try await client.rpcDecodeArrayAllowEmpty(RpcName.getMyWhatsAppLink)
-        return links.contains { $0.state == "linked" }
+        try await whatsappCustomerLink()?.state == "linked"
+    }
+
+    public func whatsappCustomerLink() async throws -> WhatsAppCustomerLink? {
+        let rows: [WhatsAppCustomerLink] = try await client.rpcDecodeArrayAllowEmpty(RpcName.getMyWhatsAppLink)
+        return rows.first
+    }
+
+    public func canStartWhatsAppLink() async throws -> Bool {
+        try await client.rpcDecode(RpcName.canStartWhatsAppLink, body: [:])
+    }
+
+    public func startWhatsAppLink() async throws -> WhatsAppLinkChallenge? {
+        let rows: [WhatsAppLinkChallenge] = try await client.rpcDecodeArrayAllowEmpty(RpcName.startWhatsAppLink)
+        return rows.first
+    }
+
+    public func confirmWhatsAppLink(expiresAt: String) async throws -> Bool {
+        try await client.rpcDecode(RpcName.confirmWhatsAppLink, body: ["p_challenge_expires_at": expiresAt])
+    }
+
+    public func revokeWhatsAppLink() async throws -> Bool {
+        try await client.rpcDecode(RpcName.revokeWhatsAppLink, body: [:])
     }
 
     public func listVerifiedWhatsAppMessages() async throws -> [WhatsAppHistoryMessage] {
@@ -1957,10 +1982,6 @@ private struct ChatThreadRow: Decodable {
         if let s = try c.decodeIfPresent(String.self, forKey: key) { return UUID(uuidString: s) }
         return nil
     }
-}
-
-private struct WhatsAppLinkRow: Decodable {
-    let state: String
 }
 
 private struct ChatMessageRow: Decodable {

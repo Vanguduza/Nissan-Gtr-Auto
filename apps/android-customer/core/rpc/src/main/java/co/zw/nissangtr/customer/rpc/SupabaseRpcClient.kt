@@ -567,9 +567,27 @@ class SupabaseRpcClient(
             .map { it.toModel() }
 
     override suspend fun hasVerifiedWhatsAppLink(): Boolean =
+        whatsappCustomerLink()?.state == "linked"
+
+    override suspend fun whatsappCustomerLink(): WhatsAppCustomerLink? =
         client.postgrest.rpc(RpcNames.GET_MY_WHATSAPP_LINK, buildJsonObject {})
             .decodeList<WhatsAppLinkRow>()
-            .any { it.state == "linked" }
+            .firstOrNull()?.let { WhatsAppCustomerLink(it.state, it.contactSuffix, it.expiresAt) }
+
+    override suspend fun canStartWhatsAppLink(): Boolean =
+        client.postgrest.rpc(RpcNames.CAN_START_WHATSAPP_LINK).decodeAs<Boolean>()
+
+    override suspend fun startWhatsAppLink(): String? =
+        client.postgrest.rpc(RpcNames.START_WHATSAPP_LINK)
+            .decodeList<WhatsAppLinkChallengeRow>().firstOrNull()?.code
+
+    override suspend fun confirmWhatsAppLink(expiresAt: String): Boolean =
+        client.postgrest.rpc(RpcNames.CONFIRM_WHATSAPP_LINK, buildJsonObject {
+            put("p_challenge_expires_at", expiresAt)
+        }).decodeAs<Boolean>()
+
+    override suspend fun revokeWhatsAppLink(): Boolean =
+        client.postgrest.rpc(RpcNames.REVOKE_WHATSAPP_LINK).decodeAs<Boolean>()
 
     override suspend fun listVerifiedWhatsAppMessages(): List<WhatsAppHistoryMessage> =
         client.postgrest.rpc(RpcNames.LIST_MY_WHATSAPP_MESSAGES, buildJsonObject { put("p_limit", 25) })
@@ -1135,6 +1153,9 @@ private data class WhatsAppLinkRow(
     @SerialName("contact_suffix") val contactSuffix: String? = null,
     @SerialName("expires_at") val expiresAt: String? = null,
 )
+
+@Serializable
+private data class WhatsAppLinkChallengeRow(val code: String)
 
 @Serializable
 private data class WhatsAppHistoryRow(

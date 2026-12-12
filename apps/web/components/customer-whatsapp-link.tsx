@@ -242,7 +242,7 @@ export function CustomerWhatsAppLink() {
       )}
       {history && (
         <div className={styles.whatsappLinkHistory}>
-          <h3>Messages you sent after linking</h3>
+          <h3>Messages and replies after linking</h3>
           {history.length === 0
             ? <p className={styles.muted}>No recent WhatsApp messages.</p>
             : (

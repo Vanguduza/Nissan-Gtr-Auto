@@ -372,6 +372,24 @@ public struct ChatThread: Identifiable, Sendable, Equatable {
     }
 }
 
+public struct WhatsAppCustomerLink: Decodable, Sendable {
+    public let state: String
+    public let contactSuffix: String?
+    public let expiresAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case state
+        case contactSuffix = "contact_suffix"
+        case expiresAt = "expires_at"
+    }
+}
+
+public struct WhatsAppLinkChallenge: Decodable, Sendable {
+    public let code: String
+
+    enum CodingKeys: String, CodingKey { case code }
+}
+
 public struct WhatsAppHistoryMessage: Decodable, Sendable, Equatable {
     public let receivedAt: Date
     public let text: String

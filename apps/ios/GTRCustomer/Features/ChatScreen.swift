@@ -9,7 +9,12 @@ struct ChatScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var threads: [ChatThread] = []
     @State private var unread = 0
-    @State private var whatsappLinked = false
+    @State private var whatsappLink: WhatsAppCustomerLink?
+    @State private var whatsappLinkAvailable = false
+    @State private var whatsappChallenge: String?
+    @State private var whatsappLinkBusy = false
+    @State private var whatsappLinkRevision = 0
+    private var whatsappLinked: Bool { whatsappLink?.state == "linked" }
     @State private var whatsappMessages: [WhatsAppHistoryMessage]?
     @State private var whatsappLoading = false
     @State private var kind: ChatThreadKind = .support
@@ -39,6 +44,8 @@ struct ChatScreen: View {
                 }
             }
 
+            if whatsappLinkAvailable || whatsappLink != nil { whatsappConnectSection }
+
             if whatsappLinked {
                 Section("WhatsApp history") {
                     Button("View recent WhatsApp messages") {
@@ -48,7 +55,7 @@ struct ChatScreen: View {
 
                     if let whatsappMessages {
                         Text(whatsappMessages.isEmpty
-                             ? "No recent WhatsApp messages." : "Messages you sent after linking")
+                             ? "No recent WhatsApp messages." : "Messages and replies after linking")
                             .font(GTRType.body(.subheadline))
                         ForEach(Array(whatsappMessages.enumerated()), id: \.offset) { _, message in
                             VStack(alignment: .leading, spacing: 4) {
@@ -141,6 +148,39 @@ struct ChatScreen: View {
         }
     }
 
+    private var whatsappConnectSection: some View {
+        Section("Connect WhatsApp") {
+            if whatsappLinked, let suffix = whatsappLink?.contactSuffix {
+                Text("Linked WhatsApp contact ending \(suffix).")
+            }
+            if whatsappLink?.state == "relink_required" {
+                Text("Remove this link before connecting WhatsApp again.")
+            }
+            if let code = whatsappChallenge, whatsappLink?.state == "awaiting_whatsapp" {
+                Text("Send this code in your GTR Auto WhatsApp conversation. It expires after 15 minutes.")
+                Text(code).textSelection(.enabled)
+            }
+            if whatsappLink?.state == "awaiting_whatsapp" {
+                Button("Check WhatsApp") { Task { await updateWhatsAppLink(.check) } }
+            }
+            if whatsappLink?.state == "awaiting_confirmation",
+               let suffix = whatsappLink?.contactSuffix {
+                Text("WhatsApp contact ending \(suffix) has been verified.")
+                Button("Confirm WhatsApp link") { Task { await updateWhatsAppLink(.confirm) } }
+            }
+            if whatsappLinkAvailable && whatsappChallenge == nil &&
+                whatsappLink?.state != "awaiting_confirmation" {
+                Button("Create WhatsApp link code") { Task { await updateWhatsAppLink(.start) } }
+            }
+            if whatsappLink != nil {
+                Button("Remove WhatsApp link", role: .destructive) {
+                    Task { await updateWhatsAppLink(.remove) }
+                }
+            }
+        }
+        .disabled(whatsappLinkBusy || whatsappLoading)
+    }
+
     private var whatsappURL: URL {
         let text = "Hi GTR Auto — I need a parts counter check"
         var components = URLComponents()
@@ -154,7 +194,9 @@ struct ChatScreen: View {
     private func refresh() async {
         busy = true
         defer { busy = false }
-        async let link = session.api.hasVerifiedWhatsAppLink()
+        let linkRevision = whatsappLinkRevision
+        async let linked = session.api.whatsappCustomerLink()
+        async let availability = session.api.canStartWhatsAppLink()
         do {
             async let list = session.api.listChatThreads()
             async let count = session.api.chatUnreadCount(threadId: nil)
@@ -164,16 +206,21 @@ struct ChatScreen: View {
         } catch {
             status = error.localizedDescription
         }
-        whatsappLinked = (try? await link) ?? false
+        let nextLink = try? await linked
+        let nextAvailability = (try? await availability) ?? false
+        guard linkRevision == whatsappLinkRevision, !whatsappLinkBusy else { return }
+        whatsappLink = nextLink
+        whatsappLinkAvailable = nextAvailability
+        if whatsappLink?.state != "awaiting_whatsapp" { whatsappChallenge = nil }
         if !whatsappLinked { whatsappMessages = nil }
     }
 
     private func loadWhatsAppHistory() async {
-        guard whatsappLinked, !whatsappLoading else { return }
+        guard whatsappLinked, !whatsappLoading, !whatsappLinkBusy else { return }
         whatsappLoading = true
         defer { whatsappLoading = false }
         do {
-            whatsappLinked = try await session.api.hasVerifiedWhatsAppLink()
+            whatsappLink = try await session.api.whatsappCustomerLink()
             guard whatsappLinked else {
                 whatsappMessages = nil
                 return
@@ -185,6 +232,44 @@ struct ChatScreen: View {
         } catch {
             whatsappMessages = nil
             status = "Recent WhatsApp messages are unavailable."
+        }
+    }
+
+    private enum WhatsAppLinkAction { case start, check, confirm, remove }
+
+    private func updateWhatsAppLink(_ action: WhatsAppLinkAction) async {
+        guard !whatsappLinkBusy, !whatsappLoading else { return }
+        whatsappLinkBusy = true
+        whatsappLinkRevision += 1
+        defer { whatsappLinkBusy = false }
+        status = nil
+        do {
+            switch action {
+            case .start:
+                whatsappChallenge = try await session.api.startWhatsAppLink()?.code
+                if whatsappChallenge == nil { status = "A WhatsApp link code is unavailable." }
+            case .check:
+                break
+            case .confirm:
+                guard let expiresAt = whatsappLink?.expiresAt else { return }
+                let confirmed = try await session.api.confirmWhatsAppLink(expiresAt: expiresAt)
+                if !confirmed {
+                    status = "This WhatsApp link could not be confirmed."
+                }
+            case .remove:
+                let revoked = try await session.api.revokeWhatsAppLink()
+                if !revoked {
+                    status = "The WhatsApp link could not be removed."
+                }
+            }
+            whatsappLink = try await session.api.whatsappCustomerLink()
+            whatsappLinkAvailable = (try? await session.api.canStartWhatsAppLink()) ?? false
+            if whatsappLink?.state != "awaiting_whatsapp" { whatsappChallenge = nil }
+            if !whatsappLinked { whatsappMessages = nil }
+        } catch is CancellationError {
+            return
+        } catch {
+            status = "WhatsApp linking is unavailable."
         }
     }
 

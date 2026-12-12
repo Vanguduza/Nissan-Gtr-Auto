@@ -80,7 +80,8 @@ for migration in \
   20261211114900_waha_serialize_hold_admission.sql \
   20261211115100_waha_attachment_triage.sql \
   20261212101500_waha_catalogue_coverage.sql \
-  20261212104500_waha_linked_staff_threads.sql
+  20261212104500_waha_linked_staff_threads.sql \
+  20261212105300_waha_link_availability.sql
 do
   sql < "supabase/migrations/$migration"
 done

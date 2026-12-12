@@ -175,6 +175,12 @@ interface RpcClient {
     suspend fun listChatThreads(): List<ChatThread>
 
     /** Optional verified WhatsApp history; older servers and local fakes may omit it. */
+    suspend fun whatsappCustomerLink(): WhatsAppCustomerLink? = null
+    suspend fun canStartWhatsAppLink(): Boolean = false
+    suspend fun startWhatsAppLink(): String? = null
+    suspend fun confirmWhatsAppLink(expiresAt: String): Boolean = false
+    suspend fun revokeWhatsAppLink(): Boolean = false
+
     suspend fun hasVerifiedWhatsAppLink(): Boolean = false
 
     suspend fun listVerifiedWhatsAppMessages(): List<WhatsAppHistoryMessage> = emptyList()

@@ -254,6 +254,11 @@ try {
   const startLink = () => rpc("start_gtr_waha_customer_link", {}, customer);
   const linkStatus = (identity = customer) =>
     rpc("get_my_gtr_waha_customer_link", {}, identity);
+  equal(
+    "verified first-party client can start a link",
+    await rpc("can_start_gtr_waha_customer_link", {}, customer),
+    true,
+  );
   const [challenge] = await startLink();
   equal(
     "verified customer can start a WhatsApp challenge",
@@ -351,6 +356,11 @@ try {
     false,
   );
   equal("owner confirms the exact challenge", await confirmLink(), true);
+  equal(
+    "a linked customer is not offered a replacement challenge",
+    await rpc("can_start_gtr_waha_customer_link", {}, customer),
+    false,
+  );
   equal(
     "identical confirmation retry returns the current link",
     await confirmLink(),

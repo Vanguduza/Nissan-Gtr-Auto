@@ -44,6 +44,10 @@ object RpcNames {
     const val MARK_CHAT_THREAD_READ = "mark_chat_thread_read"
     const val CHAT_UNREAD_COUNT = "chat_unread_count"
     const val GET_MY_WHATSAPP_LINK = "get_my_gtr_waha_customer_link"
+    const val CAN_START_WHATSAPP_LINK = "can_start_gtr_waha_customer_link"
+    const val START_WHATSAPP_LINK = "start_gtr_waha_customer_link"
+    const val CONFIRM_WHATSAPP_LINK = "confirm_gtr_waha_customer_link"
+    const val REVOKE_WHATSAPP_LINK = "revoke_my_gtr_waha_customer_link"
     const val LIST_MY_WHATSAPP_MESSAGES = "list_my_gtr_waha_conversation"
 
     /**
