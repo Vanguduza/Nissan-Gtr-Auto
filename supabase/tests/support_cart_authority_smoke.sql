@@ -13,6 +13,7 @@ DECLARE
   action uuid:=gen_random_uuid();
   line uuid;
   quote uuid;
+  pdf_data jsonb;
   validity date := current_date + 7;
 BEGIN
   INSERT INTO auth.users (
@@ -70,7 +71,7 @@ BEGIN
 
   PERFORM set_config('request.jwt.claim.sub',fixture_admin::text,true);
   PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',fixture_admin)::text,true);
-  quote:=public.create_pos_quotation_from_cart(cart,validity,NULL);
+  quote:=public.create_pos_quotation_from_cart(cart,validity,'PRIVATE-QUOTE-NOTE');
   IF NOT EXISTS (
     SELECT 1 FROM public.pos_quotations q
     JOIN public.pos_carts c ON c.id=q.source_cart_id
@@ -87,7 +88,24 @@ BEGIN
          AND ql.qty_base=cl.qty_base AND ql.unit_price=cl.unit_price AND ql.line_total=cl.line_total
      )
   THEN RAISE EXCEPTION 'Staff quotation did not preserve the verified cart line'; END IF;
-  RAISE NOTICE 'support cart remained open and staff issued one owner-bound quotation';
+  pdf_data := public.get_pos_quotation_document(quote);
+  IF pdf_data->>'validUntil' IS DISTINCT FROM validity::text
+      OR pdf_data->>'currency' IS DISTINCT FROM 'USD'
+      OR pdf_data->>'total' IS DISTINCT FROM (SELECT round(line_total,2)::text FROM public.pos_cart_lines WHERE id=line)
+      OR jsonb_array_length(pdf_data->'lines') <> 1
+      OR pdf_data->'lines'->0->>'quantity' IS DISTINCT FROM '1'
+      OR pdf_data::text LIKE '%PRIVATE-QUOTE-NOTE%'
+  THEN RAISE EXCEPTION 'Quotation PDF projection lost authoritative values or exposed private notes'; END IF;
+
+  PERFORM set_config('request.jwt.claim.sub',owner_id::text,true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',owner_id)::text,true);
+  BEGIN
+    PERFORM public.get_pos_quotation_document(quote);
+    RAISE EXCEPTION 'smoke fail: customer resolved the staff quotation document';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+  RAISE NOTICE 'support cart remained open, staff issued one quotation and its PDF data stayed staff-only';
 
 END $$;
 ROLLBACK;

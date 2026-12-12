@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { PDFDict, PDFDocument, PDFName } from "npm:pdf-lib@1.17.1";
-import { buildIdCardPdf, mmToPt } from "./branded_docs_pdf.ts";
+import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream } from "npm:pdf-lib@1.17.1";
+import { buildIdCardPdf, buildQuotationPdf, mmToPt } from "./branded_docs_pdf.ts";
 import { brandedLogoBytes } from "./branded_logo.ts";
 
 const card = {
@@ -33,4 +33,32 @@ Deno.test("employee card embeds authorized image bytes without a remote fetch", 
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+Deno.test("quotation PDF preserves exact SQL totals across pages", async () => {
+  const pdf = await PDFDocument.load(await buildQuotationPdf({
+    number: "QT-123",
+    currency: "USD",
+    issuedOn: "2026-12-12",
+    validUntil: "2026-12-19",
+    status: "issued",
+    customer: "Fixture parts customer",
+    total: "125.00",
+    lines: Array.from({ length: 50 }, (_, index) => ({
+      description: "Wheel bearing " + (index + 1),
+      quantity: "1",
+      unitPrice: "2.50",
+      amount: "2.50",
+    })),
+  }));
+  assert.equal(pdf.getTitle(), "Quotation QT-123");
+  assert.equal(pdf.getPageCount(), 2);
+  const lastPage = pdf.getPages().at(-1)!;
+  const contents = pdf.context.lookup(lastPage.node.Contents(), PDFArray);
+  const commands = new TextDecoder().decode(
+    decodePDFRawStream(contents.lookup(0, PDFRawStream)).decode(),
+  );
+  const encoded = [...new TextEncoder().encode("Total USD 125.00")]
+    .map((byte) => byte.toString(16).padStart(2, "0")).join("").toUpperCase();
+  assert.ok(commands.includes("<" + encoded + "> Tj"));
 });

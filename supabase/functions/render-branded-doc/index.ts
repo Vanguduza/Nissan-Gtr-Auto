@@ -1,9 +1,9 @@
 /**
- * Render branded PDFs (statement / payslip / ID / business card).
+ * Render branded PDFs for quotations, statements, payslips, IDs and business cards.
  * Staff JWT required. Tax-agnostic — no ZIMRA / fiscal QR.
  *
  * Page sizes (pdf-lib pt via mmToPt in branded_docs_pdf):
- * - statement / payslip: A4
+ * - quotation / statement / payslip: A4
  * - id_card: CR80 85.6×54 mm
  * - business_card: 90×50 mm
  *
@@ -16,10 +16,12 @@ import {
   buildBusinessCardPdf,
   buildIdCardPdf,
   buildPayslipPdf,
+  buildQuotationPdf,
   buildStatementPdf,
+  type BrandedQuotationPdfInput,
 } from "../_shared/branded_docs_pdf.ts";
 
-type Kind = "statement" | "payslip" | "id_card" | "business_card";
+type Kind = "quotation" | "statement" | "payslip" | "id_card" | "business_card";
 
 Deno.serve(async (req) => {
   const cors = corsHeaders(req);
@@ -67,7 +69,21 @@ Deno.serve(async (req) => {
   let bytes: Uint8Array;
 
   try {
-    if (kind === "statement") {
+    if (kind === "quotation") {
+      const id = body.quotationId;
+      if (typeof id !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) {
+        return jsonResponse({ error: "quotation ID required" }, 400, cors);
+      }
+      const { data: quotation, error } = await userClient.rpc("get_pos_quotation_document", {
+        p_quotation_id: id,
+      });
+      if (error?.code === "42501") {
+        return jsonResponse({ error: "quotation permission required" }, 403, cors);
+      }
+      if (error) return jsonResponse({ error: "quotation lookup failed" }, 503, cors);
+      if (!quotation?.lines?.length) return jsonResponse({ error: "quotation unavailable" }, 404, cors);
+      bytes = await buildQuotationPdf(quotation as BrandedQuotationPdfInput);
+    } else if (kind === "statement") {
       bytes = await buildStatementPdf({
         storeName: String(body.storeName ?? "Nissan GTR Auto"),
         storeCode: (body.storeCode as string) ?? null,
@@ -156,7 +172,7 @@ Deno.serve(async (req) => {
       });
     } else {
       return jsonResponse(
-        { error: "kind must be statement|payslip|id_card|business_card" },
+        { error: "kind must be quotation|statement|payslip|id_card|business_card" },
         400,
         cors,
       );
@@ -171,6 +187,7 @@ Deno.serve(async (req) => {
     headers: {
       ...cors,
       "Content-Type": "application/pdf",
+      "Cache-Control": "private, no-store",
       "Content-Disposition": `attachment; filename="gtr-${kind}.pdf"`,
     },
   });
