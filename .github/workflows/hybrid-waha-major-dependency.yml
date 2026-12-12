@@ -55,6 +55,50 @@ jobs:
               assert versions == {wanted}, (name, versions)
           PY
           python3 services/whatsapp-runtime-profile/check_package_advisories.py trial-node.json --enrich > trial-advisories.json
+      - name: Generate SPDX for the exact trial image
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
+        with:
+          image: docker:gtr-waha-major-trial:fixture
+          syft-version: v1.57.2
+          format: spdx-json
+          output-file: trial-image.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+          dependency-snapshot: false
+      - name: Verify package inventories are present in the SBOM
+        run: |
+          python3 - <<'PY'
+          import json
+          with open("trial-image.spdx.json") as source:
+              bom = json.load(source)
+          assert bom["spdxVersion"].startswith("SPDX-2.")
+          purls = {
+              ref["referenceLocator"].split("?",1)[0]
+              for package in bom["packages"]
+              for ref in package.get("externalRefs", [])
+              if ref["referenceType"] == "purl"
+          }
+          assert {"pkg:npm/mongodb@7.8.0", "pkg:npm/tar@7.5.19"} <= purls
+          assert any(purl.startswith("pkg:deb/debian/") for purl in purls)
+          assert any(purl.startswith("pkg:golang/") for purl in purls)
+          PY
+          sha256sum trial-image.spdx.json > trial-image.spdx.json.sha256
+      - name: Export the offline-qualified image and hash
+        run: |
+          set -o pipefail
+          docker save "$GTR_WAHA_LOCAL_IMAGE" | gzip -1 > waha-major-arm64-experimental.tar.gz
+          sha256sum waha-major-arm64-experimental.tar.gz > waha-major-arm64-experimental.tar.gz.sha256
+      - name: Retain the experimental installation archive
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: waha-major-arm64-experimental
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            waha-major-arm64-experimental.tar.gz
+            waha-major-arm64-experimental.tar.gz.sha256
+            trial-image.txt
       - name: Retain experiment evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -62,5 +106,44 @@ jobs:
           name: waha-major-dependency-trial
           path: trial-*
       - name: Remove isolated runtime
+        if: always()
+        run: docker compose -f services/whatsapp-runtime-profile/compose.offline.yml down --volumes
+
+  import-offline:
+    needs: unlinked-arm64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    env:
+      GTR_WAHA_OFFLINE_API_KEY: gtr-major-import-fixture-only
+      GTR_WAHA_LOCAL_IMAGE: gtr-waha-major-trial:fixture
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: waha-major-arm64-experimental
+      - name: Verify digest and imported image identity
+        run: |
+          sha256sum --check waha-major-arm64-experimental.tar.gz.sha256
+          docker load --input waha-major-arm64-experimental.tar.gz
+          docker image inspect "$GTR_WAHA_LOCAL_IMAGE" --format '{{.Id}} {{.Os}}/{{.Architecture}} {{.Size}}' > imported-image.txt
+          cmp trial-image.txt imported-image.txt
+      - name: Authenticate the independently imported unlinked runtime
+        run: |
+          compose=services/whatsapp-runtime-profile/compose.offline.yml
+          docker compose -f "$compose" up -d
+          docker compose -f "$compose" exec -T waha node < services/whatsapp-runtime-profile/verify_waha_unlinked.cjs > imported-api.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: waha-major-arm64-import-receipt
+          path: |
+            imported-image.txt
+            imported-api.json
+            waha-major-arm64-experimental.tar.gz.sha256
+      - name: Remove imported fixture runtime
         if: always()
         run: docker compose -f services/whatsapp-runtime-profile/compose.offline.yml down --volumes
