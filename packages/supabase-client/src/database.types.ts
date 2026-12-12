@@ -12743,6 +12743,14 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: { ready: number; overdue: number; uncertain: number; reviewed_uncertain: number }[]
       }
+      get_gtr_waha_automatic_help: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      set_gtr_waha_automatic_help: {
+        Args: { p_enabled: boolean }
+        Returns: boolean
+      }
       review_gtr_waha_reply_uncertainty: {
         Args: { p_draft_id: string; p_evidence_ref: string }
         Returns: boolean
@@ -12771,6 +12779,7 @@ export type Database = {
           approved_text: string | null
           approved_at: string | null
           reply_status: string | null
+          approval_authority: string | null
         }[]
       }
       set_gtr_waha_support_ownership: {

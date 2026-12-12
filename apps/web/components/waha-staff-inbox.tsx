@@ -60,6 +60,9 @@ export function WahaStaffInbox({ repliesEnabled = false }: { repliesEnabled?: bo
   const [healthUnavailable, setHealthUnavailable] = useState(false);
   const [replyHealth, setReplyHealth] = useState<ReplyHealth>();
   const [replyHealthUnavailable, setReplyHealthUnavailable] = useState(false);
+  const [automaticHelp, setAutomaticHelp] = useState<boolean>();
+  const [automationFeedback, setAutomationFeedback] = useState("");
+
 
   useEffect(() => {
     const client = createWebClient();
@@ -71,9 +74,13 @@ export function WahaStaffInbox({ repliesEnabled = false }: { repliesEnabled?: bo
       if (request.signal.aborted) return;
       setReplyHealth(result.data?.[0]);
       setReplyHealthUnavailable(!!result.error);
+      if (canReviewUncertainty) {
+        const policy = await client.rpc("get_gtr_waha_automatic_help").abortSignal(request.signal);
+        if (!request.signal.aborted) setAutomaticHelp(policy.error ? undefined : policy.data ?? undefined);
+      }
     })();
     return () => request.abort();
-  }, [refresh, repliesEnabled, userId]);
+  }, [canReviewUncertainty, refresh, repliesEnabled, userId]);
 
   useEffect(() => {
     const client = createWebClient();
@@ -264,6 +271,25 @@ export function WahaStaffInbox({ repliesEnabled = false }: { repliesEnabled?: bo
     }
   }
 
+  async function toggleAutomaticHelp() {
+    const client = createWebClient();
+    if (!client || !canReviewUncertainty || !repliesEnabled || automaticHelp === undefined || busy) return;
+    const enabled = !automaticHelp;
+    setBusy(true);
+    setAutomationFeedback("");
+    try {
+      const result = await client.rpc("set_gtr_waha_automatic_help", { p_enabled: enabled });
+      if (result.error || !result.data) setAutomationFeedback("The automatic help setting could not be changed.");
+      else {
+        setAutomaticHelp(enabled);
+        setAutomationFeedback(enabled ? "Automatic help replies enabled." : "Automatic help replies paused.");
+      }
+      setRefresh((previous) => previous + 1);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!userId) return null;
   return (
     <section aria-label="WhatsApp support">
@@ -279,6 +305,15 @@ export function WahaStaffInbox({ repliesEnabled = false }: { repliesEnabled?: bo
           Refresh
         </button>
       </div>
+      {repliesEnabled && canReviewUncertainty && automaticHelp !== undefined && health?.enabled_accounts === 1 && (
+        <div>
+          <button type="button" className={styles.actionBtn} disabled={busy} onClick={() => void toggleAutomaticHelp()}>
+            {automaticHelp ? "Pause automatic help replies" : "Enable automatic help replies"}
+          </button>
+          <p>Applies to explicit help requests from verified linked contacts.</p>
+          {automationFeedback && <p aria-live="polite">{automationFeedback}</p>}
+        </div>
+      )}
       {replyHealth && (
         <dl className={styles.queueHealth} aria-label="WhatsApp reply queue">
           <div><dt>Replies ready to send</dt><dd>{replyHealth.ready}</dd></div>
@@ -498,7 +533,7 @@ export function WahaStaffInbox({ repliesEnabled = false }: { repliesEnabled?: bo
                           )}
                           {message.approved_at && (
                             <>
-                              <strong>Approved draft</strong>
+                              <strong>{message.approval_authority === "automatic_help" ? "Automatic help reply" : "Approved draft"}</strong>
                               <div>{message.approved_text}</div>
                               {message.reply_status && replyLabels[message.reply_status] && (
                                 <p>{replyLabels[message.reply_status]}</p>

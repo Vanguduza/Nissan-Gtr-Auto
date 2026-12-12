@@ -301,6 +301,10 @@ test("staff reviews WhatsApp drafts and controls conversation ownership", async 
   await expect(inbox.getByText("Receipts awaiting reconciliation", { exact: true })).toBeVisible();
   await expect(inbox.getByText("Expired receipt claims", { exact: true })).toBeVisible();
   await expect(inbox.getByText("Admitted receipts without an outcome", { exact: true })).toBeVisible();
+  await inbox.getByRole("button", { name: "Enable automatic help replies" }).click();
+  await expect(inbox.getByRole("button", { name: "Pause automatic help replies" })).toBeVisible();
+  await inbox.getByRole("button", { name: "Pause automatic help replies" }).click();
+  await expect(inbox.getByRole("button", { name: "Enable automatic help replies" })).toBeVisible();
   await inbox.getByLabel("Contact suffix").fill("9999");
   await inbox.getByRole("button", { name: "Search", exact: true }).click();
   await expect(inbox.getByText("No WhatsApp conversations.")).toBeVisible();

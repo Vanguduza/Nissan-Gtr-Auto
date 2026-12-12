@@ -683,7 +683,10 @@ try {
     "queued",
   );
   let providerPosts = 0;
-  const runReply = () =>
+  const runReply = (
+    expectedText = draftText,
+    providerId = "fixture-provider-reply",
+  ) =>
     runWahaReplyWorker(
       {
         origin: "https://waha.invalid",
@@ -718,13 +721,13 @@ try {
           JSON.stringify({
             session: binding.p_session,
             chatId: "650987@lid",
-            text: draftText,
+            text: expectedText,
             linkPreview: false,
             linkPreviewHighQuality: false,
           }),
         );
         providerPosts++;
-        return Response.json({ id: "fixture-provider-reply" });
+        return Response.json({ id: providerId });
       },
     );
   equal(
@@ -784,6 +787,57 @@ try {
       p_take_over: false,
     }, staff),
     toSubmit.version + 1,
+  );
+  equal(
+    "administrator enables automatic help in the isolated fixture",
+    await rpc(
+      "set_gtr_waha_automatic_help",
+      { p_enabled: true },
+      admin,
+    ),
+    true,
+  );
+  const automaticIncoming = {
+    ...linkedRequest,
+    id: "fixture-automatic-help",
+    payload: {
+      ...linkedRequest.payload,
+      id: "fixture-automatic-help",
+      body: "Help",
+      timestamp: Math.floor(Date.now() / 1000),
+    },
+  };
+  equal(
+    "signed verified contact help request enters durable inbox",
+    (await send(webhookKey, JSON.stringify(automaticIncoming))).status,
+    204,
+  );
+  const autoDrafted = await fetch(worker.address, {
+    method: "POST",
+    headers: { "X-Worker-Secret": workerKey },
+  });
+  equal(
+    "review worker stores automatic help workflow evidence",
+    (await autoDrafted.json()).status,
+    "stored",
+  );
+  const fixedHelp =
+    "Tell us what part you need, for example: Do you have an oil filter? For fitment advice or order enquiries, ask for a team member.";
+  equal(
+    "automatic help uses the same governed WAHA worker",
+    await runReply(fixedHelp, "fixture-automatic-provider-id"),
+    "submitted",
+  );
+  equal("automatic help cannot submit again", await runReply(), "empty");
+  equal("one human and one automatic synthetic submission", providerPosts, 2);
+  equal(
+    "administrator pauses the automatic fixture policy",
+    await rpc(
+      "set_gtr_waha_automatic_help",
+      { p_enabled: false },
+      admin,
+    ),
+    true,
   );
   const toRevoke = await enqueueNext("fixture-revoke-linked-reply");
   equal(

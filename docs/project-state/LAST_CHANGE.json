@@ -1,16 +1,28 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "b7feee7dbe13e1115321",
+  "change_id": "63962c5e0d3176d8104a",
   "changed_files": [
-    ".github/workflows/hybrid-waha-regression.yml"
+    "apps/web/components/waha-staff-inbox.tsx",
+    "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
+    "packages/supabase-client/src/database.types.ts",
+    "supabase/migrations/20261212111100_waha_automatic_help.sql",
+    "supabase/migrations/20261212112000_waha_automatic_help_dispatch.sql",
+    "supabase/tests/run_waha_postgrest_lifecycle.sh",
+    "supabase/tests/waha_automatic_help_contract.sql",
+    "supabase/tests/waha_edge_postgrest_lifecycle.ts",
+    "tests/staff/backend-fixture.mjs",
+    "tests/staff/staff-reconciliation.spec.ts"
   ],
-  "diff_sha256": "b7feee7dbe13e1115321ff296d69ae3ac58781372c4242b95b5b5bdf3868e659",
+  "diff_sha256": "63962c5e0d3176d8104aa9dfe91ef21f72b3a94166c54dde0327b6f6663363e0",
   "domains": [
-    "ci"
+    "backend",
+    "documentation",
+    "repository",
+    "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-12T04:29:43.680903+00:00",
+  "recorded_at_utc": "2026-12-12T09:05:43.447058+00:00",
   "schema_version": 2,
-  "source_parent": "97be574bbbf8c9209490dbaf8df784a21d8db8f5"
+  "source_parent": "8f2574d27682cec209b16b061bc04b259a1be978"
 }
