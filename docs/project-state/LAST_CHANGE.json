@@ -1,29 +1,16 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "bc50dba1bcc3785956ae",
+  "change_id": "3313cd2170e95f10c75a",
   "changed_files": [
-    "apps/web/components/parts-assistant.tsx",
-    "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
-    "packages/supabase-client/src/database.types.ts",
-    "scripts/verify-database-baseline.py",
-    "supabase/migrations/20261212113000_support_cart_prepare.sql",
-    "supabase/tests/run_waha_postgrest_lifecycle.sh",
-    "supabase/tests/support_cart_authority_smoke.sql",
-    "supabase/tests/waha_storefront_schema_fixture.sql",
-    "supabase/tests/waha_support_cart_contract.sql",
-    "tests/staff/backend-fixture.mjs",
     "tests/staff/staff-reconciliation.spec.ts"
   ],
-  "diff_sha256": "bc50dba1bcc3785956aef58a43dc79ae6edad6b5e3a2be79e39de7c0cedea2d7",
+  "diff_sha256": "3313cd2170e95f10c75a4483c4dd560043abb9810bb8e524c33edf48d92ed3bd",
   "domains": [
-    "backend",
-    "documentation",
-    "repository",
-    "web"
+    "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-12T09:18:40.550073+00:00",
+  "recorded_at_utc": "2026-12-12T09:27:24.230015+00:00",
   "schema_version": 2,
-  "source_parent": "0effa04cd173fc25a422da660cf020d06e8ba826"
+  "source_parent": "ff9212de4789d01721b922b7450a52d413d298fe"
 }

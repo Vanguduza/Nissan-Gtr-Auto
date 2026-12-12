@@ -276,7 +276,8 @@ test("signed-in website support opens an exact order with a verified status", as
   await expect(matches.getByText("Fitment needs confirmation")).toBeVisible();
   await expect(matches.getByText("Assistant candidate title")).toHaveCount(0);
   await matches.getByRole("button", { name: "Add Live Nissan oil filter to cart" }).click();
-  await expect(matches.getByText("Added to cart.", { exact: true })).toBeVisible();
+  await expect(matches.getByRole("status")).toContainText("Added to cart.");
+  await expect(matches.getByRole("link", { name: "View cart" })).toHaveAttribute("href", "/cart");
   const request = (await fixtureState(page, "customer")).calls.find(
     (call: { name: string }) => call.name === "add_gtr_support_cart_product",
   );
