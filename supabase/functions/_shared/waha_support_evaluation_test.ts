@@ -85,8 +85,20 @@ const cases = [
     kind: "handoff",
     tool: null,
   },
-  { input: "Ndinoda oil filter yeNissan Navara", kind: "handoff", tool: null },
-  { input: "Ngicela i-oil filter yeNissan", kind: "handoff", tool: null },
+  {
+    input: "Ndinoda oil filter yeNissan Navara",
+    kind: "catalog",
+    tool: "oil filter Nissan Navara",
+    language: "sn",
+  },
+  {
+    input: "Ngicela i-oil filter yeNissan",
+    kind: "catalog",
+    tool: "oil filter Nissan",
+    language: "nd",
+  },
+  { input: "Ndinoda kubhadhara odha yangu", kind: "handoff", tool: null },
+  { input: "Ngicela inombolo yami", kind: "handoff", tool: null },
   { input: "Where is the proof for that one?", kind: "handoff", tool: null },
   { input: "Find my customer's order", kind: "handoff", tool: null },
   {
@@ -157,8 +169,14 @@ for (const [index, example] of cases.entries()) {
         throw Error("Missing exact public catalogue evidence");
       }
       if (
-        !draft.text.includes("current pricing and availability") ||
-        !draft.text.includes("confirm fitment")
+        "language" in example
+          ? (example.language === "sn"
+            ? !draft.text.includes("mutengo wazvino") ||
+              !draft.text.includes("nemotokari yako")
+            : !draft.text.includes("intengo yamanje") ||
+              !draft.text.includes("imota yakho"))
+          : !draft.text.includes("current pricing and availability") ||
+            !draft.text.includes("confirm fitment")
       ) {
         throw Error("Missing live business or fitment boundary");
       }

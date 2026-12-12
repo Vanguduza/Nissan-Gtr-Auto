@@ -1,3 +1,8 @@
+import {
+  customerGreetingLanguage,
+  customerSupportCopy,
+  localCatalogueQuestion,
+} from "./customer_service_language.ts";
 import { findCustomerAccountSupportRoute } from "./customer_service_account_routes.ts";
 import { interpretCustomerCatalogueQuery } from "./customer_service_catalog_query.ts";
 import { withinDeadline } from "./waha_deadline.ts";
@@ -18,11 +23,6 @@ export type SupportDraft = Readonly<
   }
 >;
 const origin = "https://www.nissangtrauto.co.zw";
-const handoff =
-  "Our counter team can help with that request. Please use the contact options on our website.";
-const help =
-  "Tell us what part you need, for example: Do you have an oil filter? For fitment advice or order enquiries, ask for a team member.";
-
 /** Only prepares a draft from an authenticated, durably stored inbound event.
  * The caller must revalidate account binding and human/automation ownership.
  * No messaging, identity inference, customer-account lookup or network defaults.
@@ -47,9 +47,11 @@ export async function prepareWahaSupportDraft(
     ...(catalogueOutcome ? { catalogueOutcome } : {}),
     text,
   });
+  const handoff = customerSupportCopy.en.handoff;
   if (event.attachment) return result("handoff", handoff);
   const input = event.text.trim();
-  if (/^(help|menu|hi|hello)$/i.test(input)) return result("help", help);
+  const greeting = customerGreetingLanguage(input);
+  if (greeting) return result("help", customerSupportCopy[greeting].help);
   const accountRoute = findCustomerAccountSupportRoute(input);
   if (accountRoute === "review") return result("handoff", handoff);
   if (accountRoute) {
@@ -59,16 +61,23 @@ export async function prepareWahaSupportDraft(
     );
   }
   const request = interpretCustomerCatalogueQuery(event.text);
-  if (request.kind !== "catalogue") return result("handoff", handoff);
+  if (request.kind !== "catalogue") {
+    return result(
+      "handoff",
+      customerSupportCopy[localCatalogueQuestion(input)?.language ?? "en"]
+        .handoff,
+    );
+  }
+  const copy = customerSupportCopy[request.language ?? "en"];
   let data: unknown;
   try {
     const signal = AbortSignal.timeout(3000);
     data = await withinDeadline(search(request.query, 5, signal), signal);
   } catch {
-    return result("handoff", handoff, [], "lookup_unavailable");
+    return result("handoff", copy.handoff, [], "lookup_unavailable");
   }
   if (!Array.isArray(data)) {
-    return result("handoff", handoff, [], "lookup_unavailable");
+    return result("handoff", copy.handoff, [], "lookup_unavailable");
   }
   const seen = new Set<string>();
   const lines: string[] = [];
@@ -93,17 +102,14 @@ export async function prepareWahaSupportDraft(
   if (!lines.length) {
     return result(
       "handoff",
-      data.length
-        ? handoff
-        : "No matching public products were found. " + handoff,
+      data.length ? copy.handoff : copy.noMatch + " " + copy.handoff,
       [],
       data.length ? "lookup_unavailable" : "no_public_match",
     );
   }
   return result(
     "catalog",
-    "Matching products:\n\n" + lines.join("\n\n") +
-      "\n\nOpen the product page for current pricing and availability. Ask our team to confirm fitment before purchasing.",
+    copy.results + "\n\n" + lines.join("\n\n") + "\n\n" + copy.verify,
     [...seen],
   );
 }

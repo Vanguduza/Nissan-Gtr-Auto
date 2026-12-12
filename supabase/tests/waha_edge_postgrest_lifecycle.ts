@@ -816,6 +816,13 @@ try {
     return (await response.json()).matches;
   };
   const suggestions = await suggest("Do you stock an oil filter?");
+  for (const query of ["Mune oil filter here?", "Ngicela i-oil filter"]) {
+    equal(
+      "localized storefront enquiry resolves the same live product",
+      (await suggest(query))[0]?.id,
+      publicProducts[0].stock_item_id,
+    );
+  }
   equal(
     "storefront natural-language suggestion shares the live public product",
     JSON.stringify(suggestions.map((product: { id: string }) => product.id)),

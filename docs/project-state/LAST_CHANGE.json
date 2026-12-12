@@ -1,23 +1,20 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "05a7b733debe4f52e9dd",
+  "change_id": "ce6562c9eb3657335b3f",
   "changed_files": [
-    ".github/workflows/payment-security.yml",
-    "scripts/verify-database-baseline.py",
-    "supabase/functions/_shared/paynow_express_protocol.ts",
-    "supabase/functions/_shared/paynow_express_protocol_test.ts",
-    "supabase/migrations/20261211180000_commerce_expiry_provider_guard.sql",
-    "supabase/tests/commerce_expiry_provider_guard_smoke.sql"
+    "supabase/functions/_shared/customer_service_catalog_query.ts",
+    "supabase/functions/_shared/customer_service_language.ts",
+    "supabase/functions/_shared/waha_support_draft.ts",
+    "supabase/functions/_shared/waha_support_evaluation_test.ts",
+    "supabase/tests/waha_edge_postgrest_lifecycle.ts"
   ],
-  "diff_sha256": "05a7b733debe4f52e9ddf86c64d333709635bde5839a810baea473c037a4af5d",
+  "diff_sha256": "ce6562c9eb3657335b3f113ba7f538d2fd5836e428ca9454ff1e0c20d3008e9c",
   "domains": [
-    "backend",
-    "ci",
-    "repository"
+    "backend"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-12T03:53:50.381447+00:00",
+  "recorded_at_utc": "2026-12-12T03:59:43.844840+00:00",
   "schema_version": 2,
-  "source_parent": "a0cdf7a5bbb891d61c3c0ca3916ceee8fe2d9482"
+  "source_parent": "10e60b1528ecf2f2bec433f31ca7189721d29024"
 }
