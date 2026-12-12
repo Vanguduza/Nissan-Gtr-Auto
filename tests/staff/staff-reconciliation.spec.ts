@@ -275,6 +275,16 @@ test("signed-in website support opens an exact order with a verified status", as
   await expect(matches.getByText(/12\.50 at last check/)).toBeVisible();
   await expect(matches.getByText("Fitment needs confirmation")).toBeVisible();
   await expect(matches.getByText("Assistant candidate title")).toHaveCount(0);
+  await matches.getByRole("button", { name: "Add Live Nissan oil filter to cart" }).click();
+  await expect(matches.getByText("Added to cart.", { exact: true })).toBeVisible();
+  const request = (await fixtureState(page, "customer")).calls.find(
+    (call: { name: string }) => call.name === "add_gtr_support_cart_product",
+  );
+  expect(request.args).toMatchObject({
+    p_cart_id: "30000000-0000-4000-8000-000000000001",
+    p_product_id: "50000000-0000-4000-8000-000000000001",
+  });
+  expect(request.args.p_request_id).toMatch(/^[0-9a-f-]{36}$/);
 });
 
 test("verified customer explicitly links and removes a WhatsApp contact", async ({ page }) => {

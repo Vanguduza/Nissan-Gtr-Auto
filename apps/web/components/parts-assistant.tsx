@@ -1,14 +1,62 @@
 "use client";
 import Link from "next/link";
-import {useState} from "react";
+import {useRef,useState} from "react";
 import {loadCustomerVehicle} from "@/lib/customer-vehicle-session";
 import {createWebClient} from "@/lib/supabase";
 import {loadPublicProduct} from "@/lib/public-storefront";
-import {formatMoney} from "@/lib/customer-storefront";
+import {ensureOpenCart,formatMoney} from "@/lib/customer-storefront";
 import type {CatalogProduct} from "@/lib/catalog-product";
 import styles from "@/app/(storefront)/parts-assistant/assistant.module.css";
 type Match={id:string;name:string;category:string|null;fitment?:"VERIFIED_FIT"|"FITMENT_UNRESOLVED"};
 type DisplayMatch = Match & { liveProduct?: CatalogProduct; checkedAt?: string };
+
+function AddSupportProduct({ item }: { item: CatalogProduct }) {
+ const pending = useRef(false);
+ const requestId = useRef<string | undefined>(undefined);
+ const [busy, setBusy] = useState(false);
+ const [added, setAdded] = useState(false);
+ const [error, setError] = useState(false);
+
+ async function add() {
+  if (pending.current || added) return;
+  const client = createWebClient();
+  if (!client) {
+   setError(true);
+   return;
+  }
+  pending.current = true;
+  setBusy(true);
+  setError(false);
+  try {
+   const { data } = await client.auth.getSession();
+   if (!data.session) throw Error("Customer session unavailable");
+   const cart = await ensureOpenCart(client);
+   if (!cart.ok) throw Error("Cart unavailable");
+   requestId.current ??= crypto.randomUUID();
+   const result = await client.rpc("add_gtr_support_cart_product", {
+    p_cart_id: cart.data.id, p_product_id: item.id, p_request_id: requestId.current,
+   });
+   if (result.error || !result.data) throw Error("Stock or cart unavailable");
+   setAdded(true);
+   window.dispatchEvent(new Event("gtr:cart-changed"));
+  } catch {
+   setError(true);
+  } finally {
+   pending.current = false;
+   setBusy(false);
+  }
+ }
+
+ if (added) return <p role="status">Added to cart. <Link href="/cart">View cart</Link></p>;
+ return (
+  <>
+   <button type="button" disabled={busy} onClick={() => void add()}>
+    {busy ? "Adding…" : "Add " + item.name + " to cart"}
+   </button>
+   {error && <p role="alert">The item could not be added. Check current availability and your cart.</p>}
+  </>
+ );
+}
 
 function ProductMatches({ matches }: { matches: DisplayMatch[] }) {
  return (
@@ -32,6 +80,9 @@ function ProductMatches({ matches }: { matches: DisplayMatch[] }) {
        )}
        {match.fitment === "VERIFIED_FIT" && <div>Verified fit for your selected vehicle</div>}
        {match.fitment === "FITMENT_UNRESOLVED" && <div>Fitment needs confirmation</div>}
+       {product && product.usd != null && (product.stock === "in_stock" || product.stock === "low") && (
+        <AddSupportProduct item={product} />
+       )}
       </li>
      );
     })}</ul>

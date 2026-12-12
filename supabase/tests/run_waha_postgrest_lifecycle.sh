@@ -84,7 +84,8 @@ for migration in \
   20261212105300_waha_link_availability.sql \
   20261212110100_waha_review_reply_uncertainty.sql \
   20261212111100_waha_automatic_help.sql \
-  20261212112000_waha_automatic_help_dispatch.sql
+  20261212112000_waha_automatic_help_dispatch.sql \
+  20261212113000_support_cart_prepare.sql
 do
   sql < "supabase/migrations/$migration"
 done
@@ -98,7 +99,7 @@ SQL
     supabase/migrations/20261210115429_storefront_multimodal_retrieval.sql | sql
 fi
 
-for contract in waha_event_inbox waha_receipt_route waha_customer_receipt_status waha_support_drafts waha_receipt_preference waha_linked_staff_threads waha_automatic_help; do
+for contract in waha_event_inbox waha_receipt_route waha_customer_receipt_status waha_support_drafts waha_receipt_preference waha_linked_staff_threads waha_automatic_help waha_support_cart; do
   sql < "supabase/tests/${contract}_contract.sql"
 done
 

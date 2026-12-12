@@ -20,3 +20,27 @@ INSERT INTO public.price_lists VALUES (1,'USD',true,true,'RETAIL');
 INSERT INTO public.price_list_items VALUES
   ('00000000-0000-4000-8000-000000000051',1,14),
   ('00000000-0000-4000-8000-000000000052',1,16);
+
+-- Disposable transaction fixtures for support cart preparation.
+ALTER TABLE public.stock_items ADD COLUMN base_uom_id uuid;
+UPDATE public.stock_items SET base_uom_id='00000000-0000-4000-8000-000000000085';
+CREATE TABLE private.fixture_support_cart (
+  id uuid PRIMARY KEY, actor uuid NOT NULL, added integer NOT NULL DEFAULT 0
+);
+CREATE FUNCTION public._assert_customer_owns_open_cart(p_cart_id uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM private.fixture_support_cart c WHERE c.id=p_cart_id AND c.actor=auth.uid())
+  THEN RAISE insufficient_privilege; END IF;
+END;
+$$;
+CREATE FUNCTION public.add_customer_cart_line(p_cart_id uuid,p_stock_item_id uuid,p_uom_id uuid,p_qty numeric)
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+  PERFORM public._assert_customer_owns_open_cart(p_cart_id);
+  IF p_qty<>1 OR p_uom_id<>'00000000-0000-4000-8000-000000000085'::uuid
+  THEN RAISE EXCEPTION 'Fixture received invalid quantity or unit'; END IF;
+  UPDATE private.fixture_support_cart SET added=added+1 WHERE id=p_cart_id;
+  RETURN gen_random_uuid();
+END;
+$$;

@@ -12743,6 +12743,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: { ready: number; overdue: number; uncertain: number; reviewed_uncertain: number }[]
       }
+      add_gtr_support_cart_product: {
+        Args: { p_cart_id: string; p_product_id: string; p_request_id: string }
+        Returns: string | null
+      }
       get_gtr_waha_automatic_help: {
         Args: Record<PropertyKey, never>
         Returns: boolean

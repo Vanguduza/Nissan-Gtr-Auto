@@ -172,6 +172,9 @@ const server = createServer(async (req, res) => {
     if(!reportFields[body.skill])return send({error:'unknown fixture specialist'},400);
     return send({evidence:skillEvidence(user,body),report:Object.fromEntries(reportFields[body.skill].map(key=>[key,['Review the recorded figures.']])),analysis:{version:body.skill+'-v1',scope:'Fixture specialist scope',facts:[{title:'Recorded figures',source:'Fixture specialist RPC',limit:'Selected period'}]},narrative:null,error:null,model:null});
   }
+  if (url.pathname === "/rest/v1/pos_carts" && user?.name === "customer") {
+    return send([{ id: runId, status: "open", channel: "storefront", currency: "USD" }]);
+  }
   if (url.pathname === "/rest/v1/chat_threads" && user?.name === "admin") {
     const thread = { id: linkedThreadId, customer_user_id: users.find((entry) => entry.name === "customer")?.id,
       status: "open", subject: "Earlier website parts request", kind: "support", assigned_to: null,
@@ -192,6 +195,11 @@ const server = createServer(async (req, res) => {
     const s = state.get(user.email);
     s.calls.push({ name: fn, args: body });
     if (fn === "chat_unread_count") return send(0);
+    if (fn === "add_gtr_support_cart_product") {
+      if (user.name !== "customer" || body.p_cart_id !== runId || body.p_product_id !== itemId ||
+        typeof body.p_request_id !== "string") return send(null);
+      return send(lineId);
+    }
     if (fn === "list_public_storefront_products" && body.p_id === itemId) {
       return send([{ stock_item_id: itemId, title: "Live Nissan oil filter", category: "Filters",
         qty_saleable: 5, unit_price: 12.5, currency: "USD", discount_kind: "none",
