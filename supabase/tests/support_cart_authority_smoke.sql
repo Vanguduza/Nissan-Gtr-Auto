@@ -1,4 +1,4 @@
--- Full migrated schema: prove checkout ownership and idempotency using real cart functions.
+-- Full migrated schema: prove cart authority and verify staff issuance using real POS functions.
 BEGIN;
 DO $$
 DECLARE
@@ -12,6 +12,8 @@ DECLARE
   cart uuid;
   action uuid:=gen_random_uuid();
   line uuid;
+  quote uuid;
+  validity date := current_date + 7;
 BEGIN
   INSERT INTO auth.users (
     instance_id,id,aud,role,email,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at,
@@ -49,6 +51,13 @@ BEGIN
       OR (SELECT qty_base FROM public.pos_cart_lines WHERE id=line AND cart_id=cart) IS DISTINCT FROM 1::numeric
   THEN RAISE EXCEPTION 'Owned support action failed or re-added the item'; END IF;
 
+  BEGIN
+    PERFORM public.create_pos_quotation_from_cart(cart,validity,NULL);
+    RAISE EXCEPTION 'smoke fail: customer issued a quotation from their own cart';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'sales, warehouse, or admin role required' THEN RAISE; END IF;
+  END;
+
   PERFORM set_config('request.jwt.claim.sub',peer_id::text,true);
   PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',peer_id)::text,true);
   BEGIN
@@ -58,5 +67,27 @@ BEGIN
     IF SQLERRM LIKE 'smoke fail:%' THEN RAISE; END IF;
   END;
   RAISE NOTICE 'support cart accepted exactly one owned line and denied a peer';
+
+  PERFORM set_config('request.jwt.claim.sub',fixture_admin::text,true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',fixture_admin)::text,true);
+  quote:=public.create_pos_quotation_from_cart(cart,validity,NULL);
+  IF NOT EXISTS (
+    SELECT 1 FROM public.pos_quotations q
+    JOIN public.pos_carts c ON c.id=q.source_cart_id
+    JOIN public.customers customer ON customer.id=q.customer_id
+    WHERE q.id=quote AND c.id=cart AND customer.profile_id=owner_id
+      AND q.created_by=fixture_admin AND q.status='issued'
+      AND q.valid_until=validity AND q.currency=c.currency AND c.status='open'
+  ) THEN RAISE EXCEPTION 'Staff quotation did not preserve ownership, validity, currency, or open cart'; END IF;
+  IF (SELECT count(*) FROM public.pos_quotation_lines WHERE quotation_id=quote) <> 1
+     OR NOT EXISTS (
+       SELECT 1 FROM public.pos_quotation_lines ql
+       JOIN public.pos_cart_lines cl ON cl.id=line
+       WHERE ql.quotation_id=quote AND ql.stock_item_id=product
+         AND ql.qty_base=cl.qty_base AND ql.unit_price=cl.unit_price AND ql.line_total=cl.line_total
+     )
+  THEN RAISE EXCEPTION 'Staff quotation did not preserve the verified cart line'; END IF;
+  RAISE NOTICE 'support cart remained open and staff issued one owner-bound quotation';
+
 END $$;
 ROLLBACK;
