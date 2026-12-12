@@ -15,6 +15,7 @@ type Cursor = Pick<Conversation, "id" | "last_message_at">;
 type Assignment = "all" | "mine" | "unassigned";
 type ReplyHealth = Rpcs["get_gtr_waha_staff_reply_health"]["Returns"][number];
 type QueueHealth = Rpcs["get_gtr_waha_staff_queue_health"]["Returns"][number];
+type RelatedThreads = Rpcs["list_gtr_waha_linked_staff_threads"]["Returns"];
 type Message = Rpcs["list_gtr_waha_support_messages"]["Returns"][number];
 
 const replyLabels: Record<string, string> = {
@@ -155,7 +156,23 @@ export function WahaStaffInbox({ repliesEnabled = false }: { repliesEnabled?: bo
   }
 
   const selected = conversations.find((item) => item.id === selectedId);
-  const ownedByMe = selected?.assigned_to === userId;
+  const ownedByMe = !!userId && selected?.assigned_to === userId;
+  const ownershipVersion = selected?.ownership_version;
+  const [related, setRelated] = useState<{ conversationId: string; ownerId: string; version: number; rows: RelatedThreads }>();
+  useEffect(() => {
+    const client = createWebClient();
+    if (!client || !ownedByMe || !selectedId || !userId || ownershipVersion === undefined) return;
+    const request = new AbortController();
+    void (async () => {
+      const result = await client.rpc("list_gtr_waha_linked_staff_threads", {
+        p_conversation_id: selectedId,
+      }).abortSignal(request.signal);
+      if (!request.signal.aborted) {
+        setRelated(result.error ? undefined : { conversationId: selectedId, ownerId: userId, version: ownershipVersion, rows: result.data ?? [] });
+      }
+    })();
+    return () => request.abort();
+  }, [ownedByMe, ownershipVersion, refresh, selectedId, userId]);
   async function changeOwnership(takeOver: boolean) {
     const client = createWebClient();
     if (!client || !selected || busy) return;
@@ -403,6 +420,21 @@ export function WahaStaffInbox({ repliesEnabled = false }: { repliesEnabled?: bo
                   <p role="status" className={styles.muted}>
                     {ownershipFeedback}
                   </p>
+                )}
+                {ownedByMe && related && related.conversationId === selectedId && related.ownerId === userId &&
+                  related.version === ownershipVersion && related.rows.length > 0 && (
+                  <aside aria-label="Related customer chats">
+                    <h3>Related customer chats</h3>
+                    <ul>
+                      {related.rows.map((thread) => (
+                        <li key={thread.thread_id}>
+                          <Link href={`/staff/chat?thread=${encodeURIComponent(thread.thread_id)}#staff-live-thread`}>
+                            {thread.topic?.trim() || "Customer support thread"}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </aside>
                 )}
                 <div className={styles.bubbles}>
                   {messageLoading && !messages.length && (

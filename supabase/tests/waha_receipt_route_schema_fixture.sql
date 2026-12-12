@@ -25,3 +25,25 @@ CREATE FUNCTION public.has_staff_role(roles public.staff_role[]) RETURNS boolean
 LANGUAGE sql STABLE AS $$
   SELECT auth.jwt()->>'fixture_staff_role' = ANY(roles::text[])
 $$;
+
+-- Minimal first-party thread projection used by the linked support fixture.
+CREATE TABLE public.chat_threads (
+  id uuid PRIMARY KEY, customer_user_id uuid NOT NULL, status text NOT NULL,
+  subject text, assigned_to uuid, last_message_at timestamptz, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE FUNCTION public._can_select_chat_thread(p_thread public.chat_threads) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  SELECT
+    auth.role() = 'service_role'
+    OR p_thread.customer_user_id = auth.uid()
+    OR (
+      public.has_staff_role(public._chat_staff_roles())
+      AND (
+        p_thread.status IN ('open', 'assigned')
+        OR p_thread.assigned_to = auth.uid()
+        OR public.has_staff_role(ARRAY['admin']::public.staff_role[])
+      )
+    );
+$$;

@@ -314,6 +314,8 @@ test("staff reviews WhatsApp drafts and controls conversation ownership", async 
   await inbox.getByRole("button", { name: "Take over", exact: true }).click();
   await expect(inbox.getByRole("status")).toContainText("Draft processing is paused.");
   await expect(inbox.getByRole("button", { name: /Assigned to you/ })).toBeVisible();
+  await expect(inbox.getByRole("link", { name: "Earlier website parts request" }))
+    .toHaveAttribute("href", "/staff/chat?thread=80000000-0000-4000-8000-000000000024#staff-live-thread");
   await inbox.getByRole("button", { name: "Edit draft", exact: true }).click();
   await inbox.getByLabel("Response to approve").fill("Please confirm the vehicle and engine code.");
   await inbox.getByRole("button", { name: "Approve draft", exact: true }).click();
@@ -331,6 +333,9 @@ test("staff reviews WhatsApp drafts and controls conversation ownership", async 
     { p_conversation_id: "80000000-0000-4000-8000-000000000021", p_expected_version: 1, p_take_over: true },
     { p_conversation_id: "80000000-0000-4000-8000-000000000021", p_expected_version: 2, p_take_over: false },
   ]);
+  await expect(inbox.getByRole("link", { name: "Earlier website parts request" })).toHaveCount(0);
+  await page.goto("/staff/chat?thread=80000000-0000-4000-8000-000000000024");
+  await expect(page.getByText("Previous verified website enquiry.", { exact: true })).toBeVisible();
 });
 
 test("staff can review distinct WhatsApp product-match conversations", async ({ page }) => {

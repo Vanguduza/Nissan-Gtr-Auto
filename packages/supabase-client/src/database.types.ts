@@ -12751,6 +12751,10 @@ export type Database = {
         Args: { p_draft_id: string; p_expected_version: number; p_text: string }
         Returns: boolean
       }
+      list_gtr_waha_linked_staff_threads: {
+        Args: { p_conversation_id: string }
+        Returns: { thread_id: string; topic: string | null; thread_status: string; updated_at: string }[]
+      }
       list_gtr_waha_support_messages: {
         Args: { p_conversation_id: string; p_limit?: number }
         Returns: {

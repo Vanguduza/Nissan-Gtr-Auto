@@ -16,6 +16,7 @@ const lineId = "40000000-0000-4000-8000-000000000001";
 const itemId = "50000000-0000-4000-8000-000000000001";
 const journalId = "60000000-0000-4000-8000-000000000001";
 const wahaConversationId = "80000000-0000-4000-8000-000000000021";
+const linkedThreadId = "80000000-0000-4000-8000-000000000024";
 const scheduleId = "70000000-0000-4000-8000-000000000001";
 const users = ["admin", "finance", "hr", "warehouse", "customer", "empty"].map((name, i) => ({
   id: `10000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
@@ -168,6 +169,19 @@ const server = createServer(async (req, res) => {
     if(!reportFields[body.skill])return send({error:'unknown fixture specialist'},400);
     return send({evidence:skillEvidence(user,body),report:Object.fromEntries(reportFields[body.skill].map(key=>[key,['Review the recorded figures.']])),analysis:{version:body.skill+'-v1',scope:'Fixture specialist scope',facts:[{title:'Recorded figures',source:'Fixture specialist RPC',limit:'Selected period'}]},narrative:null,error:null,model:null});
   }
+  if (url.pathname === "/rest/v1/chat_threads" && user?.name === "admin") {
+    const thread = { id: linkedThreadId, customer_user_id: users.find((entry) => entry.name === "customer")?.id,
+      status: "open", subject: "Earlier website parts request", kind: "support", assigned_to: null,
+      last_message_at: "2026-12-11T07:30:00Z", created_at: "2026-12-11T07:00:00Z" };
+    const requested = url.searchParams.get("id");
+    return send(requested && requested !== "eq." + linkedThreadId ? [] : [thread]);
+  }
+  if (url.pathname === "/rest/v1/chat_messages" && user?.name === "admin") {
+    return send(url.searchParams.get("thread_id") === "eq." + linkedThreadId ? [{
+      id: "80000000-0000-4000-8000-000000000025", thread_id: linkedThreadId, sender_kind: "customer",
+      body: "Previous verified website enquiry.", created_at: "2026-12-11T07:30:00Z",
+    }] : []);
+  }
   if (url.pathname.startsWith("/rest/v1/rpc/")) {
     const fn = url.pathname.split("/").pop();
     if (fn === "resolve_staff_login_email") return send(users.find((u) => u.email === body.p_identifier)?.email || null);
@@ -250,6 +264,13 @@ const server = createServer(async (req, res) => {
       s.wahaReplyQueued = true;
       return send("80000000-0000-4000-8000-000000000023");
     }
+    if (fn === "list_gtr_waha_linked_staff_threads") {
+      return send(s.wahaOwner === user.id && body.p_conversation_id === wahaConversationId ? [{
+        thread_id: linkedThreadId, topic: "Earlier website parts request", thread_status: "open",
+        updated_at: "2026-12-11T07:30:00Z",
+      }] : []);
+    }
+    if (fn === "mark_chat_thread_read") return send(null, 204);
     if (fn === "list_gtr_waha_support_messages") {
       return send(body.p_conversation_id === wahaConversationId ? [{
         received_at: "2026-12-11T07:00:00Z", message_text: "Do you stock an oil filter?",
