@@ -1,30 +1,23 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "90fe593c0384b5cfacb5",
+  "change_id": "05a7b733debe4f52e9dd",
   "changed_files": [
-    "apps/web/components/waha-catalogue-activity.tsx",
-    "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
-    "packages/supabase-client/src/database.types.ts",
-    "supabase/functions/_shared/waha_support_draft.ts",
-    "supabase/functions/_shared/waha_support_worker.ts",
-    "supabase/functions/storefront-assistant/retrieval.ts",
-    "supabase/functions/storefront-assistant/retrieval_test.ts",
-    "supabase/migrations/20261212101500_waha_catalogue_coverage.sql",
-    "supabase/tests/run_waha_postgrest_lifecycle.sh",
-    "supabase/tests/waha_postgrest_lifecycle.py",
-    "tests/staff/backend-fixture.mjs",
-    "tests/staff/staff-reconciliation.spec.ts"
+    ".github/workflows/payment-security.yml",
+    "scripts/verify-database-baseline.py",
+    "supabase/functions/_shared/paynow_express_protocol.ts",
+    "supabase/functions/_shared/paynow_express_protocol_test.ts",
+    "supabase/migrations/20261211180000_commerce_expiry_provider_guard.sql",
+    "supabase/tests/commerce_expiry_provider_guard_smoke.sql"
   ],
-  "diff_sha256": "90fe593c0384b5cfacb5dc073afaed606a104320306d1e3340752b943519ec41",
+  "diff_sha256": "05a7b733debe4f52e9ddf86c64d333709635bde5839a810baea473c037a4af5d",
   "domains": [
     "backend",
-    "documentation",
-    "repository",
-    "web"
+    "ci",
+    "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-12T03:53:18.139918+00:00",
+  "recorded_at_utc": "2026-12-12T03:53:50.381447+00:00",
   "schema_version": 2,
-  "source_parent": "976ab8aa69bbe29ad6302fd361d510596d9f80a1"
+  "source_parent": "a0cdf7a5bbb891d61c3c0ca3916ceee8fe2d9482"
 }
