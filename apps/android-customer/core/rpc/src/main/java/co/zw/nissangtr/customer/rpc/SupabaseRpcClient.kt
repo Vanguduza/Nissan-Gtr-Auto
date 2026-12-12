@@ -12,6 +12,7 @@ import io.github.jan.supabase.auth.user.UserSession
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.functions.Functions
 import io.github.jan.supabase.functions.functions
+import io.ktor.client.call.body
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import kotlinx.serialization.json.JsonObject
@@ -588,6 +589,29 @@ class SupabaseRpcClient(
 
     override suspend fun revokeWhatsAppLink(): Boolean =
         client.postgrest.rpc(RpcNames.REVOKE_WHATSAPP_LINK).decodeAs<Boolean>()
+
+    override suspend fun listSharedQuotations(): List<SharedCustomerQuotation> =
+        client.postgrest.rpc("list_my_gtr_shared_quotations").decodeList<SharedQuotationRow>()
+            .map { SharedCustomerQuotation(it.id, it.number, it.currency, it.total, it.validUntil, it.status) }
+
+    override suspend fun downloadSharedQuotation(id: String): ByteArray {
+        val quotationId = UUID.fromString(id).toString()
+        check(auth.currentSessionOrNull() != null) { "Sign in to download the quotation" }
+        val response = client.functions.invoke("render-branded-doc") {
+            setBody(buildJsonObject {
+                put("kind", "customer_quotation")
+                put("quotationId", quotationId)
+            })
+        }
+        check(response.status.value == 200 &&
+            response.headers["Content-Type"]?.substringBefore(';')?.trim() == "application/pdf"
+        ) { "Quotation PDF unavailable" }
+        val bytes = response.body<ByteArray>()
+        check(bytes.size >= 5 && String(bytes, 0, 5, Charsets.US_ASCII) == "%PDF-") {
+            "Invalid quotation PDF"
+        }
+        return bytes
+    }
 
     override suspend fun listVerifiedWhatsAppMessages(): List<WhatsAppHistoryMessage> =
         client.postgrest.rpc(RpcNames.LIST_MY_WHATSAPP_MESSAGES, buildJsonObject { put("p_limit", 25) })
@@ -1397,3 +1421,14 @@ private data class CustomerProfileRow(
 
 @Serializable
 private data class CustomerIdRow(val id: String)
+
+
+@Serializable
+private data class SharedQuotationRow(
+    val id: String,
+    val number: String,
+    val currency: String,
+    val total: String,
+    @SerialName("valid_until") val validUntil: String? = null,
+    val status: String,
+)

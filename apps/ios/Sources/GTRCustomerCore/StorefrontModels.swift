@@ -1090,3 +1090,17 @@ public enum CustomerCatalogPresentation {
         return matched ? "Fits your selected vehicle." : "Fitment is not yet confirmed for your vehicle."
     }
 }
+
+public struct SharedCustomerQuotation: Identifiable, Decodable, Sendable {
+    public let id: UUID
+    public let number: String
+    public let currency: String
+    public let total: String
+    public let validUntil: String?
+    public let status: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, number, currency, total, status
+        case validUntil = "valid_until"
+    }
+}

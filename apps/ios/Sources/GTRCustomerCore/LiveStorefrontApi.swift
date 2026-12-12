@@ -476,6 +476,19 @@ public final class LiveStorefrontApi: StorefrontApi {
 
     // MARK: - Chat
 
+    public func listSharedQuotations() async throws -> [SharedCustomerQuotation] {
+        try await client.rpcDecodeArrayAllowEmpty("list_my_gtr_shared_quotations")
+    }
+
+    public func downloadSharedQuotation(id: UUID) async throws -> Data {
+        let data = try await client.invokeFunction(
+            "render-branded-doc",
+            body: ["kind": "customer_quotation", "quotationId": JSONValue.uuid(id)]
+        )
+        guard data.starts(with: Data("%PDF-".utf8)) else { throw URLError(.cannotDecodeContentData) }
+        return data
+    }
+
     public func listChatThreads() async throws -> [ChatThread] {
         let rows: [ChatThreadRow] = try await client.selectDecode(
             table: "chat_threads",

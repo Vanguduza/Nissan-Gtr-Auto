@@ -187,6 +187,34 @@ final class AuthTransportTests: XCTestCase {
     }
 
     @MainActor
+    func testSharedQuotationUsesCustomerSessionAndExactDocumentID() async throws {
+        let id = UUID()
+        let pdf = Data("%PDF-1.4\nfixture".utf8)
+        AuthURLProtocol.handler = { request in
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer customer-fixture")
+            if request.url?.path == "/rest/v1/rpc/list_my_gtr_shared_quotations" {
+                return (200, try JSONSerialization.data(withJSONObject: [[
+                    "id": id.uuidString, "number": "QT-21", "currency": "USD", "total": "42.00",
+                    "valid_until": "2026-12-19", "status": "issued",
+                ]]))
+            }
+            XCTAssertEqual(request.url?.path, "/functions/v1/render-branded-doc")
+            let body = try AuthURLProtocol.bodyData(from: request)
+            let payload = try XCTUnwrap(try JSONSerialization.jsonObject(with: body) as? [String: String])
+            XCTAssertEqual(payload, ["kind": "customer_quotation", "quotationId": id.uuidString.lowercased()])
+            return (200, pdf)
+        }
+        let client = try PostgrestClient(supabaseURL: "https://example.test", anonKey: "anon",
+                                        accessToken: "customer-fixture", session: session())
+        let api = LiveStorefrontApi(client: client)
+        let quotes = try await api.listSharedQuotations()
+        XCTAssertEqual(quotes.first?.validUntil, "2026-12-19")
+        XCTAssertEqual(quotes.first?.total, "42.00")
+        let downloaded = try await api.downloadSharedQuotation(id: id)
+        XCTAssertEqual(downloaded, pdf)
+    }
+
+    @MainActor
     func testOpaqueProductLinkResolvesStockRowAndUsesProductPhotography() async throws {
         let id = UUID()
         let uom = UUID()

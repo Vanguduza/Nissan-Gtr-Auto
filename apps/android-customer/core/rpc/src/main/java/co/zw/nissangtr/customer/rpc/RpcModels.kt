@@ -400,3 +400,13 @@ data class KitListItem(
     val sellMode: String,
     val components: List<KitComponent> = emptyList(),
 )
+
+
+data class SharedCustomerQuotation(
+    val id: String,
+    val number: String,
+    val currency: String,
+    val total: String,
+    val validUntil: String?,
+    val status: String,
+)

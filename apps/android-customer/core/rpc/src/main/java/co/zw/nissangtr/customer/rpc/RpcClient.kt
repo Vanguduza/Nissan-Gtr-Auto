@@ -185,6 +185,11 @@ interface RpcClient {
 
     suspend fun listVerifiedWhatsAppMessages(): List<WhatsAppHistoryMessage> = emptyList()
 
+    suspend fun listSharedQuotations(): List<SharedCustomerQuotation> = emptyList()
+
+    suspend fun downloadSharedQuotation(id: String): ByteArray = error("Quotation PDF unavailable")
+
+
     /** Live: SELECT chat_messages for thread via RLS. */
     suspend fun listChatMessages(threadId: String): List<ChatMessage>
 

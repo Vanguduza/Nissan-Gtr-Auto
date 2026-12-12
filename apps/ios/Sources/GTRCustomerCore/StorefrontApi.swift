@@ -54,6 +54,10 @@ public protocol StorefrontApi: AnyObject {
         exchangeRate: Decimal
     ) async throws -> CartSummary
 
+    func listSharedQuotations() async throws -> [SharedCustomerQuotation]
+
+    func downloadSharedQuotation(id: UUID) async throws -> Data
+
     func listOrders() async throws -> [CustomerOrder]
 
     func getOrder(invoiceId: UUID) async throws -> CustomerOrder
@@ -249,6 +253,10 @@ public protocol StorefrontApi: AnyObject {
 }
 
 public extension StorefrontApi {
+    func listSharedQuotations() async throws -> [SharedCustomerQuotation] { [] }
+
+    func downloadSharedQuotation(id: UUID) async throws -> Data { throw URLError(.resourceUnavailable) }
+
     func whatsappCustomerLink() async throws -> WhatsAppCustomerLink? { nil }
     func canStartWhatsAppLink() async throws -> Bool { false }
     func startWhatsAppLink() async throws -> WhatsAppLinkChallenge? { nil }

@@ -46,6 +46,7 @@ fun PremiumAccountTab(
     onSignOut: () -> Unit,
     onEditProfile: () -> Unit,
     onOrders: () -> Unit,
+    onQuotations: () -> Unit,
     onReturns: () -> Unit,
     onLoyalty: () -> Unit,
     onKits: () -> Unit,
@@ -97,6 +98,7 @@ fun PremiumAccountTab(
 
         PremiumAccountRow(Icons.Filled.AccountCircle, "Profile", "Personal and contact details", onEditProfile)
         PremiumAccountRow(Icons.Filled.ReceiptLong, "Orders", "History and order status", onOrders)
+        PremiumAccountRow(Icons.Filled.ReceiptLong, "Quotations", "Shared by the parts counter", onQuotations)
         PremiumAccountRow(Icons.Filled.LocalShipping, "Returns", "Request and track returns", onReturns)
         PremiumAccountRow(Icons.Filled.Star, "GTR Rewards", "Points and eligible benefits", onLoyalty)
         PremiumAccountRow(Icons.Filled.Build, "Service kits", "Maintenance bundles", onKits)
