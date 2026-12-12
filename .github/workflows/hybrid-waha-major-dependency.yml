@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/hybrid-waha-major-dependency.yml'
       - 'services/whatsapp-runtime-profile/patches/0003-npm-major-resolutions-experiment.patch'
+      - 'services/whatsapp-runtime-profile/patches/0004-npm-high-advisory-experiment.patch'
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,6 +32,7 @@ jobs:
           git -C upstream-waha apply "$patch_dir/0001-verify-webhook-tls.patch"
           git -C upstream-waha apply "$patch_dir/0002-npm-advisory-same-major-resolutions.patch"
           git -C upstream-waha apply "$patch_dir/0003-npm-major-resolutions-experiment.patch"
+          git -C upstream-waha apply "$patch_dir/0004-npm-high-advisory-experiment.patch"
           python3 services/whatsapp-runtime-profile/render_lean_waha.py upstream-waha/Dockerfile > upstream-waha/Dockerfile.lean
       - name: Compile and build separate browser-free ARM64 image
         run: docker build --file upstream-waha/Dockerfile.lean --target release --build-arg USE_BROWSER=none --build-arg WHATSAPP_DEFAULT_ENGINE=GOWS -t "$GTR_WAHA_LOCAL_IMAGE" upstream-waha
@@ -53,6 +55,20 @@ jobs:
           for name, wanted in {"mongodb": "7.8.0", "tar": "7.5.19"}.items():
               versions = {p["version"] for p in packages if p["name"] == name}
               assert versions == {wanted}, (name, versions)
+          upgrades = {
+              ("undici", "7.16.0"): "7.30.5",
+              ("fast-uri", "3.0.6"): "3.1.9",
+              ("axios", "1.19.0"): "1.22.0",
+              ("multer", "2.0.2"): "2.5.0",
+              ("brace-expansion", "1.1.12"): "1.1.22",
+              ("brace-expansion", "2.0.2"): "2.1.8",
+              ("follow-redirects", "1.16.0"): "1.16.3",
+              ("js-yaml", "4.1.0"): "4.3.3",
+          }
+          installed = {(p["name"], p["version"]) for p in packages}
+          for (name, previous), current in upgrades.items():
+              assert (name, previous) not in installed, (name, previous)
+              assert (name, current) in installed, (name, current)
           PY
           python3 services/whatsapp-runtime-profile/check_package_advisories.py trial-node.json --enrich > trial-advisories.json
       - name: Generate SPDX for the exact trial image
