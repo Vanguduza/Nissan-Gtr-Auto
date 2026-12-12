@@ -35,3 +35,38 @@ python3 scripts/waha_session_archive.py restore <new-archive.gpg> <new-private-r
 ```
 
 The restore places the checked session data under the new root's `sessions` directory. Perform the restore on encrypted storage. Keep the original instance stopped while qualifying a recovered session to preserve exclusive ownership. The fixture uses synthetic bytes and a temporary recovery key. Restoration of actual linked credentials still needs a controlled staging exercise.
+
+## Experimental ARM64 dependency comparison
+
+Run 48956263794 built and booted both implementations on the same ARM64 runner. Both used the same digest-verified GOWS v1.0.50 binary and passed the authenticated WAHA API smoke without linked sessions.
+
+| Measure | Reference | Lean experiment |
+|---|---:|---:|
+| Docker image size | 2,153,240,470 bytes | 1,825,576,607 bytes |
+| Installed Node name/version entries | 1,402 | 1,002 |
+| Single idle container memory sample | 302.2 MiB | 300.4 MiB |
+
+The measured size decreased 15.2%. Inventory comparison found 400 removals and zero introduced name/version entries. Linked-session, media and workload testing remain required before selecting the lean image. [Comparison receipt](https://github.com/Vanguduza/Nissan-Gtr-Auto/actions/runs/48956263794)
+
+### Legacy Node license metadata
+
+The seven lean inventory entries with no simple `license` field were checked against their exact npm distribution archives. Registry integrity metadata matched all seven archives. The packaged license text gives the following results. `pause` carries the MIT text in its packaged README.
+
+| Package | Packaged license | Tarball SHA-256 |
+|---|---|---|
+| async 0.2.10 | MIT | `46869f9efcfc4045217c7730f65a81f85b518a0765d14f931ddb70581afb644c` |
+| busboy 1.6.0 | MIT | `819382c071f2c537cc46c805e3cbb4d335aee8c430f81723a76f128cc8560828` |
+| passport-strategy 1.0.0 | MIT | `f915fe20ada19b9abc95a0e5f113d666964d922c8ec97f283ae00ece4df3c920` |
+| pause 0.0.1 | MIT | `d37b84046db0c28c9768be649e8f02bd991ede34b276b5dba7bade23b523235e` |
+| qrcode-terminal 0.12.0 | Apache-2.0 | `3a6260c4e0d80bd527a3f930e90ea2348c03646621f25aa0bd960ee205a0a706` |
+| querystring 0.2.0 | MIT | `79485dacb8b7be756ad05a9e3fc8ec61c2c3701827d2d294c5be0f995797f06b` |
+| streamsearch 1.1.0 | MIT | `d914d0a943464622a932ee9602bf523bd4fe649dd443689057c0ade0be4aa9a8` |
+
+Evidence receipts are `a5488e270d7d01b8422ea3ec` for inventory comparison, `056a769fa8554a2a220033d1` for npm integrity and license texts, and `05e3ddf1a2d086366e125ee1` for the packaged README. Source records are available from the [npm registry](https://registry.npmjs.org/).
+
+### Experimental ARM64 archive and exact npm advisory scan
+
+- Actions run [48956970408](https://github.com/Vanguduza/Nissan-Gtr-Auto/actions/runs/48956970408) independently imported the experimental WAHA 2026.11.1 / GOWS image, rejected anonymous session access, and reported zero configured and zero linked sessions. Import receipt artifact 16609451826 recorded image ID `sha256:9b6de4019aa4e5d25b4b714b6cb3107d9e532141a1b9e0b4422c11a09e234910` and image size 1,825,576,607 bytes.
+- Archive artifact 16608684977 is 694,203,657 bytes. GitHub reported outer archive digest `sha256:c3b8a964c7a35c2a1cf33755b47dbe43c49d2a6e74d1270115759fdf6a845295` and expiration 19 December 2026 at 11:23:32 Africa/Harare. Independent import verified the manifest and running image, as recorded by TetherBound job `djob_c83ad8d8e87a37bf26ab5ad3`.
+- The exact lean npm inventory had SHA-256 `20903c6a14cc5bc352ae7ec37c2e0575b5351379902be9531184595629ae311b` in both runs (jobs `djob_7b84e45f95aac29d6216fc29` and `djob_b97f6961430d99d483935d5a`). Run `python3 services/whatsapp-runtime-profile/check_node_advisories.py lean-node.json --enrich` against that inventory to reproduce the query against contemporary OSV metadata.
+- OSV associated 242 distinct advisory IDs with 58 of the 1,002 installed name/version pairs. Enrichment on 12 December 2026 reported 6 Critical, 103 High, 112 Moderate, 21 Low and zero withdrawn IDs. The final exact-archive scan and count reconciliation succeeded (job `djob_6a0dbf659dab5ae11fd83c19`). Critical matches spanned `cross-spawn`, `fast-xml-parser`, `mongodb`, `protobufjs`, `proxy-addr`, and `tar` (independent job `djob_7b84e45f95aac29d6216fc29`). Findings are exact-version inventory matches. Advisory imports and runtime reachability still require review. The scan covers npm only. Go modules, runtime, OS packages, possible aliases, and affected paths still require separate qualification before any promotion.

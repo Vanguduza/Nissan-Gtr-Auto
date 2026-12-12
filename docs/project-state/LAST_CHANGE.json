@@ -1,16 +1,19 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "3313cd2170e95f10c75a",
+  "change_id": "ff24ad4efefea9199bbe",
   "changed_files": [
-    "tests/staff/staff-reconciliation.spec.ts"
+    "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
+    "services/whatsapp-runtime-profile/OFFLINE_QUALIFICATION.md",
+    "services/whatsapp-runtime-profile/check_node_advisories.py"
   ],
-  "diff_sha256": "3313cd2170e95f10c75a4483c4dd560043abb9810bb8e524c33edf48d92ed3bd",
+  "diff_sha256": "ff24ad4efefea9199bbe5c5b6a62a706a60de133959c3843808af7af27c44e5d",
   "domains": [
+    "documentation",
     "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-12T09:27:24.230015+00:00",
+  "recorded_at_utc": "2026-12-12T09:32:40.435812+00:00",
   "schema_version": 2,
-  "source_parent": "ff9212de4789d01721b922b7450a52d413d298fe"
+  "source_parent": "1f8049add976eefef85984a41608d368c17523af"
 }
