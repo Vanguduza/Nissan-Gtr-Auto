@@ -1,0 +1,66 @@
+name: WAHA major dependency compatibility
+on:
+  push:
+    branches: [feat/omnichannel-customer-service-20261211]
+    paths:
+      - '.github/workflows/hybrid-waha-major-dependency.yml'
+      - 'services/whatsapp-runtime-profile/patches/0003-npm-major-resolutions-experiment.patch'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unlinked-arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    env:
+      GTR_WAHA_OFFLINE_API_KEY: gtr-major-update-fixture-only
+      GTR_WAHA_LOCAL_IMAGE: gtr-waha-major-trial:fixture
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: devlikeapro/waha
+          ref: 985aa2de9cadd2eb9320418b669da98ed69fba30
+          path: upstream-waha
+          persist-credentials: false
+      - name: Apply exact dependency trial and render lean build
+        run: |
+          patch_dir="$GITHUB_WORKSPACE/services/whatsapp-runtime-profile/patches"
+          git -C upstream-waha apply "$patch_dir/0001-verify-webhook-tls.patch"
+          git -C upstream-waha apply "$patch_dir/0002-npm-advisory-same-major-resolutions.patch"
+          git -C upstream-waha apply "$patch_dir/0003-npm-major-resolutions-experiment.patch"
+          python3 services/whatsapp-runtime-profile/render_lean_waha.py upstream-waha/Dockerfile > upstream-waha/Dockerfile.lean
+      - name: Compile and build separate browser-free ARM64 image
+        run: docker build --file upstream-waha/Dockerfile.lean --target release --build-arg USE_BROWSER=none --build-arg WHATSAPP_DEFAULT_ENGINE=GOWS -t "$GTR_WAHA_LOCAL_IMAGE" upstream-waha
+      - name: Verify unchanged GOWS and authenticate the offline API
+        run: |
+          actual="$(docker run --rm --network none --entrypoint sha256sum "$GTR_WAHA_LOCAL_IMAGE" /app/gows | cut -d' ' -f1)"
+          test "$actual" = cc0f69ff3c4b84a76f8fbef1fb634b7a2e6cc5b3594ab0bef391b2e83a8f5052
+          docker image inspect "$GTR_WAHA_LOCAL_IMAGE" --format '{{.Id}} {{.Os}}/{{.Architecture}} {{.Size}}' > trial-image.txt
+          compose=services/whatsapp-runtime-profile/compose.offline.yml
+          docker compose -f "$compose" up -d
+          docker compose -f "$compose" exec -T waha node < services/whatsapp-runtime-profile/verify_waha_unlinked.cjs > trial-api.json
+          docker compose -f "$compose" exec -T waha node < services/whatsapp-runtime-profile/list_installed_node_packages.cjs > trial-node.json
+          docker compose -f "$compose" exec -T waha node < services/whatsapp-runtime-profile/verify_waha_major_packages.cjs > trial-package-behavior.json
+      - name: Check only the intended major versions are installed and rescan
+        run: |
+          python3 - <<'PY'
+          import json
+          with open("trial-node.json") as source:
+              packages = json.load(source)["packages"]
+          for name, wanted in {"mongodb": "7.8.0", "tar": "7.5.19"}.items():
+              versions = {p["version"] for p in packages if p["name"] == name}
+              assert versions == {wanted}, (name, versions)
+          PY
+          python3 services/whatsapp-runtime-profile/check_package_advisories.py trial-node.json --enrich > trial-advisories.json
+      - name: Retain experiment evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: waha-major-dependency-trial
+          path: trial-*
+      - name: Remove isolated runtime
+        if: always()
+        run: docker compose -f services/whatsapp-runtime-profile/compose.offline.yml down --volumes
