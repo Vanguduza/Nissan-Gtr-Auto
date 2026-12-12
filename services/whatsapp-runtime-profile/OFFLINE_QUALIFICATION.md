@@ -21,3 +21,17 @@ The proxy accepts the three exact session health reads and the text/PDF submissi
 Run `bash services/whatsapp-runtime-profile/test_waha_private_proxy.sh` on isolated ARM64 infrastructure with the existing `nginx:1.28-alpine` image. The test uses a disposable certificate, network namespace and simulated WAHA backend. The host installs no system package and the fixture sends no WhatsApp traffic.
 
 [NGINX address allow and deny reference](https://nginx.org/en/docs/http/ngx_http_access_module.html)
+
+## Linked staging and session recovery
+
+The separate `compose.linked-staging.yml` profile publishes the private management interface only on loopback. Supply the verified image, a SHA-512 WAHA API key hash, and an existing dedicated session directory on encrypted storage. Owner and permissions must match the runtime user. Use `scripts/verify_waha_linked_staging.py --expected-image-id <verified-id>` to compare the locally loaded image to its independent import receipt and check the directory permissions. Deploy the private HTTPS proxy only on an approved caller network. Reserve the authorised Edge caller address so a container recreation preserves the allow rule. Pair only the designated staging account and verify its actual identity before enabling the database binding.
+
+Take a backup only after the corresponding engine stops. Import the recovery public key into the backup identity's keyring and verify the complete fingerprint through the recovery process. Keep the recovery private key on the authorised recovery system. Protect the storage that holds the encrypted archive and retain its SHA-256 in the recovery record.
+
+```sh
+python3 scripts/waha_session_archive.py backup <stopped-session-directory> <new-archive.gpg> --recipient <recovery-key-fingerprint>
+sha256sum <new-archive.gpg>
+python3 scripts/waha_session_archive.py restore <new-archive.gpg> <new-private-restore-root> --sha256 <recorded-hash>
+```
+
+The restore places the checked session data under the new root's `sessions` directory. Perform the restore on encrypted storage. Keep the original instance stopped while qualifying a recovered session to preserve exclusive ownership. The fixture uses synthetic bytes and a temporary recovery key. Restoration of actual linked credentials still needs a controlled staging exercise.
