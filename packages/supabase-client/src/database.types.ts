@@ -12741,7 +12741,11 @@ export type Database = {
       }
       get_gtr_waha_staff_reply_health: {
         Args: Record<PropertyKey, never>
-        Returns: { ready: number; overdue: number; uncertain: number }[]
+        Returns: { ready: number; overdue: number; uncertain: number; reviewed_uncertain: number }[]
+      }
+      review_gtr_waha_reply_uncertainty: {
+        Args: { p_draft_id: string; p_evidence_ref: string }
+        Returns: boolean
       }
       queue_gtr_waha_support_reply: {
         Args: { p_draft_id: string; p_expected_version: number }

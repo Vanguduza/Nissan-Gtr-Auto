@@ -81,7 +81,8 @@ for migration in \
   20261211115100_waha_attachment_triage.sql \
   20261212101500_waha_catalogue_coverage.sql \
   20261212104500_waha_linked_staff_threads.sql \
-  20261212105300_waha_link_availability.sql
+  20261212105300_waha_link_availability.sql \
+  20261212110100_waha_review_reply_uncertainty.sql
 do
   sql < "supabase/migrations/$migration"
 done

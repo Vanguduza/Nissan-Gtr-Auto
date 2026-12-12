@@ -141,7 +141,7 @@ Install the applicable migrations, validate JWT and worker-secret enforcement, a
 
 1. Stop the reply timer before investigating. The receipt worker and review-draft timer use independent schedules. Inspect only the reply worker's current state and the staff queue diagnostics for overdue or uncertain replies.
 2. Match the exact intent and account generation against independent provider evidence. A missing acknowledgement alone cannot establish that the send failed. Keep the original intent and admission record. A confirmed late acknowledgement can advance an existing matched provider message ID.
-3. Record the offline verification receipt and its conclusion in the project evidence system without customer contact details, message bodies or credentials. Record the same slot with the runner, as its service identity, using the nonsecret evidence reference.
+3. Record the offline verification receipt and its conclusion in the project evidence system without customer contact details, message bodies or credentials. An ERP administrator can record that reference for the exact uncertain reply. The ERP keeps the outcome uncertain and records the review separately. Reconcile the same scheduler slot as the service identity.
 
    ```sh
    runuser -u nissan-gtr-worker -- /usr/bin/python3 /opt/nissan-gtr/worker-scheduler/runner.py \

@@ -97,6 +97,11 @@ const staff = await jwt({
   sub: "00000000-0000-4000-8000-000000000041",
   fixture_staff_role: "sales",
 });
+const admin = await jwt({
+  role: "authenticated",
+  sub: "00000000-0000-4000-8000-000000000042",
+  fixture_staff_role: "admin",
+});
 const otherCustomer = await jwt({
   role: "authenticated",
   sub: "00000000-0000-4000-8000-000000000061",
@@ -605,6 +610,66 @@ try {
       replyHealth.overdue,
     ]),
     JSON.stringify([1, 1, 0]),
+  );
+  const reviewIntent = {
+    p_draft_id: replyDraft.draft_id,
+    p_evidence_ref: "evidence:fixture-session-receipt",
+  };
+  const reviewUncertain = (identity = admin, input = reviewIntent) =>
+    rpc("review_gtr_waha_reply_uncertainty", input, identity);
+  let nonAdminDenied = false;
+  try {
+    await reviewUncertain(staff);
+  } catch (error) {
+    nonAdminDenied = String(error).includes("RPC status 403");
+  }
+  equal(
+    "sales staff cannot record an operator reconciliation",
+    nonAdminDenied,
+    true,
+  );
+  equal(
+    "admin can record an independent evidence reference",
+    await reviewUncertain(),
+    true,
+  );
+  equal("same evidence receipt is idempotent", await reviewUncertain(), true);
+  equal(
+    "independent evidence receipt is immutable",
+    await reviewUncertain(admin, {
+      ...reviewIntent,
+      p_evidence_ref: "evidence:replacement-receipt",
+    }),
+    false,
+  );
+  const [afterReview] = await rpc("get_gtr_waha_staff_reply_health", {}, staff);
+  equal(
+    "reviewed uncertainties leave the operational review count",
+    afterReview.uncertain,
+    0,
+  );
+  equal(
+    "reviewed reply is still counted as uncertain delivery",
+    afterReview.reviewed_uncertain,
+    1,
+  );
+  const reviewedHistory = await rpc("list_gtr_waha_support_messages", {
+    p_conversation_id: replyThread.id,
+  }, staff);
+  equal(
+    "review is visible as a distinct staff status",
+    reviewedHistory.find(
+      (item: { draft_id: string }) => item.draft_id === replyDraft.draft_id,
+    )?.reply_status,
+    "reviewed",
+  );
+  equal(
+    "recording review never grants a second admission",
+    await rpc(
+      "admit_gtr_waha_support_reply",
+      admission,
+    ),
+    null,
   );
   const currentReplyState = async () => {
     const [latest] = await rpc("list_gtr_waha_support_messages", {

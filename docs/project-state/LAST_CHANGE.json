@@ -1,16 +1,27 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "fcacaebf28dfacf6b0ed",
+  "change_id": "42f32406d08d33eda386",
   "changed_files": [
-    "apps/web/app/(staff)/staff/warehouse/insights/page.tsx"
+    "apps/web/components/waha-staff-inbox.tsx",
+    "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
+    "infra/nissan-workers/README.md",
+    "packages/supabase-client/src/database.types.ts",
+    "supabase/migrations/20261212110100_waha_review_reply_uncertainty.sql",
+    "supabase/tests/run_waha_postgrest_lifecycle.sh",
+    "supabase/tests/waha_edge_postgrest_lifecycle.ts",
+    "tests/staff/backend-fixture.mjs",
+    "tests/staff/staff-reconciliation.spec.ts"
   ],
-  "diff_sha256": "fcacaebf28dfacf6b0edd78308b1f9db749bf0428f6b416c5d968c6be1839988",
+  "diff_sha256": "42f32406d08d33eda386318b705aea0b57e362fea80f647dfc04d1db5dad9748",
   "domains": [
+    "backend",
+    "documentation",
+    "repository",
     "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-12T04:26:13.383732+00:00",
+  "recorded_at_utc": "2026-12-12T04:26:29.871947+00:00",
   "schema_version": 2,
-  "source_parent": "2f35cdce8cd1b633bcc38e0ed98428921fdb2fbe"
+  "source_parent": "09297195a6f991208f434ac45e49ff51d53df559"
 }

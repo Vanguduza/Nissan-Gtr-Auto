@@ -25,12 +25,15 @@ const replyLabels: Record<string, string> = {
   delivered: "Delivered",
   read: "Read",
   uncertain: "Submission needs review",
+  reviewed: "Submission uncertainty reviewed",
   expired: "Reply expired",
   held: "Reply on hold",
 };
 
 export function WahaStaffInbox({ repliesEnabled = false }: { repliesEnabled?: boolean }) {
-  const userId = useStaffAuth()?.userId;
+  const staff = useStaffAuth();
+  const userId = staff?.userId;
+  const canReviewUncertainty = staff?.roles.includes("admin") ?? false;
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -242,6 +245,25 @@ export function WahaStaffInbox({ repliesEnabled = false }: { repliesEnabled?: bo
     }
   }
 
+  async function recordUncertaintyReview(draftId: string | null, reference: FormDataEntryValue | null) {
+    const client = createWebClient();
+    if (!draftId || typeof reference !== "string" || !client || !canReviewUncertainty || busy) return;
+    setBusy(true);
+    setOwnershipFeedback("");
+    try {
+      const { data, error } = await client.rpc("review_gtr_waha_reply_uncertainty", {
+        p_draft_id: draftId,
+        p_evidence_ref: reference.trim(),
+      });
+      setOwnershipFeedback(data && !error
+        ? "Review recorded. The original submission remains uncertain."
+        : "The evidence reference could not be recorded.");
+      setRefresh((previous) => previous + 1);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!userId) return null;
   return (
     <section aria-label="WhatsApp support">
@@ -262,6 +284,7 @@ export function WahaStaffInbox({ repliesEnabled = false }: { repliesEnabled?: bo
           <div><dt>Replies ready to send</dt><dd>{replyHealth.ready}</dd></div>
           <div><dt>Replies with overdue submissions</dt><dd>{replyHealth.overdue}</dd></div>
           <div><dt>Replies awaiting reconciliation</dt><dd>{replyHealth.uncertain}</dd></div>
+          <div><dt>Reviewed replies with uncertain delivery</dt><dd>{replyHealth.reviewed_uncertain}</dd></div>
         </dl>
       )}
       {replyHealthUnavailable && <p>WhatsApp reply queue metrics are unavailable.</p>}
@@ -479,6 +502,19 @@ export function WahaStaffInbox({ repliesEnabled = false }: { repliesEnabled?: bo
                               <div>{message.approved_text}</div>
                               {message.reply_status && replyLabels[message.reply_status] && (
                                 <p>{replyLabels[message.reply_status]}</p>
+                              )}
+                              {repliesEnabled && canReviewUncertainty && message.reply_status === "uncertain" && (
+                                <form onSubmit={(event) => {
+                                  event.preventDefault();
+                                  void recordUncertaintyReview(message.draft_id, new FormData(event.currentTarget).get("evidence"));
+                                }}>
+                                  <label>
+                                    Independent evidence reference
+                                    <input name="evidence" placeholder="evidence:receipt-reference" required maxLength={89}
+                                      disabled={busy} />
+                                  </label>
+                                  <button type="submit" className={styles.actionBtn} disabled={busy}>Record review</button>
+                                </form>
                               )}
                               {repliesEnabled && ownedByMe && !message.reply_status && message.draft_id && (
                                 <button
