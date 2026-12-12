@@ -166,6 +166,10 @@ const server = createServer(async (req, res) => {
       body.quotationId !== "c0000000-0000-4000-8000-000000000021")) {
       return send({ message: "quotation permission required" }, 403);
     }
+    if (body.kind === "customer_quotation" && (user.name !== "customer" ||
+      body.quotationId !== "c0000000-0000-4000-8000-000000000021")) {
+      return send({ message: "quotation unavailable" }, 404);
+    }
     state.get(user.email).calls.push({ name: "render-branded-doc", args: body });
     return send(Buffer.from("%PDF-1.4\n% Synthetic browser download fixture; real renderer has Deno tests.\n%%EOF"), 200, "application/pdf");
   }
@@ -200,6 +204,12 @@ const server = createServer(async (req, res) => {
     const s = state.get(user.email);
     s.calls.push({ name: fn, args: body });
     if (fn === "chat_unread_count") return send(0);
+    if (fn === "list_my_gtr_shared_quotations") return send(user.name === "customer" ? [{
+      id: "c0000000-0000-4000-8000-000000000021", number: "QT-FIXTURE-21",
+      status: "issued", currency: "USD", total: "42.00", valid_until: "2026-12-19",
+    }] : []);
+    if (fn === "set_gtr_quotation_account_access") return send(user.name === "admin" &&
+      body.p_quotation_id === "c0000000-0000-4000-8000-000000000021" && typeof body.p_share === "boolean");
     if (fn === "list_pos_quotations") return send(user.name === "admin" ? [{
       id: "c0000000-0000-4000-8000-000000000021", document_number: "QT-FIXTURE-21",
       status: "issued", currency: "USD", total: 42, line_count: 1,

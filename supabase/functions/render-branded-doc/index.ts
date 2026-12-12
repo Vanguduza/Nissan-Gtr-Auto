@@ -21,7 +21,7 @@ import {
   type BrandedQuotationPdfInput,
 } from "../_shared/branded_docs_pdf.ts";
 
-type Kind = "quotation" | "statement" | "payslip" | "id_card" | "business_card";
+type Kind = "customer_quotation" | "quotation" | "statement" | "payslip" | "id_card" | "business_card";
 
 Deno.serve(async (req) => {
   const cors = corsHeaders(req);
@@ -53,11 +53,6 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: "unauthorized" }, 401, cors);
   }
 
-  const { data: isStaff, error: staffErr } = await userClient.rpc("is_staff");
-  if (staffErr || !isStaff) {
-    return jsonResponse({ error: "staff only" }, 403, cors);
-  }
-
   let body: Record<string, unknown>;
   try {
     body = await req.json();
@@ -66,15 +61,22 @@ Deno.serve(async (req) => {
   }
 
   const kind = String(body.kind ?? "") as Kind;
+  if (kind !== "customer_quotation") {
+    const { data: isStaff, error: staffErr } = await userClient.rpc("is_staff");
+    if (staffErr || !isStaff) {
+      return jsonResponse({ error: "staff only" }, 403, cors);
+    }
+  }
   let bytes: Uint8Array;
 
   try {
-    if (kind === "quotation") {
+    if (kind === "quotation" || kind === "customer_quotation") {
       const id = body.quotationId;
       if (typeof id !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) {
         return jsonResponse({ error: "quotation ID required" }, 400, cors);
       }
-      const { data: quotation, error } = await userClient.rpc("get_pos_quotation_document", {
+      const rpc = kind === "customer_quotation" ? "get_my_gtr_shared_quotation" : "get_pos_quotation_document";
+      const { data: quotation, error } = await userClient.rpc(rpc, {
         p_quotation_id: id,
       });
       if (error?.code === "42501") {
@@ -172,7 +174,7 @@ Deno.serve(async (req) => {
       });
     } else {
       return jsonResponse(
-        { error: "kind must be quotation|statement|payslip|id_card|business_card" },
+        { error: "kind must be customer_quotation|quotation|statement|payslip|id_card|business_card" },
         400,
         cors,
       );

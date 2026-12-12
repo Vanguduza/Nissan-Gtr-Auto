@@ -105,7 +105,44 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN
     NULL;
   END;
-  RAISE NOTICE 'support cart remained open, staff issued one quotation and its PDF data stayed staff-only';
+  IF public.get_my_gtr_shared_quotation(quote) IS NOT NULL THEN
+    RAISE EXCEPTION 'Unshared document was visible to its owner';
+  END IF;
+  BEGIN
+    PERFORM public.set_gtr_quotation_account_access(quote,true);
+    RAISE EXCEPTION 'Customer was allowed to share their quotation';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  PERFORM set_config('request.jwt.claim.sub',fixture_admin::text,true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',fixture_admin)::text,true);
+  IF public.set_gtr_quotation_account_access(quote,true) IS DISTINCT FROM true
+    OR public.set_gtr_quotation_account_access(quote,true) IS DISTINCT FROM true
+  THEN RAISE EXCEPTION 'Staff could not share the quotation idempotently'; END IF;
+
+  PERFORM set_config('request.jwt.claim.sub',owner_id::text,true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',owner_id)::text,true);
+  IF public.get_my_gtr_shared_quotation(quote) IS DISTINCT FROM pdf_data
+    OR NOT EXISTS (SELECT 1 FROM public.list_my_gtr_shared_quotations() q WHERE q.id=quote)
+  THEN RAISE EXCEPTION 'Owner did not receive the exact shared PDF projection'; END IF;
+
+  PERFORM set_config('request.jwt.claim.sub',peer_id::text,true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',peer_id)::text,true);
+  IF public.get_my_gtr_shared_quotation(quote) IS NOT NULL
+     OR EXISTS (SELECT 1 FROM public.list_my_gtr_shared_quotations() q WHERE q.id=quote)
+  THEN RAISE EXCEPTION 'Peer could read the shared document'; END IF;
+
+  PERFORM set_config('request.jwt.claim.sub',fixture_admin::text,true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',fixture_admin)::text,true);
+  IF public.set_gtr_quotation_account_access(quote,false) IS DISTINCT FROM true
+  THEN RAISE EXCEPTION 'Staff could not revoke access'; END IF;
+
+  PERFORM set_config('request.jwt.claim.sub',owner_id::text,true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',owner_id)::text,true);
+  IF public.get_my_gtr_shared_quotation(quote) IS NOT NULL
+     OR EXISTS (SELECT 1 FROM public.list_my_gtr_shared_quotations() q WHERE q.id=quote)
+  THEN RAISE EXCEPTION 'Owner retained revoked PDF access'; END IF;
+  RAISE NOTICE 'staff shared quotation only with its verified owner and revoked access';
 
 END $$;
 ROLLBACK;

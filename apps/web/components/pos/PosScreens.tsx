@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { epcBox, sameOem, selectEpcVariant } from "@/lib/pos/epc";
 import { formatMoney } from "@/lib/pos/money";
 import { createWebClient } from "@/lib/supabase";
+import { downloadQuotationPdf } from "@/lib/quotation-pdf";
+import { useStaffAuth } from "@/components/staff-auth-context";
 import type {
   CustomerInput,
   EpcDiagram,
@@ -354,34 +356,40 @@ export function OrdersScreen({ pos }: { pos: PosStore }) {
 
   const [downloading, setDownloading] = useState<string>();
   const [quotationError, setQuotationError] = useState<string>();
+  const [accessBusy, setAccessBusy] = useState(false);
+  const [accessNotice, setAccessNotice] = useState<string>();
+  const staff = useStaffAuth();
+  const canShare = staff?.roles.some((role) => role === "admin" || role === "sales");
+
+  async function updateAccountAccess(quote: Quotation, share: boolean) {
+    const client = createWebClient();
+    if (!client) return;
+    setAccessBusy(true);
+    setAccessNotice(undefined);
+    setQuotationError(undefined);
+    try {
+      const { data, error } = await client.rpc("set_gtr_quotation_account_access", {
+        p_quotation_id: quote.id,
+        p_share: share,
+      });
+      if (error || data !== true) throw new Error("Account access update failed");
+      setAccessNotice(share
+        ? "Quotation available in the verified customer's account."
+        : "Customer account access removed.");
+    } catch {
+      setQuotationError(share
+        ? "Could not share this quotation. Check that it is current and assigned to a verified customer."
+        : "Could not remove access. Try again.");
+    } finally {
+      setAccessBusy(false);
+    }
+  }
 
   async function downloadQuotation(quotation: Quotation) {
     setDownloading(quotation.id);
     setQuotationError(undefined);
     try {
-      const base = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "");
-      const client = createWebClient();
-      const accessToken = (await client?.auth.getSession())?.data.session?.access_token;
-      if (!base || !accessToken) throw new Error("Authentication required");
-      const response = await fetch(`${base}/functions/v1/render-branded-doc`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ kind: "quotation", quotationId: quotation.id }),
-        signal: AbortSignal.timeout(20_000),
-      });
-      if (!response.ok || response.headers.get("Content-Type") !== "application/pdf") {
-        throw new Error("Quotation PDF unavailable");
-      }
-      const url = URL.createObjectURL(await response.blob());
-      const link = document.createElement("a");
-      link.href = url;
-      const number = quotation.documentNumber?.replace(/[^a-z0-9_-]/gi, "-");
-      link.download = `gtr-quotation-${number || quotation.id}.pdf`;
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      await downloadQuotationPdf(quotation.id, quotation.documentNumber, "quotation");
     } catch {
       setQuotationError("The quotation PDF is unavailable. Check your access and try again.");
     } finally {
@@ -417,6 +425,7 @@ export function OrdersScreen({ pos }: { pos: PosStore }) {
         />
       </div>
       {tab === "quotes" && quotationError && <p role="alert">{quotationError}</p>}
+      {tab === "quotes" && accessNotice && <p role="status">{accessNotice}</p>}
       <div className={styles.list}>
         {tab === "pickup" ? (
           <PickupList pos={pos} />
@@ -456,6 +465,20 @@ export function OrdersScreen({ pos }: { pos: PosStore }) {
                   {q.validUntil ? ` · valid until ${q.validUntil}` : ""}
                   {q.sentChannel ? ` · dispatch recorded via ${q.sentChannel}` : ""}
                 </div>
+                {canShare && <details>
+                  <summary>Customer account access</summary>
+                  <div className={styles.row}>
+                    <button type="button" className={styles.softButton}
+                      disabled={accessBusy || (q.status !== "issued" && q.status !== "sent")}
+                      onClick={() => void updateAccountAccess(q, true)}>
+                      Share in customer account
+                    </button>
+                    <button type="button" className={styles.softButton} disabled={accessBusy}
+                      onClick={() => void updateAccountAccess(q, false)}>
+                      Remove customer access
+                    </button>
+                  </div>
+                </details>}
                 {sending?.id === q.id ? (
                   <form
                     className={styles.row}

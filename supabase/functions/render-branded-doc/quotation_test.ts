@@ -30,35 +30,56 @@ Deno.test("quotation handler uses the staff JWT and renders the database payload
           user_metadata: {},
         });
       case "/rest/v1/rpc/is_staff":
-        return Response.json(request.headers.get("Authorization") === staffToken);
+        return Response.json(
+          request.headers.get("Authorization") === staffToken,
+        );
+      case "/rest/v1/rpc/get_my_gtr_shared_quotation":
+        if (request.headers.get("Authorization") !== "Bearer fixture-owner") {
+          return Response.json(null);
+        }
+        // Same document shape as the staff projection.
+        break;
       case "/rest/v1/rpc/get_pos_quotation_document":
         assert.equal(request.headers.get("Authorization"), staffToken);
-        assert.deepEqual(await request.json(), { p_quotation_id: quoteId });
-        quoteRequests.push(quoteId);
-        return Response.json({
-          number: "QT-DB-ONLY",
-          currency: "USD",
-          issuedOn: "2026-12-12",
-          validUntil: "2026-12-19",
-          status: "issued",
-          customer: null,
-          total: "42.00",
-          lines: [{ description: "Fixture filter", quantity: "2", unitPrice: "21.00", amount: "42.00" }],
-        });
+        break;
       default:
         throw new Error("Unexpected external request");
     }
+    assert.deepEqual(await request.json(), { p_quotation_id: quoteId });
+    quoteRequests.push(quoteId);
+    return Response.json({
+      number: "QT-DB-ONLY",
+      currency: "USD",
+      issuedOn: "2026-12-12",
+      validUntil: "2026-12-19",
+      status: "issued",
+      customer: null,
+      total: "42.00",
+      lines: [{
+        description: "Fixture filter",
+        quantity: "2",
+        unitPrice: "21.00",
+        amount: "42.00",
+      }],
+    });
   };
   try {
     await import("./index.ts");
     assert.ok(handler);
-    const invoke = async (authorization: string, quotationId: string) => {
+    const invoke = async (
+      authorization: string,
+      quotationId: string,
+      kind = "quotation",
+    ) => {
       return await handler!(
         new Request("https://fixture.invalid/functions/v1/render-branded-doc", {
           method: "POST",
-          headers: { Authorization: authorization, "Content-Type": "application/json" },
+          headers: {
+            Authorization: authorization,
+            "Content-Type": "application/json",
+          },
           body: JSON.stringify({
-            kind: "quotation",
+            kind,
             quotationId,
             number: "QT-INJECTED",
             total: "1.00",
@@ -68,7 +89,10 @@ Deno.test("quotation handler uses the staff JWT and renders the database payload
         {} as Deno.ServeHandlerInfo<Deno.NetAddr>,
       );
     };
-    assert.equal((await invoke("Bearer fixture-customer", quoteId)).status, 403);
+    assert.equal(
+      (await invoke("Bearer fixture-customer", quoteId)).status,
+      403,
+    );
     assert.equal((await invoke(staffToken, "not-a-uuid")).status, 400);
     assert.deepEqual(quoteRequests, []);
     const response = await invoke(staffToken, quoteId);
@@ -78,6 +102,26 @@ Deno.test("quotation handler uses the staff JWT and renders the database payload
     const pdf = await PDFDocument.load(await response.arrayBuffer());
     assert.equal(pdf.getTitle(), "Quotation QT-DB-ONLY");
     assert.deepEqual(quoteRequests, [quoteId]);
+    assert.equal(
+      (await invoke("Bearer fixture-customer", quoteId, "customer_quotation"))
+        .status,
+      404,
+    );
+    const customerCopy = await invoke(
+      "Bearer fixture-owner",
+      quoteId,
+      "customer_quotation",
+    );
+    assert.equal(customerCopy.status, 200);
+    assert.equal(
+      customerCopy.headers.get("Cache-Control"),
+      "private, no-store",
+    );
+    assert.equal(
+      (await PDFDocument.load(await customerCopy.arrayBuffer())).getTitle(),
+      "Quotation QT-DB-ONLY",
+    );
+    assert.deepEqual(quoteRequests, [quoteId, quoteId]);
   } finally {
     Deno.serve = originalServe;
     globalThis.fetch = originalFetch;

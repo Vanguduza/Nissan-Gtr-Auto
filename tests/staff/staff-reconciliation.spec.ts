@@ -303,6 +303,27 @@ test("POS staff downloads the exact issued quotation without recording dispatch"
     quotationId: "c0000000-0000-4000-8000-000000000021",
   });
   expect(calls.some((call) => call.name === "send_pos_quotation")).toBe(false);
+  await page.getByText("Customer account access", { exact: true }).click();
+  await page.getByRole("button", { name: "Share in customer account" }).click();
+  await expect(page.getByText("Quotation available in the verified customer's account.")).toBeVisible();
+  await page.getByRole("button", { name: "Remove customer access" }).click();
+  await expect(page.getByText("Customer account access removed.")).toBeVisible();
+});
+
+test("verified customer downloads a shared quotation from their account", async ({ page }) => {
+  await login(page, "customer", "/account");
+  await page.goto("/account/quotations");
+  await expect(page.getByRole("heading", { name: "QT-FIXTURE-21" })).toBeVisible();
+  const downloadPending = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download quotation QT-FIXTURE-21" }).click();
+  const download = await downloadPending;
+  expect(download.suggestedFilename()).toBe("gtr-quotation-QT-FIXTURE-21.pdf");
+  expect(await download.failure()).toBeNull();
+  const calls = (await fixtureState(page, "customer")).calls as Array<{ name: string; args: unknown }>;
+  expect(calls.find((call) => call.name === "render-branded-doc")?.args).toEqual({
+    kind: "customer_quotation",
+    quotationId: "c0000000-0000-4000-8000-000000000021",
+  });
 });
 
 test("quotation enquiry opens a parts chat with a prefilled subject", async ({ page }) => {
