@@ -1,26 +1,21 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "505f03e50b76a66458a2",
+  "change_id": "3dc52b3e4303ae043b37",
   "changed_files": [
-    "apps/web/components/parts-assistant.tsx",
+    ".github/workflows/hybrid-waha-lean-image.yml",
     "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
-    "supabase/functions/_shared/customer_service_account_routes.ts",
-    "supabase/functions/_shared/waha_support_draft_test.ts",
-    "supabase/functions/storefront-assistant/handler.ts",
-    "supabase/functions/storefront-assistant/handler_test.ts",
-    "tests/staff/backend-fixture.mjs",
-    "tests/staff/staff-reconciliation.spec.ts"
+    "services/whatsapp-runtime-profile/OFFLINE_QUALIFICATION.md",
+    "services/whatsapp-runtime-profile/patches/0002-npm-advisory-same-major-resolutions.patch"
   ],
-  "diff_sha256": "505f03e50b76a66458a22245cf70cac08f084336a67938311dcb63ccf2bdeb18",
+  "diff_sha256": "3dc52b3e4303ae043b3705c6c4453926fb3e4009cc66197b8d91e99f60d91775",
   "domains": [
-    "backend",
+    "ci",
     "documentation",
-    "repository",
-    "web"
+    "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-12T09:33:12.370406+00:00",
+  "recorded_at_utc": "2026-12-12T09:41:10.810475+00:00",
   "schema_version": 2,
-  "source_parent": "c2983264e930c3e4d8213d2f883c088a07275b23"
+  "source_parent": "31b0866dce309275597075755da6b64ecf320214"
 }

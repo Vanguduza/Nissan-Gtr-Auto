@@ -4,6 +4,7 @@ on:
     branches: [feat/omnichannel-customer-service-20261211]
     paths:
       - 'services/whatsapp-runtime-profile/render_lean_waha.py'
+      - 'services/whatsapp-runtime-profile/patches/0002-npm-advisory-same-major-resolutions.patch'
       - '.github/workflows/hybrid-waha-lean-image.yml'
   workflow_dispatch:
 permissions:
@@ -33,12 +34,16 @@ jobs:
         run: docker build --target release --build-arg USE_BROWSER=none --build-arg WHATSAPP_DEFAULT_ENGINE=GOWS -t gtr-waha-reference:fixture upstream-waha
       - name: Build release with production dependencies
         run: docker build --file upstream-waha/Dockerfile.lean --target release --build-arg USE_BROWSER=none --build-arg WHATSAPP_DEFAULT_ENGINE=GOWS -t gtr-waha-lean:fixture upstream-waha
-      - name: Compare image and authenticate both offline runtimes
+      - name: Apply locked same-major npm security updates
+        run: git -C upstream-waha apply "$GITHUB_WORKSPACE/services/whatsapp-runtime-profile/patches/0002-npm-advisory-same-major-resolutions.patch"
+      - name: Build separate npm-remediation experiment
+        run: docker build --file upstream-waha/Dockerfile.lean --target release --build-arg USE_BROWSER=none --build-arg WHATSAPP_DEFAULT_ENGINE=GOWS -t gtr-waha-npm-remediation:fixture upstream-waha
+      - name: Compare and authenticate isolated offline runtimes
         shell: bash
         run: |
           set -o pipefail
           compose=services/whatsapp-runtime-profile/compose.offline.yml
-          for variant in reference lean; do
+          for variant in reference lean npm-remediation; do
             export GTR_WAHA_LOCAL_IMAGE="gtr-waha-${variant}:fixture"
             expected=cc0f69ff3c4b84a76f8fbef1fb634b7a2e6cc5b3594ab0bef391b2e83a8f5052
             actual="$(docker run --rm --network none --entrypoint sha256sum "$GTR_WAHA_LOCAL_IMAGE" /app/gows | cut -d' ' -f1)"
@@ -50,6 +55,32 @@ jobs:
             docker stats --no-stream --format '{{.MemUsage}}' "$(docker compose -f "$compose" ps -q waha)" | tee "$variant-memory.txt"
             docker compose -f "$compose" down --volumes
           done
+      - name: Verify and rescan the remediation experiment package inventory
+        run: |
+          python3 - <<'PYSCAN'
+          import json
+          from pathlib import Path
+
+          def installed(path):
+              data = json.loads(Path(path).read_text())
+              return {(pkg["name"], pkg["version"]) for pkg in data["packages"]}
+
+          replaced = {
+              ("cross-spawn", "7.0.6"): "7.1.0",
+              ("fast-xml-parser", "4.4.1"): "4.5.4",
+              ("protobufjs", "6.8.8"): "6.11.6",
+              ("protobufjs", "7.5.4"): "7.6.6",
+              ("proxy-addr", "2.0.7"): "2.0.8",
+              ("tar", "7.4.3"): "7.5.19",
+          }
+          old = installed("lean-node.json")
+          updated = installed("npm-remediation-node.json")
+          for (package, previous), replacement in replaced.items():
+              assert (package, previous) in old, (package, previous)
+              assert (package, previous) not in updated, (package, previous)
+              assert (package, replacement) in updated, (package, replacement)
+          PYSCAN
+          python3 services/whatsapp-runtime-profile/check_node_advisories.py npm-remediation-node.json --enrich > npm-remediation-advisories.json
       - name: Export the separately labelled lean candidate
         shell: bash
         run: |
@@ -76,6 +107,7 @@ jobs:
           path: |
             reference-*
             lean-*
+            npm-remediation-*
       - name: Remove disposable comparison runtime
         if: always()
         env:

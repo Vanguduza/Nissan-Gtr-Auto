@@ -1,0 +1,253 @@
+--- a/package.json
++++ b/package.json
+@@ -135,8 +135,16 @@
+   "optionalDependencies": {
+     "bufferutil": "^4.0.8"
+   },
+   "resolutions": {
++    "cross-spawn@npm:^7.0.3": "7.1.0",
++    "cross-spawn@npm:^7.0.5": "7.1.0",
++    "cross-spawn@npm:^7.0.6": "7.1.0",
++    "fast-xml-parser@npm:4.4.1": "4.5.4",
++    "protobufjs@npm:6.8.8": "6.11.6",
++    "protobufjs@npm:^7.5.3": "7.6.6",
++    "proxy-addr@npm:^2.0.7": "2.0.8",
++    "tar@npm:^7.4.3": "7.5.19",
+     "typescript": "5.9.2",
+     "bufferutil": "^4.0.8",
+     "ws": "^8.18.0",
+     "puppeteer": "^25.10.0",
+--- a/yarn.lock
++++ b/yarn.lock
+@@ -4612,9 +4612,9 @@
+   checksum: 10/496459a3cb1a0733bb60532de3899ad6297717af0b9b26ad6821154b2005fec86f29ccd47a2e6f4da4a8c7c818bb8ae73901144e8057ea86b7b02a3d7bb9d13f
+   languageName: node
+   linkType: hard
+
+-"@types/long@npm:^4.0.0":
++"@types/long@npm:^4.0.1":
+   version: 4.0.2
+   resolution: "@types/long@npm:4.0.2"
+   checksum: 10/68afa05fb20949d88345876148a76f6ccff5433310e720db51ac5ca21cb8cc6714286dbe04713840ddbd25a8b56b7a23aa87d08472fabf06463a6f2ed4967707
+   languageName: node
+@@ -4663,15 +4663,8 @@
+   resolution: "@types/node@npm:24.0.1"
+   dependencies:
+     undici-types: "npm:~7.8.0"
+   checksum: 10/6b77554f8308148e00e9c7c264ccad3e9a3d360f10b75a727d44b9bba2377022179a76905fbe1bb426ea4c6ee9f45186797ec335a5dcab803435336576db18c6
+-  languageName: node
+-  linkType: hard
+-
+-"@types/node@npm:^10.1.0":
+-  version: 10.17.60
+-  resolution: "@types/node@npm:10.17.60"
+-  checksum: 10/f9161493b3284b1d41d5d594c2768625acdd9e33f992f71ccde47861916e662e2ae438d2cc5f1b285053391a31b52a7564ecedc22d485610d236bfad9c7e6a1c
+   languageName: node
+   linkType: hard
+
+ "@types/node@npm:^18.14.2":
+@@ -6884,16 +6877,16 @@
+   checksum: 10/ffca5e532a5ee0923412ee6e4c7f9bbceacc6ddf8810c16d3e9fb4fe5ec7e2de1b6896d7956f304bb6bc96b0ce37ad7e3935304179d52951c18d84107184faa7
+   languageName: node
+   linkType: hard
+
+-"cross-spawn@npm:^7.0.3, cross-spawn@npm:^7.0.5, cross-spawn@npm:^7.0.6":
+-  version: 7.0.6
+-  resolution: "cross-spawn@npm:7.0.6"
++"cross-spawn@npm:7.1.0":
++  version: 7.1.0
++  resolution: "cross-spawn@npm:7.1.0"
+   dependencies:
+     path-key: "npm:^3.1.0"
+     shebang-command: "npm:^2.0.0"
+     which: "npm:^2.0.1"
+-  checksum: 10/0d52657d7ae36eb130999dffff1168ec348687b48dd38e2ff59992ed916c88d328cf1d07ff4a4a10bc78de5e1c23f04b306d569e42f7a2293915c081e4dfee86
++  checksum: 10/9a280f57b04820f42be1bc14092181e4e6395b2e5f980c97ca3ef45d149e35ddeaedc9ccca5febefc1730c51911ff231b03374852f9f022ed544448e240fc8c5
+   languageName: node
+   linkType: hard
+
+ "css-select@npm:^5.1.0":
+@@ -7788,16 +7781,16 @@
+   checksum: 10/43c87cd03926b072a241590e49eca0e2dfe1d347ddffd4b15307613b42b8eacce00a315cf3c7374736b5f343f27e27ec88726260eb03a758336d507d6fbaba0a
+   languageName: node
+   linkType: hard
+
+-"fast-xml-parser@npm:4.4.1":
+-  version: 4.4.1
+-  resolution: "fast-xml-parser@npm:4.4.1"
++"fast-xml-parser@npm:4.5.4":
++  version: 4.5.4
++  resolution: "fast-xml-parser@npm:4.5.4"
+   dependencies:
+     strnum: "npm:^1.0.5"
+   bin:
+     fxparser: src/cli/cli.js
+-  checksum: 10/0c05ab8703630d8c857fafadbd78d0020d3a8e54310c3842179cd4a0d9d97e96d209ce885e91241f4aa9dd8dfc2fd924a682741a423d65153cad34da2032ec44
++  checksum: 10/991f11a15d82be778c3452e5f1109975d66276bb951ba4db87417507da15d0b1c09d15a4e4db15a216cf3315b4325f66ff3b7f9b7557d6a2055103755fb39cce
+   languageName: node
+   linkType: hard
+
+ "fastq@npm:^1.6.0":
+@@ -10545,8 +10538,17 @@
+   checksum: 10/c075bed1594f68dcc8c35122333520112daefd4d070e5d0a228bd4cf5580e9eed3981b96c0ae1d62488e204e80fd27b2b9d0068ca9a5ef3993e9565faf63ca41
+   languageName: node
+   linkType: hard
+
++"minizlib@npm:^3.1.0":
++  version: 3.1.0
++  resolution: "minizlib@npm:3.1.0"
++  dependencies:
++    minipass: "npm:^7.1.2"
++  checksum: 10/f47365cc2cb7f078cbe7e046eb52655e2e7e97f8c0a9a674f4da60d94fb0624edfcec9b5db32e8ba5a99a5f036f595680ae6fe02a262beaa73026e505cc52f99
++  languageName: node
++  linkType: hard
++
+ "mitt@npm:^3.0.1":
+   version: 3.0.1
+   resolution: "mitt@npm:3.0.1"
+   checksum: 10/287c70d8e73ffc25624261a4989c783768aed95ecb60900f051d180cf83e311e3e59865bfd6e9d029cdb149dc20ba2f128a805e9429c5c4ce33b1416c65bbd14
+@@ -10586,17 +10588,8 @@
+   resolution: "mkdirp@npm:1.0.4"
+   bin:
+     mkdirp: bin/cmd.js
+   checksum: 10/d71b8dcd4b5af2fe13ecf3bd24070263489404fe216488c5ba7e38ece1f54daf219e72a833a3a2dc404331e870e9f44963a33399589490956bff003a3404d3b2
+-  languageName: node
+-  linkType: hard
+-
+-"mkdirp@npm:^3.0.1":
+-  version: 3.0.1
+-  resolution: "mkdirp@npm:3.0.1"
+-  bin:
+-    mkdirp: dist/cjs/src/bin.js
+-  checksum: 10/16fd79c28645759505914561e249b9a1f5fe3362279ad95487a4501e4467abeb714fd35b95307326b8fd03f3c7719065ef11a6f97b7285d7888306d1bd2232ba
+   languageName: node
+   linkType: hard
+
+ "modern-tar@npm:^0.8.4":
+@@ -11829,11 +11822,11 @@
+   checksum: 10/c52536521a4d21eff4f2f2aa4572446cad227464066365a7167e52ccf8d9839c099f9afec1aba0eed3d5a2514b3e79e0b3e7a1dc326b9acde6b75d27ed74b1a9
+   languageName: node
+   linkType: hard
+
+-"protobufjs@npm:6.8.8":
+-  version: 6.8.8
+-  resolution: "protobufjs@npm:6.8.8"
++"protobufjs@npm:6.11.6":
++  version: 6.11.6
++  resolution: "protobufjs@npm:6.11.6"
+   dependencies:
+     "@protobufjs/aspromise": "npm:^1.1.2"
+     "@protobufjs/base64": "npm:^1.1.2"
+     "@protobufjs/codegen": "npm:^2.0.4"
+@@ -11843,39 +11836,19 @@
+     "@protobufjs/inquire": "npm:^1.1.0"
+     "@protobufjs/path": "npm:^1.1.2"
+     "@protobufjs/pool": "npm:^1.1.0"
+     "@protobufjs/utf8": "npm:^1.1.0"
+-    "@types/long": "npm:^4.0.0"
+-    "@types/node": "npm:^10.1.0"
++    "@types/long": "npm:^4.0.1"
++    "@types/node": "npm:>=13.7.0"
+     long: "npm:^4.0.0"
+   bin:
+     pbjs: bin/pbjs
+     pbts: bin/pbts
+-  checksum: 10/8957efb66cb9b5a183bd5c31412b74869d0ec8b428102ee1fc33331e400d323be5fcff793ca8de60ce459a185c7b0aa10f8cbfedf3387b327ab2d0f9a6290141
+-  languageName: node
+-  linkType: hard
+-
+-"protobufjs@npm:^7.5.3":
+-  version: 7.5.4
+-  resolution: "protobufjs@npm:7.5.4"
+-  dependencies:
+-    "@protobufjs/aspromise": "npm:^1.1.2"
+-    "@protobufjs/base64": "npm:^1.1.2"
+-    "@protobufjs/codegen": "npm:^2.0.4"
+-    "@protobufjs/eventemitter": "npm:^1.1.0"
+-    "@protobufjs/fetch": "npm:^1.1.0"
+-    "@protobufjs/float": "npm:^1.0.2"
+-    "@protobufjs/inquire": "npm:^1.1.0"
+-    "@protobufjs/path": "npm:^1.1.2"
+-    "@protobufjs/pool": "npm:^1.1.0"
+-    "@protobufjs/utf8": "npm:^1.1.0"
+-    "@types/node": "npm:>=13.7.0"
+-    long: "npm:^5.0.0"
+-  checksum: 10/88d677bb6f11a2ecec63fdd053dfe6d31120844d04e865efa9c8fbe0674cd077d6624ecfdf014018a20dcb114ae2a59c1b21966dd8073e920650c71370966439
+-  languageName: node
+-  linkType: hard
+-
+-"protobufjs@npm:^7.5.5, protobufjs@npm:^7.5.6":
++  checksum: 10/05d3f71c86ba36213f2c0d55147269678aa83f7cda16e6586fc064cd92ff924fe3bdad4eecf63562d26d8660041f41e8bc304b9cc3eb0524657c5d38046b2df4
++  languageName: node
++  linkType: hard
++
++"protobufjs@npm:7.6.6, protobufjs@npm:^7.5.5, protobufjs@npm:^7.5.6":
+   version: 7.6.6
+   resolution: "protobufjs@npm:7.6.6"
+   dependencies:
+     "@protobufjs/aspromise": "npm:^1.1.2"
+@@ -11901,15 +11874,15 @@
+   checksum: 10/5f60e0f6e03d26ca91544f629f6f9e1431b16fab64dfd0f6d7e604ba8f07c94361c362ffd9d8772b4546528d2c9397c2a2c5729d0b4a59c0dcdfe1f458c1e2d5
+   languageName: node
+   linkType: hard
+
+-"proxy-addr@npm:^2.0.7":
+-  version: 2.0.7
+-  resolution: "proxy-addr@npm:2.0.7"
++"proxy-addr@npm:2.0.8":
++  version: 2.0.8
++  resolution: "proxy-addr@npm:2.0.8"
+   dependencies:
+     forwarded: "npm:0.2.0"
+     ipaddr.js: "npm:1.9.1"
+-  checksum: 10/f24a0c80af0e75d31e3451398670d73406ec642914da11a2965b80b1898ca6f66a0e3e091a11a4327079b2b268795f6fa06691923fef91887215c3d0e8ea3f68
++  checksum: 10/6922b732c5625a9ba174c053bf3a750a80c87f19b7c62919f88ff01834eb80e2467834cfa72fc48b3a7ed6b3d18daadf773f6efb21db1c5fcc76d784509fcf1f
+   languageName: node
+   linkType: hard
+
+ "proxy-from-env@npm:^2.1.0":
+@@ -13450,8 +13423,21 @@
+   checksum: 10/944a0a5abe75c07e7ea476e2cd72dc874b264cef2009dc13c9b5f79dc05bee3db3a1da9f58ebf1637a2e08e21600a38c5e1af53e2207dbe208df81c9086ca428
+   languageName: node
+   linkType: hard
+
++"tar@npm:7.5.19":
++  version: 7.5.19
++  resolution: "tar@npm:7.5.19"
++  dependencies:
++    "@isaacs/fs-minipass": "npm:^4.0.0"
++    chownr: "npm:^3.0.0"
++    minipass: "npm:^7.1.2"
++    minizlib: "npm:^3.1.0"
++    yallist: "npm:^5.0.0"
++  checksum: 10/0b06a0917fe68a4dff361e147db30fd67ae2ee85ab2863d62046a6ccef46f0d1906eed20f92277a436300eaaa0e3cd31d8763d7f02fa389f41d7966e58388db8
++  languageName: node
++  linkType: hard
++
+ "tar@npm:^6.0.2, tar@npm:^6.1.11, tar@npm:^6.1.2":
+   version: 6.2.1
+   resolution: "tar@npm:6.2.1"
+   dependencies:
+@@ -13461,22 +13447,8 @@
+     minizlib: "npm:^2.1.1"
+     mkdirp: "npm:^1.0.3"
+     yallist: "npm:^4.0.0"
+   checksum: 10/bfbfbb2861888077fc1130b84029cdc2721efb93d1d1fb80f22a7ac3a98ec6f8972f29e564103bbebf5e97be67ebc356d37fa48dbc4960600a1eb7230fbd1ea0
+-  languageName: node
+-  linkType: hard
+-
+-"tar@npm:^7.4.3":
+-  version: 7.4.3
+-  resolution: "tar@npm:7.4.3"
+-  dependencies:
+-    "@isaacs/fs-minipass": "npm:^4.0.0"
+-    chownr: "npm:^3.0.0"
+-    minipass: "npm:^7.1.2"
+-    minizlib: "npm:^3.0.1"
+-    mkdirp: "npm:^3.0.1"
+-    yallist: "npm:^5.0.0"
+-  checksum: 10/12a2a4fc6dee23e07cc47f1aeb3a14a1afd3f16397e1350036a8f4cdfee8dcac7ef5978337a4e7b2ac2c27a9a6d46388fc2088ea7c80cb6878c814b1425f8ecf
+   languageName: node
+   linkType: hard
+
+ "tarn@npm:^3.0.2":
