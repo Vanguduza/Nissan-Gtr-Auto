@@ -3,8 +3,43 @@ import Link from "next/link";
 import {useState} from "react";
 import {loadCustomerVehicle} from "@/lib/customer-vehicle-session";
 import {createWebClient} from "@/lib/supabase";
+import {loadPublicProduct} from "@/lib/public-storefront";
+import {formatMoney} from "@/lib/customer-storefront";
+import type {CatalogProduct} from "@/lib/catalog-product";
 import styles from "@/app/(storefront)/parts-assistant/assistant.module.css";
 type Match={id:string;name:string;category:string|null;fitment?:"VERIFIED_FIT"|"FITMENT_UNRESOLVED"};
+type DisplayMatch = Match & { liveProduct?: CatalogProduct; checkedAt?: string };
+
+function ProductMatches({ matches }: { matches: DisplayMatch[] }) {
+ return (
+  <section aria-label="Possible matches">
+   <h2>Possible matches</h2>
+   {matches.length === 0 ? <p>No confident matches. Contact the parts counter.</p> : (
+    <ul>{matches.map((match) => {
+     const product = match.liveProduct;
+     return (
+      <li key={match.id}>
+       <Link href={"/parts/" + encodeURIComponent(match.id)}>{product?.name ?? match.name} →</Link>
+       {match.category && <div>{match.category}</div>}
+       {product && <div>{product.stock === "backorder" ? "No saleable stock at last check" : "In stock at last check"}</div>}
+       {product?.usd != null && <div>{formatMoney(product.usd, "USD")} at last check</div>}
+       {match.checkedAt && (
+        <small>Checked at <time dateTime={match.checkedAt}>
+         {new Date(match.checkedAt).toLocaleTimeString("en-ZW", {
+          hour: "2-digit", minute: "2-digit", timeZone: "Africa/Harare",
+         })} Harare time
+        </time></small>
+       )}
+       {match.fitment === "VERIFIED_FIT" && <div>Verified fit for your selected vehicle</div>}
+       {match.fitment === "FITMENT_UNRESOLVED" && <div>Fitment needs confirmation</div>}
+      </li>
+     );
+    })}</ul>
+   )}
+   <p>Confirm compatibility and current price on the product page.</p>
+  </section>
+ );
+}
 async function photoData(file:File){
  if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>10_000_000)throw new Error("Choose a JPEG, PNG or WebP photo under 10 MB.");
  const bitmap=await createImageBitmap(file);
@@ -19,7 +54,7 @@ async function photoData(file:File){
 export function PartsAssistant({initialQuery="",inline=false}:{initialQuery?:string;inline?:boolean}){
  const [order,setOrder]=useState<{id:string;status:string}>();
  const [accountSupport,setAccountSupport]=useState<"staff"|"orders"|"returns">();
- const [query,setQuery]=useState(initialQuery);const [image,setImage]=useState<string>();const [consent,setConsent]=useState(false);const [busy,setBusy]=useState(false);const [processing,setProcessing]=useState(false);const [matches,setMatches]=useState<Match[]|null>(null);const [message,setMessage]=useState("");const [login,setLogin]=useState(false);
+ const [query,setQuery]=useState(initialQuery);const [image,setImage]=useState<string>();const [consent,setConsent]=useState(false);const [busy,setBusy]=useState(false);const [processing,setProcessing]=useState(false);const [matches,setMatches]=useState<DisplayMatch[]|null>(null);const [message,setMessage]=useState("");const [login,setLogin]=useState(false);
  async function submit(e:React.FormEvent){e.preventDefault();if(busy||processing||!consent||(!query.trim()&&!image))return;setBusy(true);setMessage("");setMatches(null);setAccountSupport(undefined);setOrder(undefined);setLogin(false);
  try{const c=createWebClient();if(!c)throw new Error("Assistant unavailable");const {data}=await c.auth.getSession();if(!data.session){setLogin(true);return;}
  const vehicle=loadCustomerVehicle();
@@ -35,7 +70,17 @@ export function PartsAssistant({initialQuery="",inline=false}:{initialQuery?:str
   }
   setAccountSupport(support);setImage(undefined);return;
  }
- setMatches(Array.isArray(r.data?.matches)?r.data.matches:[]);setImage(undefined);
+ const suggested: Match[] = Array.isArray(r.data?.matches) ? r.data.matches : [];
+ const results = await Promise.all(suggested.map(async (match, index): Promise<DisplayMatch> => {
+  if (index >= 5) return match;
+  try {
+   const detail = await loadPublicProduct(c, match.id);
+   return detail.ok ? { ...match, liveProduct: detail.data, checkedAt: new Date().toISOString() } : match;
+  } catch {
+   return match;
+  }
+ }));
+ setMatches(results);setImage(undefined);
  }catch(e){setMessage(e instanceof Error?e.message:"Assistant unavailable");}finally{setBusy(false);}}
  return <div className={styles.shell}><p className={styles.kicker}>NISSAN GTR · PARTS DISCOVERY</p>{inline?<h2>Search by photo</h2>:<h1>Find a part with AI</h1>}<p>Describe the part or upload a photo. Suggestions are possible matches, not verified vehicle fitment.</p>
  <form onSubmit={submit}><label>Describe the part<textarea value={query} onChange={e=>setQuery(e.target.value)} maxLength={500} rows={4} placeholder="e.g. Front brake pads for a Nissan Navara"/></label>
@@ -49,6 +94,6 @@ export function PartsAssistant({initialQuery="",inline=false}:{initialQuery?:str
   : <><Link href="/account/orders">Open your orders</Link> to check payment, receipts and delivery.</>}</p>}
  {accountSupport==="returns"&&<p role="status"><Link href="/account/returns">Open returns</Link> to submit a request against your invoice for review.</p>}
  {accountSupport==="staff"&&<p role="status"><Link href="/contact">Contact our team</Link> with your request.</p>}
- {message&&<p role="alert">{message}</p>}{matches&&<section aria-label="Possible matches"><h2>Possible matches</h2>{matches.length===0?<p>No confident matches. Contact the parts counter.</p>:<ul>{matches.map(m=><li key={m.id}><Link href={"/parts/"+encodeURIComponent(m.id)}>{m.name} {m.category&&" · "+m.category} {m.fitment==="VERIFIED_FIT"?" · Verified fit":m.fitment==="FITMENT_UNRESOLVED"?" · Fitment not verified":""} →</Link></li>)}</ul>}<p>Confirm compatibility and current price on the product page.</p></section>}
+ {message&&<p role="alert">{message}</p>}{matches && <ProductMatches matches={matches} />}
  <p><Link href="/shop">Search stock normally</Link> · <Link href="/contact">Contact the parts counter</Link></p></div>;
 }

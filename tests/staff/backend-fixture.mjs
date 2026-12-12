@@ -151,6 +151,9 @@ const server = createServer(async (req, res) => {
   if (url.pathname === "/functions/v1/storefront-assistant") {
     if (user?.name !== "customer") return send({ error: "authentication required" }, 401);
     if (body.query === "I want to return this part") return send({ matches: [], accountSupport: "returns" });
+    if (body.query === "Find a Nissan oil filter") {
+      return send({ matches: [{ id: itemId, name: "Assistant candidate title", category: "Filters", fitment: "FITMENT_UNRESOLVED" }] });
+    }
     return send({
       matches: [], accountSupport: "orders",
       ...(typeof body.query === "string" && body.query.includes(journalId) ? { order: { id: journalId, status: "Dispatched" } } : {}),
@@ -189,6 +192,11 @@ const server = createServer(async (req, res) => {
     const s = state.get(user.email);
     s.calls.push({ name: fn, args: body });
     if (fn === "chat_unread_count") return send(0);
+    if (fn === "list_public_storefront_products" && body.p_id === itemId) {
+      return send([{ stock_item_id: itemId, title: "Live Nissan oil filter", category: "Filters",
+        qty_saleable: 5, unit_price: 12.5, currency: "USD", discount_kind: "none",
+        discount_value: 0, discount_description: null, image_paths: [] }]);
+    }
     if (fn === "get_my_gtr_waha_customer_link") {
       return send(s.wahaLink ? [s.wahaLink] : []);
     }

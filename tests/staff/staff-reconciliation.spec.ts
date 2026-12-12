@@ -267,6 +267,14 @@ test("signed-in website support opens an exact order with a verified status", as
   await page.getByLabel("Describe the part").fill("I want to return this part");
   await page.getByRole("button", { name: "Find possible matches" }).click();
   await expect(page.getByRole("link", { name: "Open returns" })).toHaveAttribute("href", "/account/returns");
+  await page.getByLabel("Describe the part").fill("Find a Nissan oil filter");
+  await page.getByRole("button", { name: "Find possible matches" }).click();
+  const matches = page.getByRole("region", { name: "Possible matches" });
+  await expect(matches.getByRole("link", { name: "Live Nissan oil filter" })).toBeVisible();
+  await expect(matches.getByText("In stock at last check")).toBeVisible();
+  await expect(matches.getByText(/12\.50 at last check/)).toBeVisible();
+  await expect(matches.getByText("Fitment needs confirmation")).toBeVisible();
+  await expect(matches.getByText("Assistant candidate title")).toHaveCount(0);
 });
 
 test("verified customer explicitly links and removes a WhatsApp contact", async ({ page }) => {

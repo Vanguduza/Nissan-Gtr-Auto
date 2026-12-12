@@ -1,20 +1,19 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "cc8236645d6899606586",
+  "change_id": "00db02829f4267326986",
   "changed_files": [
-    ".github/workflows/hybrid-waha-lean-image.yml",
-    "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
-    "services/whatsapp-runtime-profile/render_lean_waha.py"
+    "apps/web/components/parts-assistant.tsx",
+    "tests/staff/backend-fixture.mjs",
+    "tests/staff/staff-reconciliation.spec.ts"
   ],
-  "diff_sha256": "cc8236645d6899606586592507f60c00c8b5f9ef0e042b70304a0ccb3561161b",
+  "diff_sha256": "00db02829f4267326986a34f699036cd44ea10f50c4a18efe72da54898642964",
   "domains": [
-    "ci",
-    "documentation",
-    "repository"
+    "repository",
+    "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-12T09:10:35.085319+00:00",
+  "recorded_at_utc": "2026-12-12T09:10:52.363008+00:00",
   "schema_version": 2,
-  "source_parent": "91040472e5da47954a592ede1348ec9b3123b7b8"
+  "source_parent": "ab78f881b42fa6389df25868325595f2b670a7e3"
 }
