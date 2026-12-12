@@ -50,6 +50,24 @@ jobs:
             docker stats --no-stream --format '{{.MemUsage}}' "$(docker compose -f "$compose" ps -q waha)" | tee "$variant-memory.txt"
             docker compose -f "$compose" down --volumes
           done
+      - name: Export the separately labelled lean candidate
+        shell: bash
+        run: |
+          set -o pipefail
+          docker save gtr-waha-lean:fixture | gzip -1 > waha-arm64-lean-experimental.tar.gz
+          sha256sum waha-arm64-lean-experimental.tar.gz > waha-arm64-lean-experimental.tar.gz.sha256
+      - name: Retain the experimental candidate archive
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: waha-arm64-lean-experimental
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            waha-arm64-lean-experimental.tar.gz
+            waha-arm64-lean-experimental.tar.gz.sha256
+            lean-image.txt
+            lean-api.json
       - name: Retain comparison receipts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -62,4 +80,46 @@ jobs:
         if: always()
         env:
           GTR_WAHA_LOCAL_IMAGE: gtr-waha-reference:fixture
+        run: docker compose -f services/whatsapp-runtime-profile/compose.offline.yml down --volumes || true
+  import-experimental:
+    needs: compare
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    env:
+      GTR_WAHA_LOCAL_IMAGE: gtr-waha-lean:fixture
+      GTR_WAHA_OFFLINE_API_KEY: gtr-lean-archive-fixture-only
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: waha-arm64-lean-experimental
+          path: candidate
+      - name: Verify the packaged SHA-256
+        working-directory: candidate
+        run: sha256sum --check --strict waha-arm64-lean-experimental.tar.gz.sha256
+      - name: Import the verified lean archive
+        shell: bash
+        run: gzip -dc candidate/waha-arm64-lean-experimental.tar.gz | docker load
+      - name: Match the measured image record
+        run: |
+          docker image inspect "$GTR_WAHA_LOCAL_IMAGE" --format '{{.Id}} {{.Os}}/{{.Architecture}} {{.Size}}' > imported-image.txt
+          diff -u candidate/lean-image.txt imported-image.txt
+      - name: Start the imported image without provider network access
+        run: docker compose -f services/whatsapp-runtime-profile/compose.offline.yml up -d
+      - name: Qualify the imported API after loading
+        shell: bash
+        run: docker compose -f services/whatsapp-runtime-profile/compose.offline.yml exec -T waha node < services/whatsapp-runtime-profile/verify_waha_unlinked.cjs | tee imported-api.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: waha-arm64-lean-import-receipt
+          path: |
+            imported-image.txt
+            imported-api.json
+      - name: Remove the disposable imported image workload
+        if: always()
         run: docker compose -f services/whatsapp-runtime-profile/compose.offline.yml down --volumes || true
