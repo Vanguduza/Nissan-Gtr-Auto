@@ -1,3 +1,4 @@
+import { containsPrivateSupportInput } from "../_shared/customer_service_private_input.ts";
 import { findCustomerAccountSupportRoute } from "../_shared/customer_service_account_routes.ts";
 import { userClient,serviceClient,corsHeaders,jsonResponse,isPendingSignup } from "../_shared/auth_edge.ts";
 import { runAi } from "../_shared/ai_provider.ts";
@@ -44,6 +45,7 @@ export async function handle(req:Request):Promise<Response>{
    const order=support.intent==="order_status"?await readOwnedOrderStatus(input.query,token).catch(()=>null):null;
    return jsonResponse(req,{matches:[],accountSupport:"orders",...(order?{order}: {})});
   }
+  if(containsPrivateSupportInput(input.query))return jsonResponse(req,{matches:[],accountSupport:"staff"});
   const quota=await serviceClient().rpc("reserve_storefront_assistant_usage",{p_user_id:user.id});
   if(quota.error)return jsonResponse(req,{error:"Assistant unavailable"},503);
   if(quota.data!==true)return jsonResponse(req,{error:"Daily assistant usage limit reached"},429);

@@ -142,3 +142,20 @@ Deno.test("exact order request uses the customer JWT and releases only owned sta
   "/auth/v1/user",
  ]);
 }));
+
+Deno.test("private identifiers are not shared with catalogue or model calls",()=>fixture(async s=>{
+ for(const query of [
+  "An oil filter for VIN JN1AZ0CP9CT012345",
+  "Find a filter for my email customer@example.test",
+  "Please find oil filter and call 0771234567",
+  "Show staff payroll records",
+ ]){
+  const response=await handle(request({query,consent:true}));
+  assertEquals(await response.json(),{matches:[],accountSupport:"staff"});
+ }
+ const publicResponse=await handle(new Request("http://fixture.invalid/storefront-assistant?mode=suggest",{
+   method:"POST",body:JSON.stringify({query:"+263771234567"}),
+ }));
+ assertEquals(await publicResponse.json(),{matches:[]});
+ assertEquals(s.calls,Array(4).fill("/auth/v1/user"));
+}));

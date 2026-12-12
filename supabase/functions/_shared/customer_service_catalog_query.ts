@@ -1,3 +1,4 @@
+import { containsPrivateSupportInput } from "./customer_service_private_input.ts";
 import {
   type CustomerSupportLanguage,
   localCatalogueQuestion,
@@ -11,7 +12,10 @@ export function interpretCustomerCatalogueQuery(input: string):
   | { kind: "catalogue"; query: string; language?: CustomerSupportLanguage }
   | { kind: "review_required" }
   | { kind: "other" } {
-  if (input.length > 4096 || /[\r\n]/.test(input)) {
+  if (
+    input.length > 4096 || /[\r\n]/.test(input) ||
+    containsPrivateSupportInput(input)
+  ) {
     return { kind: "review_required" };
   }
 
