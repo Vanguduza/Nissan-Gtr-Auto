@@ -193,6 +193,19 @@ def test(base, secret):
     previous = rpc(base, page_rpc, {"p_limit": 1, "p_before_at": latest["last_message_at"], "p_before_id": latest["id"]}, staff)
     equal("cursor returns older conversation without duplicate", [record["id"] for record in previous], [thread["id"]])
     equal("archive pagination fixture draft", rpc(base, "store_gtr_waha_support_draft", {**draft, "p_event_key": next_message["key"], "p_ownership_version": 1}, service), "stored")
+    coverage = "get_gtr_waha_catalogue_coverage"
+    rpc(base, coverage, {}, owner, expected_status=403)
+    print("PASS customer cannot access catalogue coverage")
+    for key, outcome in [("missing-part-1", "no_public_match"), ("missing-part-2", "no_public_match"), ("lookup-failed", "lookup_unavailable")]:
+        enquiry = {**message, "key": "fixture:" + key, "messageId": key, "sender": "7777@lid"}
+        equal("catalogue fixture enquiry stored", rpc(base, "ingest_gtr_waha_event", {**BINDING, "p_event": enquiry}, service), "stored")
+        result = {**draft, "p_event_key": enquiry["key"], "p_ownership_version": 1, "p_product_ids": [], "p_catalogue_outcome": outcome}
+        equal("classified draft stored once", rpc(base, "store_gtr_waha_support_draft", result, service), "stored")
+        equal("classified draft replay does not inflate coverage", rpc(base, "store_gtr_waha_support_draft", result, service), "duplicate")
+    equal("catalogue coverage deduplicates conversation and separates outages", rpc(base, coverage, {}, staff), [{
+        "no_match_conversations": 1, "no_match_messages": 2, "lookup_unavailable_messages": 1,
+    }])
+
 
 
 

@@ -12691,6 +12691,14 @@ export type Database = {
           overdue_admitted: number
         }[]
       }
+      get_gtr_waha_catalogue_coverage: {
+        Args: { p_days?: number }
+        Returns: {
+          no_match_conversations: number
+          no_match_messages: number
+          lookup_unavailable_messages: number
+        }[]
+      }
       list_gtr_waha_catalogue_activity: {
         Args: { p_days?: 7 | 30 | 90 }
         Returns: { product_id: string; product_title: string | null; conversations: number; messages: number }[]

@@ -60,13 +60,14 @@ export async function publicSupportRetailRows(
     publicRetailRows(query, limit, signal),
     retailMeiliIds(query, limit, signal).then((ids) => hydrate(ids, signal)),
   ]);
-  if (catalogue.status === "rejected" && index.status === "rejected") {
-    throw Error("Public retail retrieval unavailable");
-  }
-  return mergeRetail([
+  const matches = mergeRetail([
     catalogue.status === "fulfilled" ? catalogue.value : [],
     index.status === "fulfilled" ? index.value : [],
   ], limit);
+  if (!matches.length && (catalogue.status === "rejected" || index.status === "rejected")) {
+    throw Error("Public retail retrieval incomplete");
+  }
+  return matches;
 }
 async function indexedRows(term:string,limit:number):Promise<RetailRow[]>{
  // Retail-only IDs from Meilisearch are never trusted as stock/price records.

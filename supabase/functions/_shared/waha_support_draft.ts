@@ -14,6 +14,7 @@ export type SupportDraft = Readonly<
     sourceKey: string;
     text: string;
     productIds: readonly string[];
+    catalogueOutcome?: "no_public_match" | "lookup_unavailable";
   }
 >;
 const origin = "https://www.nissangtrauto.co.zw";
@@ -38,10 +39,12 @@ export async function prepareWahaSupportDraft(
     kind: SupportDraft["kind"],
     text: string,
     productIds: readonly string[] = [],
+    catalogueOutcome?: SupportDraft["catalogueOutcome"],
   ): SupportDraft => ({
     kind,
     sourceKey: event.key,
     productIds,
+    ...(catalogueOutcome ? { catalogueOutcome } : {}),
     text,
   });
   if (event.attachment) return result("handoff", handoff);
@@ -62,9 +65,11 @@ export async function prepareWahaSupportDraft(
     const signal = AbortSignal.timeout(3000);
     data = await withinDeadline(search(request.query, 5, signal), signal);
   } catch {
-    return result("handoff", handoff);
+    return result("handoff", handoff, [], "lookup_unavailable");
   }
-  if (!Array.isArray(data)) return result("handoff", handoff);
+  if (!Array.isArray(data)) {
+    return result("handoff", handoff, [], "lookup_unavailable");
+  }
   const seen = new Set<string>();
   const lines: string[] = [];
   for (const item of data.slice(0, 5)) {
@@ -88,7 +93,11 @@ export async function prepareWahaSupportDraft(
   if (!lines.length) {
     return result(
       "handoff",
-      "No matching public products were found. " + handoff,
+      data.length
+        ? handoff
+        : "No matching public products were found. " + handoff,
+      [],
+      data.length ? "lookup_unavailable" : "no_public_match",
     );
   }
   return result(

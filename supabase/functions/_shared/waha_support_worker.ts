@@ -71,6 +71,9 @@ export async function runWahaSupportWorker(
     p_text: draft.text,
     p_ownership_version: version,
     p_product_ids: draft.productIds,
+    ...(draft.catalogueOutcome
+      ? { p_catalogue_outcome: draft.catalogueOutcome }
+      : {}),
   });
   if (result === "stored" || result === "duplicate") return result;
   if (

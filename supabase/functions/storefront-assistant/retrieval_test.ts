@@ -29,6 +29,7 @@ Deno.test("WAHA retrieval hydrates only public retail-index IDs and preserves ca
  const paths:string[]=[];
  let unavailable=false;
  let saleable=true;
+ let fallbackMatch=true;
  try {
   for(const [key,value] of Object.entries(env))Deno.env.set(key,value);
   globalThis.fetch=async (input,init)=>{
@@ -46,7 +47,7 @@ Deno.test("WAHA retrieval hydrates only public retail-index IDs and preserves ca
      return Response.json(saleable?[row(id)]:[]);
     case "/rest/v1/rpc/list_public_storefront_products":
      assertEquals(req.headers.get("apikey"),"public-fixture");
-     return Response.json(unavailable?[row(id)]:[]);
+     return Response.json(unavailable&&fallbackMatch?[row(id)]:[]);
     default: throw Error("Unexpected retrieval destination");
    }
   };
@@ -56,6 +57,9 @@ Deno.test("WAHA retrieval hydrates only public retail-index IDs and preserves ca
   assertEquals(await publicSupportRetailRows("oil element",5,signal),[]);
   unavailable=true;
   assertEquals((await publicSupportRetailRows("oil filter",5,signal)).map(result=>result.stock_item_id),[id]);
+  fallbackMatch=false;
+  const partial=await Promise.allSettled([publicSupportRetailRows("unknown part",5,signal)]);
+  assertEquals(partial[0].status,"rejected");
   Deno.env.set("WAHA_SUPPORT_RETAIL_INDEX_ENABLED","false");
   paths.length=0;
   await publicSupportRetailRows("oil filter",5,signal);

@@ -337,6 +337,9 @@ test("staff can review distinct WhatsApp product-match conversations", async ({ 
   await expect(page.getByRole("heading", { name: "WhatsApp product matches" })).toBeVisible();
   const row = page.getByRole("row", { name: /Synthetic oil filter/ });
   await expect(row.getByRole("cell")).toHaveText(["1", "2"]);
+  const coverage = page.locator('dl[aria-label="Catalogue coverage"]').locator("dd").filter({ hasText: /^3$/ });
+  await expect(coverage).toBeVisible();
+  await expect(page.getByText("Messages affected by lookup failures")).toBeVisible();
   await page.getByLabel("Activity period").selectOption("7");
   await expect(page.getByText("No product matches in this period.")).toBeVisible();
 });
