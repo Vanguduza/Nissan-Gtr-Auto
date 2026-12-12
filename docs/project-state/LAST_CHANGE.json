@@ -1,16 +1,16 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "5e8123c3d9dbf1a5c8cc",
+  "change_id": "fcacaebf28dfacf6b0ed",
   "changed_files": [
-    "supabase/tests/run_waha_gateway_fixture.sh"
+    "apps/web/app/(staff)/staff/warehouse/insights/page.tsx"
   ],
-  "diff_sha256": "5e8123c3d9dbf1a5c8cca2ce60aac9df08fbe93c64d70a0a8e17509b5a5250dd",
+  "diff_sha256": "fcacaebf28dfacf6b0edd78308b1f9db749bf0428f6b416c5d968c6be1839988",
   "domains": [
-    "backend"
+    "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-12T04:25:58.274127+00:00",
+  "recorded_at_utc": "2026-12-12T04:26:13.383732+00:00",
   "schema_version": 2,
-  "source_parent": "a9c0e0a2dda08f2cbe6cad5d010d790a32d59ce2"
+  "source_parent": "2f35cdce8cd1b633bcc38e0ed98428921fdb2fbe"
 }
