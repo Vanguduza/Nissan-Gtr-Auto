@@ -12707,6 +12707,25 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: { code: string; expires_at: string }[]
       }
+      get_my_gtr_shared_quotation: {
+        Args: { p_quotation_id: string }
+        Returns: Json
+      }
+      list_my_gtr_shared_quotations: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string
+          number: string
+          currency: string
+          total: string
+          valid_until: string | null
+          status: string
+        }[]
+      }
+      set_gtr_quotation_account_access: {
+        Args: { p_quotation_id: string; p_share: boolean }
+        Returns: boolean
+      }
       get_my_gtr_waha_customer_link: {
         Args: Record<PropertyKey, never>
         Returns: {

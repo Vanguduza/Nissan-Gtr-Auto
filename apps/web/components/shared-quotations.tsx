@@ -1,18 +1,12 @@
 "use client";
 
+import type { Database } from "@gtr/supabase-client";
 import { useEffect, useState } from "react";
 import { downloadQuotationPdf } from "@/lib/quotation-pdf";
 import { createWebClient } from "@/lib/supabase";
 import styles from "./account.module.css";
 
-type SharedQuotation = {
-  id: string;
-  number: string;
-  currency: string;
-  total: string;
-  valid_until: string | null;
-  status: string;
-};
+type SharedQuotation = Database["public"]["Functions"]["list_my_gtr_shared_quotations"]["Returns"][number];
 
 export function SharedQuotations() {
   const [quotes, setQuotes] = useState<SharedQuotation[]>();

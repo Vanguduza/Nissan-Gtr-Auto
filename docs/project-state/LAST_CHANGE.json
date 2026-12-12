@@ -1,30 +1,20 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "f383e33aeb485192c35b",
+  "change_id": "0954bbed6bfa29b17f32",
   "changed_files": [
-    "apps/web/app/(account)/account/quotations/page.tsx",
-    "apps/web/components/account-nav.tsx",
-    "apps/web/components/pos/PosScreens.tsx",
     "apps/web/components/shared-quotations.tsx",
-    "apps/web/lib/quotation-pdf.ts",
     "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
-    "supabase/functions/render-branded-doc/index.ts",
-    "supabase/functions/render-branded-doc/quotation_test.ts",
-    "supabase/migrations/20261213090000_support_quotation_sharing.sql",
-    "supabase/tests/support_cart_authority_smoke.sql",
-    "tests/staff/backend-fixture.mjs",
-    "tests/staff/staff-reconciliation.spec.ts"
+    "packages/supabase-client/src/database.types.ts"
   ],
-  "diff_sha256": "f383e33aeb485192c35b0790e0f3228603ddcb2f861d25c8f5e048212ec6c656",
+  "diff_sha256": "0954bbed6bfa29b17f32c831ad86ae0c1f8a38c68e6da9c43731343651043ff9",
   "domains": [
-    "backend",
     "documentation",
     "repository",
     "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-12T23:33:16.004643+00:00",
+  "recorded_at_utc": "2026-12-12T23:37:09.020560+00:00",
   "schema_version": 2,
-  "source_parent": "cb0d6ca06ed6f925ecfbbcff727b9c136f7de938"
+  "source_parent": "cf4b3b73249646e05c38b17a10139cf724c03fe7"
 }
