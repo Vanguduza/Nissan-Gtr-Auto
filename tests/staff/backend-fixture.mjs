@@ -152,6 +152,7 @@ const server = createServer(async (req, res) => {
     if (user?.name !== "customer") return send({ error: "authentication required" }, 401);
     if (body.query === "I want to return this part") return send({ matches: [], accountSupport: "returns" });
     if (body.query === "Please prepare a quote for two bearings") return send({ matches: [], accountSupport: "quotation" });
+    if (body.query === "Can I download my quotation?") return send({ matches: [], accountSupport: "quotation_account" });
     if (body.query === "Find a Nissan oil filter") {
       return send({ matches: [{ id: itemId, name: "Assistant candidate title", category: "Filters", fitment: "FITMENT_UNRESOLVED" }] });
     }

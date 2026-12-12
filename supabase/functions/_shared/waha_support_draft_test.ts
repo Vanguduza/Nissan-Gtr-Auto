@@ -205,3 +205,13 @@ Deno.test("quotation drafts direct the customer to the staffed parts inbox", asy
   );
   equal(draft?.text.includes("PRIVATE-DO-NOT-ECHO"), false);
 });
+
+Deno.test("existing quotation enquiry leads to verified account access", async () => {
+  const draft = await prepareWahaSupportDraft(
+    inbound("Can I download my quotation QT-PRIVATE?"),
+    noSearch,
+  );
+  equal(draft?.kind, "handoff");
+  equal(draft?.text.split("\n").at(-1), "https://www.nissangtrauto.co.zw/account/quotations");
+  equal(draft?.text.includes("QT-PRIVATE"), false);
+});

@@ -120,13 +120,14 @@ Deno.test("private account questions are routed after authentication without AI 
   ["Could you send me a receipt?","orders"],
   ["I want to return this part","returns"],
   ["Can you prepare a quotation for two D40 wheel bearings?","quotation"],
+  ["Can I download my quotation QT-PRIVATE?","quotation_account"],
   ["Track my order and confirm my payment","staff"],
  ]){
   const response=await handle(request({query,consent:true}));
   assertEquals(response.status,200);
   assertEquals(await response.json(),{matches:[],accountSupport:expected});
  }
- assertEquals(s.calls,Array(5).fill("/auth/v1/user"));
+ assertEquals(s.calls,Array(6).fill("/auth/v1/user"));
 }));
 
 Deno.test("exact order request uses the customer JWT and releases only owned status",()=>fixture(async s=>{

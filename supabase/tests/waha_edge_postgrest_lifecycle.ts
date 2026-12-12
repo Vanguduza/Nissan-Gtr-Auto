@@ -1125,53 +1125,48 @@ try {
     JSON.stringify(["Customer sent an image.", "handoff"]),
   );
 
-  const quotationQuery = "Please prepare a quote for two bearings. Ref FIXTURE-QUOTE-PRIVATE";
-  equal(
-    "anonymous parts suggestion does not issue a quotation",
-    (await suggest(quotationQuery)).length,
-    0,
-  );
-  const quotation = JSON.stringify({
-    ...JSON.parse(body),
-    id: "fixture-quotation-event",
-    payload: {
-      ...JSON.parse(body).payload,
-      id: "fixture-quotation-message",
-      from: "9019@lid",
-      body: quotationQuery,
+  const quotationCases = [
+    {
+      name: "new quotation",
+      contact: "9019",
+      query: "Please prepare a quote for two bearings. Ref FIXTURE-QUOTE-PRIVATE",
+      path: "/account/chat?kind=parts&subject=Quotation%20request",
     },
-  });
-  equal(
-    "signed quotation enquiry is accepted",
-    (await send(webhookKey, quotation)).status,
-    204,
-  );
-  const quotationWorker = await fetch(worker.address, {
-    method: "POST",
-    headers: { "X-Worker-Secret": workerKey },
-  });
-  equal(
-    "quotation enquiry persists a staff draft",
-    (await quotationWorker.json()).status,
-    "stored",
-  );
-  const [quotationThread] = await rpc("list_gtr_waha_support_conversation_page", {
-    p_contact_suffix: "9019",
-  }, staff);
-  const [quotationEntry] = await rpc("list_gtr_waha_support_messages", {
-    p_conversation_id: quotationThread.id,
-  }, staff);
-  equal("staff sees a quotation handoff", quotationEntry.draft_kind, "handoff");
-  equal(
-    "quotation draft links to the staffed parts chat",
-    quotationEntry.draft_text?.split("\n").at(-1),
-    "https://www.nissangtrauto.co.zw/account/chat?kind=parts&subject=Quotation%20request",
-  );
-  equal(
-    "quotation draft excludes the customer reference",
-    quotationEntry.draft_text?.includes("FIXTURE-QUOTE-PRIVATE"),
-    false,
-  );
+    {
+      name: "existing quotation",
+      contact: "9020",
+      query: "Can I download my quotation FIXTURE-QUOTE-PRIVATE?",
+      path: "/account/quotations",
+    },
+  ];
+  for (const { name, contact, query, path } of quotationCases) {
+    equal("anonymous suggestion excludes " + name + " workflow data", (await suggest(query)).length, 0);
+    const quotation = JSON.stringify({
+      ...JSON.parse(body),
+      id: "fixture-quotation-event-" + contact,
+      payload: {
+        ...JSON.parse(body).payload,
+        id: "fixture-quotation-message-" + contact,
+        from: contact + "@lid",
+        body: query,
+      },
+    });
+    equal("signed " + name + " enquiry is accepted", (await send(webhookKey, quotation)).status, 204);
+    const quotationWorker = await fetch(worker.address, {
+      method: "POST",
+      headers: { "X-Worker-Secret": workerKey },
+    });
+    equal(name + " enquiry persists a staff draft", (await quotationWorker.json()).status, "stored");
+    const [thread] = await rpc("list_gtr_waha_support_conversation_page", {
+      p_contact_suffix: contact,
+    }, staff);
+    const [entry] = await rpc("list_gtr_waha_support_messages", { p_conversation_id: thread.id }, staff);
+    equal("staff sees the " + name + " handoff", entry.draft_kind, "handoff");
+    equal(name + " draft links to the expected workflow",
+      entry.draft_text?.split("\n").at(-1), "https://www.nissangtrauto.co.zw" + path);
+    equal(name + " draft excludes the customer reference",
+      entry.draft_text?.includes("FIXTURE-QUOTE-PRIVATE"), false);
+  }
 
   if (storageOrigin) {
     const invoice = "00000000-0000-4000-8000-000000000012";

@@ -312,7 +312,11 @@ test("POS staff downloads the exact issued quotation without recording dispatch"
 
 test("verified customer downloads a shared quotation from their account", async ({ page }) => {
   await login(page, "customer", "/account");
-  await page.goto("/account/quotations");
+  await page.goto("/parts-assistant");
+  await page.getByLabel("Describe the part").fill("Can I download my quotation?");
+  await page.getByRole("checkbox", { name: /I agree to send this description/ }).check();
+  await page.getByRole("button", { name: "Find possible matches" }).click();
+  await page.getByRole("link", { name: "Open your quotations" }).click();
   await expect(page.getByRole("heading", { name: "QT-FIXTURE-21" })).toBeVisible();
   const downloadPending = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download quotation QT-FIXTURE-21" }).click();

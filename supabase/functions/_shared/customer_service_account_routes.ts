@@ -24,6 +24,14 @@ const accountSupportRoutes = [
       "Sign in to request a return against your invoice. Our team will review your request.",
   },
   {
+    intent: "quotation_access",
+    matches:
+      /\b(?:my (?:quotes?|quotations?)|(?:download|open|view|check|find|retrieve) (?:the )?(?:quotes?|quotations?))\b/iu,
+    path: "/account/quotations",
+    introduction:
+      "Sign in to view and download the quotations the parts counter has shared with your account.",
+  },
+  {
     intent: "quotation_request",
     matches:
       /\b(?:(?:request|prepare|send|get|need|want) (?:me )?(?:a |an )?(?:quote|quotation)|(?:a |an )(?:quote|quotation) (?:for|on)|(?:quote|quotation) (?:please|for))\b/iu,

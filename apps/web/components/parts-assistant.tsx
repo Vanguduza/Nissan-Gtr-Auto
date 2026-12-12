@@ -104,7 +104,7 @@ async function photoData(file:File){
 }
 export function PartsAssistant({initialQuery="",inline=false}:{initialQuery?:string;inline?:boolean}){
  const [order,setOrder]=useState<{id:string;status:string}>();
- const [accountSupport,setAccountSupport]=useState<"staff"|"orders"|"returns"|"quotation">();
+ const [accountSupport,setAccountSupport]=useState<"staff"|"orders"|"returns"|"quotation"|"quotation_account">();
  const [query,setQuery]=useState(initialQuery);const [image,setImage]=useState<string>();const [consent,setConsent]=useState(false);const [busy,setBusy]=useState(false);const [processing,setProcessing]=useState(false);const [matches,setMatches]=useState<DisplayMatch[]|null>(null);const [message,setMessage]=useState("");const [login,setLogin]=useState(false);
  async function submit(e:React.FormEvent){e.preventDefault();if(busy||processing||!consent||(!query.trim()&&!image))return;setBusy(true);setMessage("");setMatches(null);setAccountSupport(undefined);setOrder(undefined);setLogin(false);
  try{const c=createWebClient();if(!c)throw new Error("Assistant unavailable");const {data}=await c.auth.getSession();if(!data.session){setLogin(true);return;}
@@ -114,7 +114,7 @@ export function PartsAssistant({initialQuery="",inline=false}:{initialQuery?:str
  const r=await c.functions.invoke("storefront-assistant",{body:{query:contextualQuery,consent:true,...(vehicle?.vehicleMasterId?{vehicleId:vehicle.vehicleMasterId}:{}),...(image?{image}:{})}});
  if(r.error)throw new Error("Assistant unavailable or daily usage limit reached. Try normal search or contact the counter.");
  const support=r.data?.accountSupport;
- if(support==="staff"||support==="orders"||support==="returns"||support==="quotation"){
+ if(support==="staff"||support==="orders"||support==="returns"||support==="quotation"||support==="quotation_account"){
   const current=r.data?.order;
   if(support==="orders"&&typeof current?.id==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(current.id)&&typeof current.status==="string"){
    setOrder({id:current.id,status:current.status});
@@ -145,6 +145,7 @@ export function PartsAssistant({initialQuery="",inline=false}:{initialQuery?:str
   : <><Link href="/account/orders">Open your orders</Link> to check payment, receipts and delivery.</>}</p>}
  {accountSupport==="returns"&&<p role="status"><Link href="/account/returns">Open returns</Link> to submit a request against your invoice for review.</p>}
  {accountSupport==="quotation"&&<p role="status"><Link href="/account/chat?kind=parts&subject=Quotation%20request">Ask the parts counter for a quotation</Link>. Include the parts and quantities you need.</p>}
+ {accountSupport==="quotation_account"&&<p role="status"><Link href="/account/quotations">Open your quotations</Link> to download PDFs shared with your account.</p>}
  {accountSupport==="staff"&&<p role="status"><Link href="/contact">Contact our team</Link> with your request.</p>}
  {message&&<p role="alert">{message}</p>}{matches && <ProductMatches matches={matches} />}
  <p><Link href="/shop">Search stock normally</Link> · <Link href="/contact">Contact the parts counter</Link></p></div>;
