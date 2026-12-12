@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { CustomerWhatsAppLink } from "@/components/customer-whatsapp-link";
 import { ChatComposer } from "@/components/chat-composer";
 import { ChatMessageBubbles } from "@/components/chat-message-bubbles";
 import { ChatThreadList } from "@/components/chat-thread-list";
@@ -41,7 +42,7 @@ function readQueryDefaults(): {
   return { kind, subject };
 }
 
-export function CustomerChatPanel() {
+export function CustomerChatPanel({ wahaLinkEnabled = false }: { wahaLinkEnabled?: boolean }) {
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -222,6 +223,7 @@ export function CustomerChatPanel() {
 
   return (
     <div>
+      {wahaLinkEnabled && <CustomerWhatsAppLink key={status.userId} />}
       {unread > 0 ? (
         <p className={accountStyles.muted}>
           Unread messages: <strong>{unread}</strong>

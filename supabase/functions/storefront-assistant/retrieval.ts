@@ -20,16 +20,54 @@ export function mergeRetail(groups:RetailRow[][],limit=40):RetailRow[]{
  }}
  return [...byId.values()].sort((a,b)=>(scores.get(b.stock_item_id)??0)-(scores.get(a.stock_item_id)??0)).slice(0,limit);
 }
-async function publicRows(query:string|null,id:string|null,limit:number):Promise<RetailRow[]>{
- const {data,error}=await anonClient().rpc("list_public_storefront_products",{p_id:id,p_query:query,p_category_needles:[],p_sort:"name",p_min_usd:null,p_max_usd:null,p_limit:limit});
- if(error||!Array.isArray(data))throw new Error("Retail retrieval unavailable");
- return data as RetailRow[];
+export async function publicRetailRows(
+  query: string,
+  limit: number,
+  signal?: AbortSignal,
+): Promise<RetailRow[]> {
+  const request = anonClient().rpc("list_public_storefront_products", {
+    p_id: null,
+    p_query: query,
+    p_category_needles: [],
+    p_sort: "name",
+    p_min_usd: null,
+    p_max_usd: null,
+    p_limit: limit,
+  });
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
+  if (error || !Array.isArray(data)) throw new Error("Retail retrieval unavailable");
+  return data as RetailRow[];
 }
-async function hydrate(ids:string[]):Promise<RetailRow[]>{
+async function hydrate(ids:string[],signal?:AbortSignal):Promise<RetailRow[]>{
  if(!ids.length)return [];
- const {data,error}=await serviceClient().rpc("resolve_storefront_search_products",{p_ids:ids.slice(0,60)});
+ const request=serviceClient().rpc("resolve_storefront_search_products",{p_ids:ids.slice(0,60)});
+ const {data,error}=await (signal?request.abortSignal(signal):request);
  if(error||!Array.isArray(data))throw new Error("Stock hydration unavailable");
  return data as RetailRow[];
+}
+/** Merge only retail-index candidates with the live public catalogue.
+ * This path never queries the staff EPC search index or a model provider.
+ */
+export async function publicSupportRetailRows(
+  query: string,
+  limit: number,
+  signal: AbortSignal,
+): Promise<RetailRow[]> {
+  if (Deno.env.get("WAHA_SUPPORT_RETAIL_INDEX_ENABLED") !== "true") {
+    return publicRetailRows(query, limit, signal);
+  }
+  const [catalogue, index] = await Promise.allSettled([
+    publicRetailRows(query, limit, signal),
+    retailMeiliIds(query, limit, signal).then((ids) => hydrate(ids, signal)),
+  ]);
+  const matches = mergeRetail([
+    catalogue.status === "fulfilled" ? catalogue.value : [],
+    index.status === "fulfilled" ? index.value : [],
+  ], limit);
+  if (!matches.length && (catalogue.status === "rejected" || index.status === "rejected")) {
+    throw Error("Public retail retrieval incomplete");
+  }
+  return matches;
 }
 async function indexedRows(term:string,limit:number):Promise<RetailRow[]>{
  // Retail-only IDs from Meilisearch are never trusted as stock/price records.
@@ -62,7 +100,7 @@ export async function semanticRows(query:string,photo?:EmbeddingPhoto):Promise<R
 }
 export async function retrieveRetail(terms:string[],limit=40,semantic?:Promise<RetailRow[]>):Promise<RetailRow[]>{
  if(!terms.length&&!semantic)return [];
- const results=await Promise.allSettled([...terms.slice(0,5).flatMap(t=>[publicRows(t,null,Math.min(limit,60)),indexedRows(t,Math.min(limit,50))]),...(semantic?[semantic]:[])]);
+ const results=await Promise.allSettled([...terms.slice(0,5).flatMap(t=>[publicRetailRows(t,Math.min(limit,60)),indexedRows(t,Math.min(limit,50))]),...(semantic?[semantic]:[])]);
  const groups=results.flatMap(r=>r.status==="fulfilled"?[r.value]:[]);
  if(!groups.length)throw new Error("Retail retrieval unavailable");
  return mergeRetail(groups,limit);

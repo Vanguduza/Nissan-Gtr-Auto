@@ -86,6 +86,16 @@ public protocol StorefrontApi: AnyObject {
 
     func listChatThreads() async throws -> [ChatThread]
 
+    func whatsappCustomerLink() async throws -> WhatsAppCustomerLink?
+    func canStartWhatsAppLink() async throws -> Bool
+    func startWhatsAppLink() async throws -> WhatsAppLinkChallenge?
+    func confirmWhatsAppLink(expiresAt: String) async throws -> Bool
+    func revokeWhatsAppLink() async throws -> Bool
+
+    func hasVerifiedWhatsAppLink() async throws -> Bool
+
+    func listVerifiedWhatsAppMessages() async throws -> [WhatsAppHistoryMessage]
+
     func listChatMessages(threadId: UUID) async throws -> [ChatMessage]
 
     func startChatThread(_ input: StartChatThreadInput) async throws -> UUID
@@ -239,6 +249,17 @@ public protocol StorefrontApi: AnyObject {
 }
 
 public extension StorefrontApi {
+    func whatsappCustomerLink() async throws -> WhatsAppCustomerLink? { nil }
+    func canStartWhatsAppLink() async throws -> Bool { false }
+    func startWhatsAppLink() async throws -> WhatsAppLinkChallenge? { nil }
+    func confirmWhatsAppLink(expiresAt: String) async throws -> Bool { false }
+    func revokeWhatsAppLink() async throws -> Bool { false }
+
+    func hasVerifiedWhatsAppLink() async throws -> Bool { false }
+
+    func listVerifiedWhatsAppMessages() async throws -> [WhatsAppHistoryMessage] { [] }
+
+
     func createPaynowIntent(invoiceId: UUID, method: PaynowMethod) async throws -> PaymentIntentResult {
         try await createPaynowIntent(invoiceId: invoiceId, method: method, amount: nil)
     }

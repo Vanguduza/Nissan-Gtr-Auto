@@ -28,6 +28,8 @@ import {
   sendWhatsAppDocument,
 } from "../_shared/whatsapp_cloud.ts";
 
+import { readWahaReceiptConfig, readBoundedReceipt, runWahaReceiptWorker, type WahaReceiptConfig } from "../_shared/waha_receipt_worker.ts";
+
 const BUCKET = "customer-receipts";
 
 import { drainReceiptChannels, ReceiptNotSubmitted, type OutboxRow } from "./drain.ts";
@@ -274,6 +276,12 @@ Deno.serve(async (req) => {
     const supabase = serviceClient();
 
     const available = {sms:!!getSmsGatewayConfig(),email:!!getEmailSendConfig(),whatsapp:!!getWhatsAppCloudConfig()};
+    let wahaConfig: WahaReceiptConfig | null = null;
+    let wahaStatus: string = "disabled";
+    try {
+      wahaConfig = readWahaReceiptConfig(key=>Deno.env.get(key));
+      if (wahaConfig) wahaStatus = "configured";
+    } catch { wahaStatus = "configuration_invalid"; }
     const hasAnyChannelSecret = Object.values(available).some(Boolean);
 
     const pdfResults: {
@@ -313,7 +321,7 @@ Deno.serve(async (req) => {
     }
 
     // Local stub: RPC marks sent without HTTP (localhost only).
-    if (!hasAnyChannelSecret && localStub) {
+    if (!hasAnyChannelSecret && localStub && wahaStatus === "disabled") {
       const { data, error } = await supabase.rpc(
         "process_receipt_outbox_batch",
         { p_limit: limit, p_stub_success: true },
@@ -330,6 +338,15 @@ Deno.serve(async (req) => {
 
     // PDF generation is independent of channel availability. Unconfigured
     // channels stay queued; no fake submission and no attempt is consumed.
+    // One WAHA attempt per invocation. Independent of legacy channel draining.
+    if (wahaConfig) {
+      try {
+        wahaStatus = await runWahaReceiptWorker(wahaConfig,
+          (name,args,signal)=>supabase.rpc(name,args).abortSignal(signal),
+          (claim,max)=>readBoundedReceipt(claim,max,Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,fetch),
+          fetch);
+      } catch { wahaStatus = "reconciliation_required"; }
+    }
     const channels = await drainReceiptChannels(
       (name,args)=>supabase.rpc(name,args),available,row=>sendOutboxChannel(supabase,row),limit,
     );
@@ -338,6 +355,7 @@ Deno.serve(async (req) => {
       pdf_errors: pdfErrors.length ? pdfErrors : undefined,
       channels,
       available_channels: available,
+      waha_receipt: wahaStatus,
       stub: false,
       fiscal: false,
     });

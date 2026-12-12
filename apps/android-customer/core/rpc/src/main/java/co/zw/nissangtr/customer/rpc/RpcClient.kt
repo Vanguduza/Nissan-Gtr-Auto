@@ -174,6 +174,17 @@ interface RpcClient {
     /** Live: SELECT chat_threads own rows via RLS (ordered by last_message_at). */
     suspend fun listChatThreads(): List<ChatThread>
 
+    /** Optional verified WhatsApp history; older servers and local fakes may omit it. */
+    suspend fun whatsappCustomerLink(): WhatsAppCustomerLink? = null
+    suspend fun canStartWhatsAppLink(): Boolean = false
+    suspend fun startWhatsAppLink(): String? = null
+    suspend fun confirmWhatsAppLink(expiresAt: String): Boolean = false
+    suspend fun revokeWhatsAppLink(): Boolean = false
+
+    suspend fun hasVerifiedWhatsAppLink(): Boolean = false
+
+    suspend fun listVerifiedWhatsAppMessages(): List<WhatsAppHistoryMessage> = emptyList()
+
     /** Live: SELECT chat_messages for thread via RLS. */
     suspend fun listChatMessages(threadId: String): List<ChatMessage>
 

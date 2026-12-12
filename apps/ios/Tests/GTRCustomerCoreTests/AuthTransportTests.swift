@@ -118,6 +118,75 @@ final class AuthTransportTests: XCTestCase {
     }
 
     @MainActor
+    func testLinkedWhatsAppHistoryUsesCustomerBearerAndBoundedRpc() async throws {
+        AuthURLProtocol.handler = { request in
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer customer-fixture")
+            switch request.url?.path {
+            case "/rest/v1/rpc/get_my_gtr_waha_customer_link":
+                return (200, Data(#"[{"state":"linked","contact_suffix":"0987","expires_at":null}]"#.utf8))
+            case "/rest/v1/rpc/list_my_gtr_waha_conversation":
+                let bytes = try AuthURLProtocol.bodyData(from: request)
+                let body = try XCTUnwrap(try JSONSerialization.jsonObject(with: bytes) as? [String: Int])
+                XCTAssertEqual(body, ["p_limit": 25])
+                return (200, Data(#"[{"occurred_at":"2026-12-11T10:00:00Z","direction":"support","message_text":"Oil filter fixture"}]"#.utf8))
+            default:
+                throw URLError(.badURL)
+            }
+        }
+        let client = try PostgrestClient(
+            supabaseURL: "https://example.test", anonKey: "anon",
+            accessToken: "customer-fixture", session: session()
+        )
+        let api = LiveStorefrontApi(client: client)
+        let linked = try await api.hasVerifiedWhatsAppLink()
+        XCTAssertTrue(linked)
+        let messages = try await api.listVerifiedWhatsAppMessages()
+        XCTAssertEqual(messages.map(\.text), ["Oil filter fixture"])
+        XCTAssertEqual(messages.map(\.direction), ["support"])
+    }
+
+    @MainActor
+    func testWhatsAppLinkProofUsesCustomerBearerAndExactExpiry() async throws {
+        let expiry = "2026-12-12T04:15:17.124327+00:00"
+        AuthURLProtocol.handler = { request in
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer customer-fixture")
+            switch request.url?.lastPathComponent {
+            case "can_start_gtr_waha_customer_link":
+                return (200, Data("true".utf8))
+            case "start_gtr_waha_customer_link":
+                return (200, Data(#"[{"code":"GTR LINK synthetic","expires_at":"2026-12-12T04:15:17.124327+00:00"}]"#.utf8))
+            case "get_my_gtr_waha_customer_link":
+                return (200, Data(#"[{"state":"awaiting_confirmation","contact_suffix":"1234","expires_at":"2026-12-12T04:15:17.124327+00:00"}]"#.utf8))
+            case "confirm_gtr_waha_customer_link":
+                let bytes = try AuthURLProtocol.bodyData(from: request)
+                let body = try XCTUnwrap(try JSONSerialization.jsonObject(with: bytes) as? [String: String])
+                XCTAssertEqual(body, ["p_challenge_expires_at": expiry])
+                return (200, Data("true".utf8))
+            case "revoke_my_gtr_waha_customer_link":
+                return (200, Data("true".utf8))
+            default:
+                throw URLError(.badURL)
+            }
+        }
+        let client = try PostgrestClient(
+            supabaseURL: "https://example.test", anonKey: "anon",
+            accessToken: "customer-fixture", session: session()
+        )
+        let api = LiveStorefrontApi(client: client)
+        let available = try await api.canStartWhatsAppLink()
+        XCTAssertTrue(available)
+        let challenge = try await api.startWhatsAppLink()
+        XCTAssertEqual(challenge?.code, "GTR LINK synthetic")
+        let proof = try await api.whatsappCustomerLink()
+        XCTAssertEqual(proof?.state, "awaiting_confirmation")
+        XCTAssertEqual(proof?.contactSuffix, "1234")
+        let confirmed = try await api.confirmWhatsAppLink(expiresAt: try XCTUnwrap(proof?.expiresAt))
+        XCTAssertTrue(confirmed)
+        let revoked = try await api.revokeWhatsAppLink()
+        XCTAssertTrue(revoked)
+    }
+
+    @MainActor
     func testOpaqueProductLinkResolvesStockRowAndUsesProductPhotography() async throws {
         let id = UUID()
         let uom = UUID()

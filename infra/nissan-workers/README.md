@@ -130,3 +130,22 @@ Deployment checklist:
 Legacy uncertain receipt attempts are quarantined. Exact-attempt completion
 prevents stale workers from overwriting a later disposition. Explicit rejection
 has a cooldown; missing provider configuration does not consume attempts.
+
+### WhatsApp support schedules
+
+The candidate timers process at most one event or reply per minute. The draft worker runs at 15 seconds past the minute, and the reply worker runs at 45 seconds. The jobs use independent scheduler state and the existing authenticated worker runner. The Edge flags are `WAHA_SUPPORT_DRAFTS_ENABLED` and `WAHA_SUPPORT_REPLIES_ENABLED`. The ERP queue button uses `WAHA_STAFF_REPLIES_ENABLED`.
+
+Install the applicable migrations, validate JWT and worker-secret enforcement, and verify the pinned GOWS account and restriction checks in staging before enabling the corresponding timer. An ambiguous reply result stops that reply schedule until the operator has independently reconciled the exact slot using an evidence ID and the existing runner. Never requeue an admitted intent to resolve an ambiguous submission. Draft, receipt and other worker schedules use independent state.
+
+#### Reconcile a reply schedule
+
+1. Stop the reply timer before investigating. The receipt worker and review-draft timer use independent schedules. Inspect only the reply worker's current state and the staff queue diagnostics for overdue or uncertain replies.
+2. Match the exact intent and account generation against independent provider evidence. A missing acknowledgement alone cannot establish that the send failed. Keep the original intent and admission record. A confirmed late acknowledgement can advance an existing matched provider message ID.
+3. Record the offline verification receipt and its conclusion in the project evidence system without customer contact details, message bodies or credentials. An ERP administrator can record that reference for the exact uncertain reply. The ERP keeps the outcome uncertain and records the review separately. Reconcile the same scheduler slot as the service identity.
+
+   ```sh
+   runuser -u nissan-gtr-worker -- /usr/bin/python3 /opt/nissan-gtr/worker-scheduler/runner.py \
+     process-waha-support-replies --reconciled-slot "<exact-slot>" --evidence "<evidence-id>"
+   ```
+
+4. Resume the reply timer after checking account health and the applicable restriction flags. The recorded slot remains suppressed and admitted intents remain ineligible for another send.

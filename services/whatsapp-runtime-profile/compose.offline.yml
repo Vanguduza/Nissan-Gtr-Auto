@@ -1,0 +1,35 @@
+# Isolated installation and restart rehearsals. This profile has no network.
+name: gtr-waha-offline
+services:
+  waha:
+    image: ${GTR_WAHA_LOCAL_IMAGE:?Set the locally verified WAHA ARM64 image}
+    pull_policy: never
+    platform: linux/arm64
+    network_mode: none
+    restart: "no"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 128
+    mem_limit: 1024m
+    cpus: 2.0
+    environment:
+      WAHA_API_KEY: ${GTR_WAHA_OFFLINE_API_KEY:?Set an isolated fixture key}
+      WHATSAPP_DEFAULT_ENGINE: GOWS
+      WAHA_DASHBOARD_ENABLED: "false"
+      WHATSAPP_SWAGGER_ENABLED: "false"
+      WAHA_RUN_XVFB: "false"
+      WAHA_PRINT_QR: "false"
+      WHATSAPP_START_SESSION: ""
+      WHATSAPP_RESTART_ALL_SESSIONS: "false"
+      WAHA_EVENTS_DOWNLOAD_MEDIA: "false"
+      WAHA_API_DOWNLOAD_MEDIA: "false"
+      NODE_OPTIONS: "--max-old-space-size=512"
+    volumes:
+      - sessions:/app/.sessions
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+volumes:
+  sessions:

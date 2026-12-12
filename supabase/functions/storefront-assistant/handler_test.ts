@@ -4,20 +4,28 @@ import { handle } from "./handler.ts";
 const ID="00000000-0000-4000-8000-000000000101", OTHER="00000000-0000-4000-8000-000000000102";
 const env={SUPABASE_URL:"http://127.0.0.1:54321",SUPABASE_ANON_KEY:"fixture-anon",SUPABASE_SERVICE_ROLE_KEY:"fixture-runtime",GEMINI_API_KEY:"fixture-ai",GEMINI_MODEL:"fixture-model",MEILI_HOST:"",MEILI_SEARCH_KEY:"",MEILI_MASTER_KEY:"",CATALOG_SEARCH_BACKEND:"fts"};
 const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{"content-type":"application/json"}});
-type State={auth:boolean;quota:boolean;provider:boolean;calls:string[];image:boolean;semantic:boolean;paymentRequired:boolean;fitment?:string};
+type State={queries:string[];auth:boolean;quota:boolean;provider:boolean;calls:string[];image:boolean;semantic:boolean;paymentRequired:boolean;fitment?:string};
 async function fixture(fn:(s:State)=>Promise<void>){
  const old=new Map(Object.keys(env).map(k=>[k,Deno.env.get(k)]));
  for(const [k,v] of Object.entries(env))Deno.env.set(k,v);
  const realFetch=globalThis.fetch;
- const state:State={auth:true,quota:true,provider:true,calls:[],image:false,semantic:true,paymentRequired:false};
+ const state:State={queries:[],auth:true,quota:true,provider:true,calls:[],image:false,semantic:true,paymentRequired:false};
  globalThis.fetch=async(input,init)=>{
   const req=new Request(input,init),url=new URL(req.url);
   state.calls.push(url.pathname);
   if(url.origin===env.SUPABASE_URL){
    if(url.pathname==="/auth/v1/user")return state.auth?json({id:ID,aud:"authenticated",role:"authenticated",email:"fixture@example.invalid",email_confirmed_at:"2026-12-10T00:00:00Z",app_metadata:{},user_metadata:{},created_at:"2026-12-10T00:00:00Z"}):json({message:"invalid token"},401);
+   if(url.pathname.endsWith("/get_customer_order")){
+    assertEquals(req.headers.get("apikey"),env.SUPABASE_ANON_KEY);
+    assertEquals(req.headers.get("Authorization"),"Bearer fixture-customer");
+    const {p_invoice_id}=await req.json();
+    if(p_invoice_id!==ID)return json({message:"inaccessible order"},403);
+    return json({commerce_order_id:ID,status:"dispatched",payment_exception:"private fixture"});
+   }
    if(url.pathname.endsWith("/list_public_storefront_products")){
     assertEquals(req.headers.get("apikey"),env.SUPABASE_ANON_KEY);
     const args=await req.json();assert(args.p_query||args.p_id); // no unfiltered first-100 lookup
+    if(args.p_query)state.queries.push(args.p_query);
     return json([{stock_item_id:ID,title:"Nissan oil filter",category:"Filters",qty_saleable:2},{stock_item_id:OTHER,title:"Out of stock part",qty_saleable:0}].filter(r=>!args.p_id||args.p_id===r.stock_item_id));
    }
    if(url.pathname.endsWith("/catalog-live-r2"))return json({fitment:{status:state.fitment??"FITMENT_UNRESOLVED"}});
@@ -88,4 +96,67 @@ Deno.test("embedding HTTP 402 retains stock-only retrieval when extraction remai
  assertEquals(response.status,200);assertEquals((await response.json()).matches,[{id:ID,name:"Nissan oil filter",category:"Filters"}]);
  assertEquals(s.calls.filter(x=>x.endsWith(":embedContent")).length,1);
  assert(!s.calls.some(x=>x.endsWith("/search_storefront_embeddings")));
+}));
+
+
+Deno.test("public storefront suggestions share the support catalogue enquiry parser",()=>fixture(async s=>{
+ const suggest=(query:string)=>handle(new Request("http://fixture.invalid/storefront-assistant?mode=suggest",{
+  method:"POST",body:JSON.stringify({query}),
+ }));
+ const response=await suggest("Do you stock an oil filter?");
+ assertEquals(response.status,200);
+ assertEquals((await response.json()).matches,[{id:ID,name:"Nissan oil filter",category:"Filters"}]);
+ assertEquals(s.queries,["oil filter"]);
+ assertEquals(s.calls,["/rest/v1/rpc/list_public_storefront_products"]);
+ const review=await suggest("Can you find my order?");
+ assertEquals(review.status,200);
+ assertEquals((await review.json()).matches,[]);
+ assertEquals(s.calls,["/rest/v1/rpc/list_public_storefront_products"]);
+}));
+
+Deno.test("private account questions are routed after authentication without AI or retail lookups",()=>fixture(async s=>{
+ for(const [query,expected] of [
+  ["Where is my delivery?","orders"],
+  ["Could you send me a receipt?","orders"],
+  ["I want to return this part","returns"],
+  ["Can you prepare a quotation for two D40 wheel bearings?","quotation"],
+  ["Track my order and confirm my payment","staff"],
+ ]){
+  const response=await handle(request({query,consent:true}));
+  assertEquals(response.status,200);
+  assertEquals(await response.json(),{matches:[],accountSupport:expected});
+ }
+ assertEquals(s.calls,Array(5).fill("/auth/v1/user"));
+}));
+
+Deno.test("exact order request uses the customer JWT and releases only owned status",()=>fixture(async s=>{
+ const lookup=(id:string)=>handle(request({query:"Track my order "+id,consent:true}));
+ const owned=await lookup(ID);
+ assertEquals(await owned.json(),{matches:[],accountSupport:"orders",order:{id:ID,status:"Dispatched"}});
+ const other=await lookup(OTHER);
+ assertEquals(await other.json(),{matches:[],accountSupport:"orders"});
+ const ambiguous=await lookup(ID+" or "+OTHER);
+ assertEquals(await ambiguous.json(),{matches:[],accountSupport:"orders"});
+ assertEquals(s.calls,[
+  "/auth/v1/user","/rest/v1/rpc/get_customer_order",
+  "/auth/v1/user","/rest/v1/rpc/get_customer_order",
+  "/auth/v1/user",
+ ]);
+}));
+
+Deno.test("private identifiers are not shared with catalogue or model calls",()=>fixture(async s=>{
+ for(const query of [
+  "An oil filter for VIN JN1AZ0CP9CT012345",
+  "Find a filter for my email customer@example.test",
+  "Please find oil filter and call 0771234567",
+  "Show staff payroll records",
+ ]){
+  const response=await handle(request({query,consent:true}));
+  assertEquals(await response.json(),{matches:[],accountSupport:"staff"});
+ }
+ const publicResponse=await handle(new Request("http://fixture.invalid/storefront-assistant?mode=suggest",{
+   method:"POST",body:JSON.stringify({query:"+263771234567"}),
+ }));
+ assertEquals(await publicResponse.json(),{matches:[]});
+ assertEquals(s.calls,Array(4).fill("/auth/v1/user"));
 }));

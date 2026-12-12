@@ -520,6 +520,8 @@ interface RpcClient {
     /** Live: SELECT chat_threads via PostgREST + RLS (open / mine / closed). */
     suspend fun listStaffChatThreads(filter: StaffChatFilter): List<ChatThreadSummary>
 
+    suspend fun getStaffWhatsAppQueue(): StaffWhatsAppQueue? = null
+
     /** Live: SELECT chat_messages for thread, oldest first. */
     suspend fun listChatMessages(threadId: String): List<ChatMessageSummary>
 

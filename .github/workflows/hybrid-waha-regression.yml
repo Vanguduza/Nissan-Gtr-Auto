@@ -1,0 +1,99 @@
+name: Hybrid WAHA application regression
+on:
+  push:
+    branches: [feat/hybrid-waha-transport-20261210, feat/omnichannel-customer-service-20261211]
+    paths:
+      - 'supabase/functions/_shared/waha_*.ts'
+      - 'supabase/functions/_shared/customer_service_catalog_query.ts'
+      - 'supabase/functions/storefront-assistant/**'
+      - 'supabase/functions/process-customer-receipts/**'
+      - 'supabase/functions/waha-webhook/**'
+      - 'supabase/functions/process-waha-support-drafts/**'
+      - 'supabase/functions/process-waha-support-replies/**'
+      - 'infra/nissan-workers/**'
+      - 'scripts/tests/test_native_worker_scheduler.py'
+      - 'scripts/*waha*.py'
+      - 'scripts/tests/test_waha*.py'
+      - 'services/whatsapp-runtime-profile/test_waha_private_proxy.sh'
+      - 'services/whatsapp-runtime-profile/compose.linked-staging.yml'
+      - 'supabase/migrations/*_waha_*.sql'
+      - 'supabase/tests/*waha*'
+      - '.github/workflows/hybrid-waha-regression.yml'
+  pull_request:
+    paths:
+      - 'supabase/functions/_shared/waha_*.ts'
+      - 'supabase/functions/_shared/customer_service_catalog_query.ts'
+      - 'supabase/functions/storefront-assistant/**'
+      - 'supabase/functions/process-customer-receipts/**'
+      - 'supabase/functions/waha-webhook/**'
+      - 'supabase/functions/process-waha-support-drafts/**'
+      - 'supabase/functions/process-waha-support-replies/**'
+      - 'infra/nissan-workers/**'
+      - 'scripts/tests/test_native_worker_scheduler.py'
+      - 'scripts/*waha*.py'
+      - 'scripts/tests/test_waha*.py'
+      - 'services/whatsapp-runtime-profile/test_waha_private_proxy.sh'
+      - 'services/whatsapp-runtime-profile/compose.linked-staging.yml'
+      - 'supabase/migrations/*_waha_*.sql'
+      - 'supabase/tests/*waha*'
+      - '.github/workflows/hybrid-waha-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  application:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: v2.9.6
+      - name: Offline hybrid component tests
+        run: deno test --no-config --no-lock supabase/functions/_shared/waha_*_test.ts supabase/functions/process-customer-receipts/drain_test.ts
+      - name: Check receipt worker with frozen dependencies
+        run: deno check --frozen --config supabase/functions/deno.json supabase/functions/process-customer-receipts/index.ts
+      - name: Check inbound webhook with frozen dependencies
+        run: deno check --frozen --config supabase/functions/deno.json supabase/functions/waha-webhook/index.ts
+      - name: Check support draft worker with frozen dependencies
+        run: deno check --frozen --config supabase/functions/deno.json supabase/functions/process-waha-support-drafts/index.ts
+      - name: Check support reply worker with frozen dependencies
+        run: deno check --frozen --config supabase/functions/deno.json supabase/functions/process-waha-support-replies/index.ts
+      - name: Test linked staging checks
+        run: python3 -B scripts/tests/test_waha_linked_staging.py
+      - name: Test encrypted session recovery
+        run: python3 -B scripts/tests/test_waha_session_archive.py
+      - name: Test native worker scheduler
+        run: python3 -B scripts/tests/test_native_worker_scheduler.py
+      - name: Test shared storefront catalogue retrieval
+        run: deno test --allow-env --frozen --config supabase/functions/deno.json supabase/functions/storefront-assistant/handler_test.ts supabase/functions/storefront-assistant/retrieval_test.ts supabase/functions/storefront-assistant/retail_meili_test.ts
+  database-http:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: v2.9.6
+      - name: Cache pinned Edge test dependencies
+        run: deno cache --frozen --config supabase/functions/deno.json supabase/tests/waha_edge_postgrest_lifecycle.ts
+      - name: Pull disposable integration dependencies
+        run: |
+          docker pull postgres:16.10
+          docker pull postgrest/postgrest:v14.18
+          docker pull supabase/storage-api:v1.89.12
+          docker pull getmeili/meilisearch:v1.11.3
+      - name: Pull isolated test proxy
+        run: docker pull nginx:1.28-alpine
+      - name: Verify the private WAHA proxy in a disposable network namespace
+        run: sudo bash services/whatsapp-runtime-profile/test_waha_private_proxy.sh
+      - name: Verify PostgreSQL, PostgREST, Edge handlers, Storage and Meilisearch
+        env:
+          GTR_WAHA_RUN_EDGE_TEST: "1"
+          GTR_WAHA_RUN_STORAGE_TEST: "1"
+          GTR_WAHA_RUN_RETAIL_INDEX_TEST: "1"
+        run: bash supabase/tests/run_waha_postgrest_lifecycle.sh

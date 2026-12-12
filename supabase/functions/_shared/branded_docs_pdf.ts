@@ -32,6 +32,17 @@ export type BrandedStatementPdfInput = {
   }>;
 };
 
+export type BrandedQuotationPdfInput = {
+  number: string;
+  currency: DocCurrency;
+  issuedOn: string;
+  validUntil: string | null;
+  status: string;
+  customer: string | null;
+  total: string;
+  lines: Array<{ description: string; quantity: string; unitPrice: string; amount: string }>;
+};
+
 export type BrandedPayslipPdfInput = {
   storeName: string;
   employeeName: string;
@@ -139,6 +150,74 @@ function drawSteelHeader(
 }
 
 /** A4 branded statement / register export. */
+export async function buildQuotationPdf(
+  input: BrandedQuotationPdfInput,
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  doc.setTitle(`Quotation ${input.number}`);
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const { width, height } = PAGE_PT.a4;
+  const margin = 48;
+  const amountRight = width - margin;
+  const unitRight = amountRight - 88;
+  const quantityRight = unitRight - 84;
+  const descriptionWidth = quantityRight - margin - 56;
+  const printable = (value: string) =>
+    value.normalize("NFKD").replace(/\p{M}/gu, "").replace(/[^ -~\u00a0-\u00ff]/gu, "?");
+  const fitted = (value: string, maxWidth: number, size: number, face: PDFFont) => {
+    const text = printable(value);
+    if (face.widthOfTextAtSize(text, size) <= maxWidth) return text;
+    let cut = text.length;
+    while (cut > 0 && face.widthOfTextAtSize(text.slice(0, cut) + "...", size) > maxWidth) cut--;
+    return text.slice(0, cut) + "...";
+  };
+  const draw = (page: PDFPage, value: string, x: number, y: number, size: number, face = font) =>
+    page.drawText(value, { x, y, size, font: face, color: Brand.ink });
+  const right = (page: PDFPage, value: string, x: number, y: number, size: number, face = font) =>
+    draw(page, value, x - face.widthOfTextAtSize(value, size), y, size, face);
+  function startPage() {
+    const page = doc.addPage([width, height]);
+    page.drawRectangle({ x: 0, y: 0, width, height, color: Brand.chalk });
+    let y = drawSteelHeader(page, {
+      width,
+      height,
+      storeName: "Nissan GTR Auto",
+      subtitle: "nissangtrauto.co.zw",
+      fontBold: bold,
+      font,
+    });
+    draw(page, fitted(`Quotation ${input.number}`, width - 2 * margin, 14, bold), margin, y, 14, bold);
+    y -= 20;
+    draw(page, `Issued ${input.issuedOn}    Status: ${printable(input.status)}`, margin, y, 9);
+    y -= 14;
+    draw(page, input.validUntil ? `Valid through ${input.validUntil}` : "No validity date recorded", margin, y, 9);
+    y -= 14;
+    if (input.customer) {
+      draw(page, fitted(`Customer: ${input.customer}`, width - 2 * margin, 9, font), margin, y, 9);
+      y -= 14;
+    }
+    y -= 8;
+    draw(page, "Part", margin, y, 9, bold);
+    right(page, "Qty", quantityRight, y, 9, bold);
+    right(page, "Unit price", unitRight, y, 9, bold);
+    right(page, `Amount (${printable(input.currency)})`, amountRight, y, 9, bold);
+    return { page, y: y - 16 };
+  }
+  let section = startPage();
+  for (const line of input.lines) {
+    if (section.y < margin + 36) section = startPage();
+    const { page, y } = section;
+    draw(page, fitted(line.description, descriptionWidth, 9, font), margin, y, 9);
+    right(page, printable(line.quantity), quantityRight, y, 9);
+    right(page, printable(line.unitPrice), unitRight, y, 9);
+    right(page, printable(line.amount), amountRight, y, 9);
+    section.y -= 15;
+  }
+  right(section.page, `Total ${printable(input.currency)} ${printable(input.total)}`, amountRight, section.y - 10, 11, bold);
+  return doc.save();
+}
+
 export async function buildStatementPdf(
   input: BrandedStatementPdfInput,
 ): Promise<Uint8Array> {

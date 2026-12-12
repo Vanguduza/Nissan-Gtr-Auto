@@ -15,6 +15,8 @@ const runId = "30000000-0000-4000-8000-000000000001";
 const lineId = "40000000-0000-4000-8000-000000000001";
 const itemId = "50000000-0000-4000-8000-000000000001";
 const journalId = "60000000-0000-4000-8000-000000000001";
+const wahaConversationId = "80000000-0000-4000-8000-000000000021";
+const linkedThreadId = "80000000-0000-4000-8000-000000000024";
 const scheduleId = "70000000-0000-4000-8000-000000000001";
 const users = ["admin", "finance", "hr", "warehouse", "customer", "empty"].map((name, i) => ({
   id: `10000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
@@ -25,7 +27,7 @@ const users = ["admin", "finance", "hr", "warehouse", "customer", "empty"].map((
 }));
 const state = new Map();
 function fresh(user) {
-  return { calls: [], biWorkspace:[], biMonitors:[], phone: "+263771000001", address: "1 Synthetic Road", photo: null,
+  return { calls: [], wahaOwner: null, wahaOwnershipVersion: 1, wahaApprovedText: null, wahaReplyQueued: false, wahaUncertaintyReviewed: false, wahaAutomaticHelp: false, wahaReceiptPreference: false, wahaLink: null, biWorkspace:[], biMonitors:[], phone: "+263771000001", address: "1 Synthetic Road", photo: null,
     funded: false, carousel: [], product: { stock_item_id: itemId, oem_part_number: "FIXTURE-OEM-1", catalog_title: "Nissan service filter", unit_price: 12.5, currency: "USD", qty_saleable: 5, discount_kind: "none", discount_value: 0, discount_description: null, primary_image_path: null, image_count: 0, pin_featured: false, pin_movers: false, pin_newest: false, pin_sort: 0 },
     schedules: user.name === "empty" ? [] : [{ id: scheduleId, pay_frequency: "monthly", cron_expr: "0 6 25 * *", last_run_at: null, next_run_at: "2026-12-25T06:00:00Z", is_active: true, cash_account_code: "1100", currency: "USD", default_exchange_rate: 1, auto_fund: true }],
   };
@@ -120,6 +122,20 @@ const server = createServer(async (req, res) => {
     state.set(fixtureUser.email, fresh(fixtureUser));
     return send({ ok: true });
   }
+  if (url.pathname === "/__fixture/whatsapp-proof" && req.method === "POST") {
+    const customer = state.get("customer@staff-fixture.test");
+    if (customer?.wahaLink?.state !== "awaiting_whatsapp") return send({ ok: false }, 409);
+    customer.wahaLink.state = "awaiting_confirmation";
+    customer.wahaLink.contact_suffix = "0987";
+    return send({ ok: true });
+  }
+  if (url.pathname === "/functions/v1/auth-otp" && body.action === "complete_login") {
+    const customer = users.find((entry) => entry.name === "customer" &&
+      entry.email === body.email && body.password === password);
+    return customer
+      ? send({ ok: true, ...session(customer), user_id: customer.id, email: customer.email })
+      : send({ ok: false, message: "Invalid login credentials" }, 400);
+  }
   if (url.pathname === "/auth/v1/token") {
     const fixtureUser = users.find((u) => (body.email === u.email && body.password === password) || body.refresh_token === `fixture-refresh-${u.name}`);
     return fixtureUser ? send(session(fixtureUser)) : send({ error_code: "invalid_credentials", message: "Invalid login credentials" }, 400);
@@ -132,8 +148,24 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST") return send({ Key: "employee-photos/fixture", Id: employeeId });
     return send(png, 200, "image/png");
   }
+  if (url.pathname === "/functions/v1/storefront-assistant") {
+    if (user?.name !== "customer") return send({ error: "authentication required" }, 401);
+    if (body.query === "I want to return this part") return send({ matches: [], accountSupport: "returns" });
+    if (body.query === "Please prepare a quote for two bearings") return send({ matches: [], accountSupport: "quotation" });
+    if (body.query === "Find a Nissan oil filter") {
+      return send({ matches: [{ id: itemId, name: "Assistant candidate title", category: "Filters", fitment: "FITMENT_UNRESOLVED" }] });
+    }
+    return send({
+      matches: [], accountSupport: "orders",
+      ...(typeof body.query === "string" && body.query.includes(journalId) ? { order: { id: journalId, status: "Dispatched" } } : {}),
+    });
+  }
   if (url.pathname === "/functions/v1/render-branded-doc") {
     if (!user) return send({ message: "authentication required" }, 401);
+    if (body.kind === "quotation" && (user.name !== "admin" ||
+      body.quotationId !== "c0000000-0000-4000-8000-000000000021")) {
+      return send({ message: "quotation permission required" }, 403);
+    }
     state.get(user.email).calls.push({ name: "render-branded-doc", args: body });
     return send(Buffer.from("%PDF-1.4\n% Synthetic browser download fixture; real renderer has Deno tests.\n%%EOF"), 200, "application/pdf");
   }
@@ -145,12 +177,161 @@ const server = createServer(async (req, res) => {
     if(!reportFields[body.skill])return send({error:'unknown fixture specialist'},400);
     return send({evidence:skillEvidence(user,body),report:Object.fromEntries(reportFields[body.skill].map(key=>[key,['Review the recorded figures.']])),analysis:{version:body.skill+'-v1',scope:'Fixture specialist scope',facts:[{title:'Recorded figures',source:'Fixture specialist RPC',limit:'Selected period'}]},narrative:null,error:null,model:null});
   }
+  if (url.pathname === "/rest/v1/pos_carts" && user?.name === "customer") {
+    return send([{ id: runId, status: "open", channel: "storefront", currency: "USD" }]);
+  }
+  if (url.pathname === "/rest/v1/chat_threads" && user?.name === "admin") {
+    const thread = { id: linkedThreadId, customer_user_id: users.find((entry) => entry.name === "customer")?.id,
+      status: "open", subject: "Earlier website parts request", kind: "support", assigned_to: null,
+      last_message_at: "2026-12-11T07:30:00Z", created_at: "2026-12-11T07:00:00Z" };
+    const requested = url.searchParams.get("id");
+    return send(requested && requested !== "eq." + linkedThreadId ? [] : [thread]);
+  }
+  if (url.pathname === "/rest/v1/chat_messages" && user?.name === "admin") {
+    return send(url.searchParams.get("thread_id") === "eq." + linkedThreadId ? [{
+      id: "80000000-0000-4000-8000-000000000025", thread_id: linkedThreadId, sender_kind: "customer",
+      body: "Previous verified website enquiry.", created_at: "2026-12-11T07:30:00Z",
+    }] : []);
+  }
   if (url.pathname.startsWith("/rest/v1/rpc/")) {
     const fn = url.pathname.split("/").pop();
     if (fn === "resolve_staff_login_email") return send(users.find((u) => u.email === body.p_identifier)?.email || null);
     if (!user) return send({ message: "authentication required" }, 401);
     const s = state.get(user.email);
     s.calls.push({ name: fn, args: body });
+    if (fn === "chat_unread_count") return send(0);
+    if (fn === "list_pos_quotations") return send(user.name === "admin" ? [{
+      id: "c0000000-0000-4000-8000-000000000021", document_number: "QT-FIXTURE-21",
+      status: "issued", currency: "USD", total: 42, line_count: 1,
+      valid_until: "2026-12-19", created_at: "2026-12-12T08:00:00Z",
+    }] : []);
+    if (fn === "add_gtr_support_cart_product") {
+      if (user.name !== "customer" || body.p_cart_id !== runId || body.p_product_id !== itemId ||
+        typeof body.p_request_id !== "string") return send(null);
+      return send(lineId);
+    }
+    if (fn === "list_public_storefront_products" && body.p_id === itemId) {
+      return send([{ stock_item_id: itemId, title: "Live Nissan oil filter", category: "Filters",
+        qty_saleable: 5, unit_price: 12.5, currency: "USD", discount_kind: "none",
+        discount_value: 0, discount_description: null, image_paths: [] }]);
+    }
+    if (fn === "get_my_gtr_waha_customer_link") {
+      return send(s.wahaLink ? [s.wahaLink] : []);
+    }
+    if (fn === "list_my_gtr_waha_conversation") {
+      return send(s.wahaLink?.state === "linked" ? [
+        { occurred_at: "2026-12-11T10:24:00Z", direction: "support", message_text: "Please confirm the vehicle model." },
+        { occurred_at: "2026-12-11T10:23:00Z", direction: "customer", message_text: "Could you check an air filter?" },
+      ] : []);
+    }
+    if (fn === "list_my_gtr_waha_messages") {
+      return send(s.wahaLink?.state === "linked"
+        ? [{ received_at: "2026-12-11T10:23:00Z", message_text: "Could you check an air filter?" }]
+        : []);
+    }
+    if (fn === "start_gtr_waha_customer_link") {
+      if (user.name !== "customer") return send([], 200);
+      const expires_at = "2026-12-11T13:00:00Z";
+      s.wahaLink = { state: "awaiting_whatsapp", expires_at, contact_suffix: null };
+      return send([{ code: "GTR LINK 0123456789abcdef0123456789abcdef", expires_at }]);
+    }
+    if (fn === "confirm_gtr_waha_customer_link") {
+      if (s.wahaLink?.state !== "awaiting_confirmation" || body.p_challenge_expires_at !== s.wahaLink.expires_at) return send(false);
+      s.wahaLink.state = "linked";
+      return send(true);
+    }
+    if (fn === "get_my_gtr_waha_receipt_preference") return send(s.wahaReceiptPreference);
+    if (fn === "set_my_gtr_waha_receipt_preference") {
+      if (s.wahaLink?.state !== "linked" || typeof body.p_enabled !== "boolean") return send(false);
+      s.wahaReceiptPreference = body.p_enabled;
+      return send(true);
+    }
+    if (fn === "revoke_my_gtr_waha_customer_link") {
+      s.wahaLink = null;
+      s.wahaReceiptPreference = false;
+      return send(true);
+    }
+    if (fn === "list_gtr_waha_support_conversation_page") {
+      if ((body.p_contact_suffix && body.p_contact_suffix !== "0123") ||
+        (body.p_assignment === "mine" && s.wahaOwner !== user.id) ||
+        (body.p_assignment === "unassigned" && s.wahaOwner)) return send([]);
+      return send([{
+        id: wahaConversationId, contact_suffix: "0123", last_message_at: "2026-12-11T07:00:00Z",
+        assigned_to: s.wahaOwner, ownership_version: s.wahaOwnershipVersion,
+      }]);
+    }
+    if (fn === "get_gtr_waha_staff_queue_health") {
+      return send([{ enabled_accounts: 1, held_accounts: 0, recent_inbound: 2, awaiting_draft: 0, submitted_receipts: 1, uncertain_receipts: 0, expired_pre_admission: 1, overdue_admitted: 2 }]);
+    }
+    if (fn === "get_gtr_waha_catalogue_coverage") {
+      return send([body.p_days === 7
+        ? { no_match_conversations: 0, no_match_messages: 0, lookup_unavailable_messages: 0 }
+        : { no_match_conversations: 1, no_match_messages: 2, lookup_unavailable_messages: 3 }]);
+    }
+    if (fn === "list_gtr_waha_catalogue_activity") {
+      return send(body.p_days === 7 ? [] : [{
+        product_id: "00000000-0000-4000-8000-000000000051", product_title: "Synthetic oil filter",
+        conversations: 1, messages: 2,
+      }]);
+    }
+    const wahaDraftId = "80000000-0000-4000-8000-000000000022";
+    if (fn === "approve_gtr_waha_support_draft") {
+      if (body.p_draft_id !== wahaDraftId || body.p_expected_version !== s.wahaOwnershipVersion ||
+        s.wahaOwner !== user.id) return send(false);
+      s.wahaApprovedText = body.p_text;
+      return send(true);
+    }
+    if (fn === "get_gtr_waha_automatic_help") return send(s.wahaAutomaticHelp);
+    if (fn === "set_gtr_waha_automatic_help") {
+      if (user.name !== "admin" || typeof body.p_enabled !== "boolean") return send(false);
+      s.wahaAutomaticHelp = body.p_enabled;
+      return send(true);
+    }
+    if (fn === "get_gtr_waha_staff_reply_health") {
+      return send([{ ready: Number(s.wahaReplyQueued && !!s.wahaOwner), overdue: 0, uncertain: s.wahaUncertaintyReviewed ? 0 : 1, reviewed_uncertain: Number(s.wahaUncertaintyReviewed) }]);
+    }
+    if (fn === "queue_gtr_waha_support_reply") {
+      if (body.p_draft_id !== wahaDraftId || body.p_expected_version !== s.wahaOwnershipVersion ||
+        s.wahaOwner !== user.id || !s.wahaApprovedText) return send(null);
+      s.wahaReplyQueued = true;
+      return send("80000000-0000-4000-8000-000000000023");
+    }
+    if (fn === "list_gtr_waha_linked_staff_threads") {
+      return send(s.wahaOwner === user.id && body.p_conversation_id === wahaConversationId ? [{
+        thread_id: linkedThreadId, topic: "Earlier website parts request", thread_status: "open",
+        updated_at: "2026-12-11T07:30:00Z",
+      }] : []);
+    }
+    if (fn === "mark_chat_thread_read") return send(null, 204);
+    if (fn === "review_gtr_waha_reply_uncertainty") {
+      if (user.name !== "admin" || body.p_draft_id !== "80000000-0000-4000-8000-000000000026" ||
+        body.p_evidence_ref !== "evidence:fixture-operator-receipt") return send(false);
+      s.wahaUncertaintyReviewed = true;
+      return send(true);
+    }
+    if (fn === "list_gtr_waha_support_messages") {
+      return send(body.p_conversation_id === wahaConversationId ? [{
+        received_at: "2026-12-11T07:00:00Z", message_text: "Do you stock an oil filter?",
+        draft_kind: "catalog", draft_text: "One public product match is ready for review.",
+        draft_id: wahaDraftId, approved_text: s.wahaApprovedText,
+        reply_status: s.wahaReplyQueued ? (s.wahaOwner ? "queued" : "held") : null,
+        approved_at: s.wahaApprovedText ? "2026-12-11T07:05:00Z" : null,
+        product_ids: ["00000000-0000-4000-8000-000000000051"],
+      }, {
+        received_at: "2026-12-11T06:00:00Z", message_text: "Earlier enquiry",
+        draft_kind: "handoff", draft_text: "Earlier staff draft", approved_text: "Earlier staff reply",
+        draft_id: "80000000-0000-4000-8000-000000000026", approved_at: "2026-12-11T06:05:00Z",
+        product_ids: [], reply_status: s.wahaUncertaintyReviewed ? "reviewed" : "uncertain",
+      }] : []);
+    }
+    if (fn === "set_gtr_waha_support_ownership") {
+      if (body.p_conversation_id !== wahaConversationId || body.p_expected_version !== s.wahaOwnershipVersion) {
+        return send(null);
+      }
+      s.wahaOwner = body.p_take_over ? user.id : null;
+      s.wahaOwnershipVersion += 1;
+      return send(s.wahaOwnershipVersion);
+    }
     if (fn === "my_module_access") return send(user.modules);
     if (fn === "is_pos_approver") return send(user.roles.includes("admin"));
     if (fn === "get_my_staff_profile") return send(profile(user));

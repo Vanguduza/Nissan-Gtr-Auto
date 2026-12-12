@@ -1,19 +1,17 @@
 {
   "actor": "ubuntu",
-  "branch_at_record": "feature/paynow-express-protocol-20261211",
-  "change_id": "6d38f0a90c314546d835",
+  "branch_at_record": "feat/omnichannel-customer-service-20261211",
+  "change_id": "cbd760047b49d7157bc3",
   "changed_files": [
-    ".github/workflows/payment-security.yml",
-    "supabase/functions/_shared/paynow_express_protocol.ts",
-    "supabase/functions/_shared/paynow_express_protocol_test.ts"
+    "tests/staff/backend-fixture.mjs",
+    "tests/staff/staff-reconciliation.spec.ts"
   ],
-  "diff_sha256": "6d38f0a90c314546d83582b8c428677c0e9a95a1482a148de15d423d1fc6ae52",
+  "diff_sha256": "cbd760047b49d7157bc38f87d6fa128f9f5941d33b8907f308580cb29891462a",
   "domains": [
-    "backend",
-    "ci"
+    "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-11T18:27:15.515274+00:00",
+  "recorded_at_utc": "2026-12-12T19:24:38.211138+00:00",
   "schema_version": 2,
-  "source_parent": "cecc7b7457cbfef6957e500bbbaac71e4493d7e0"
+  "source_parent": "d51194eda65ec55044189ea0be678e659233fa95"
 }

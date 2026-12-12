@@ -12658,6 +12658,143 @@ export type Database = {
       }
     }
     Functions: {
+      list_gtr_waha_support_conversations: {
+        Args: { p_limit?: number }
+        Returns: {
+          id: string
+          contact_suffix: string
+          last_message_at: string
+          assigned_to: string | null
+          ownership_version: number
+        }[]
+      }
+      list_gtr_waha_support_conversation_page: {
+        Args: {
+          p_limit?: number
+          p_contact_suffix?: string
+          p_assignment?: "all" | "mine" | "unassigned"
+          p_before_at?: string
+          p_before_id?: string
+        }
+        Returns: Database["public"]["Functions"]["list_gtr_waha_support_conversations"]["Returns"]
+      }
+      get_gtr_waha_staff_queue_health: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          enabled_accounts: number
+          held_accounts: number
+          recent_inbound: number
+          awaiting_draft: number
+          submitted_receipts: number
+          uncertain_receipts: number
+          expired_pre_admission: number
+          overdue_admitted: number
+        }[]
+      }
+      get_gtr_waha_catalogue_coverage: {
+        Args: { p_days?: number }
+        Returns: {
+          no_match_conversations: number
+          no_match_messages: number
+          lookup_unavailable_messages: number
+        }[]
+      }
+      list_gtr_waha_catalogue_activity: {
+        Args: { p_days?: 7 | 30 | 90 }
+        Returns: { product_id: string; product_title: string | null; conversations: number; messages: number }[]
+      }
+      start_gtr_waha_customer_link: {
+        Args: Record<PropertyKey, never>
+        Returns: { code: string; expires_at: string }[]
+      }
+      get_my_gtr_waha_customer_link: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          state: "awaiting_whatsapp" | "awaiting_confirmation" | "linked" | "relink_required"
+          contact_suffix: string | null
+          expires_at: string | null
+        }[]
+      }
+      get_my_gtr_waha_receipt_preference: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      set_my_gtr_waha_receipt_preference: {
+        Args: { p_enabled: boolean }
+        Returns: boolean
+      }
+      list_my_gtr_waha_conversation: {
+        Args: { p_limit?: number }
+        Returns: { occurred_at: string; direction: "customer" | "support"; message_text: string }[]
+      }
+      list_my_gtr_waha_messages: {
+        Args: { p_limit?: number }
+        Returns: { received_at: string; message_text: string }[]
+      }
+      confirm_gtr_waha_customer_link: {
+        Args: { p_challenge_expires_at: string }
+        Returns: boolean
+      }
+      revoke_my_gtr_waha_customer_link: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      get_gtr_waha_staff_reply_health: {
+        Args: Record<PropertyKey, never>
+        Returns: { ready: number; overdue: number; uncertain: number; reviewed_uncertain: number }[]
+      }
+      add_gtr_support_cart_product: {
+        Args: { p_cart_id: string; p_product_id: string; p_request_id: string }
+        Returns: string | null
+      }
+      get_gtr_waha_automatic_help: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      set_gtr_waha_automatic_help: {
+        Args: { p_enabled: boolean }
+        Returns: boolean
+      }
+      review_gtr_waha_reply_uncertainty: {
+        Args: { p_draft_id: string; p_evidence_ref: string }
+        Returns: boolean
+      }
+      queue_gtr_waha_support_reply: {
+        Args: { p_draft_id: string; p_expected_version: number }
+        Returns: string | null
+      }
+      approve_gtr_waha_support_draft: {
+        Args: { p_draft_id: string; p_expected_version: number; p_text: string }
+        Returns: boolean
+      }
+      list_gtr_waha_linked_staff_threads: {
+        Args: { p_conversation_id: string }
+        Returns: { thread_id: string; topic: string | null; thread_status: string; updated_at: string }[]
+      }
+      list_gtr_waha_support_messages: {
+        Args: { p_conversation_id: string; p_limit?: number }
+        Returns: {
+          received_at: string
+          message_text: string
+          draft_kind: string | null
+          draft_text: string | null
+          product_ids: string[]
+          draft_id: string | null
+          approved_text: string | null
+          approved_at: string | null
+          reply_status: string | null
+          approval_authority: string | null
+        }[]
+      }
+      set_gtr_waha_support_ownership: {
+        Args: {
+          p_conversation_id: string
+          p_expected_version: number
+          p_take_over: boolean
+        }
+        Returns: number | null
+      }
+
       _adjust_consignment_level: {
         Args: {
           p_currency: Database["public"]["Enums"]["currency_code"]

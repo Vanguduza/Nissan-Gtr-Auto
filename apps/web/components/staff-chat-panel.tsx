@@ -30,12 +30,13 @@ const FILTERS: { id: StaffChatFilter; label: string }[] = [
   { id: "closed", label: "Closed" },
 ];
 
-export function StaffChatPanel() {
+export function StaffChatPanel({ initialThread }: { initialThread?: string }) {
   const ctx = useStaffAuth();
   const userId = ctx?.userId ?? "";
   const [filter, setFilter] = useState<StaffChatFilter>("open");
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [directThread, setDirectThread] = useState<ChatThread>();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [busy, setBusy] = useState(false);
   const [sendBusy, setSendBusy] = useState(false);
@@ -75,6 +76,27 @@ export function StaffChatPanel() {
     const ur = await fetchChatUnreadCount(client);
     if (ur.ok) setUnread(ur.data);
   }, []);
+
+  useEffect(() => {
+    const client = createWebClient();
+    if (!client || !userId || !initialThread) return;
+    const request = new AbortController();
+    void (async () => {
+      const result = await client.from("chat_threads").select("*").eq("id", initialThread)
+        .abortSignal(request.signal).maybeSingle();
+      if (request.signal.aborted) return;
+      if (result.error || !result.data) {
+        setError("This customer thread is unavailable.");
+        return;
+      }
+      const thread = result.data as ChatThread;
+      setDirectThread(thread);
+      if (thread.status === "closed") setFilter("closed");
+      else if (thread.assigned_to === userId) setFilter("mine");
+      await openThread(thread.id);
+    })();
+    return () => request.abort();
+  }, [initialThread, openThread, userId]);
 
   useEffect(() => {
     if (!userId) return;
@@ -160,6 +182,7 @@ export function StaffChatPanel() {
       setError(res.error);
       return;
     }
+    setDirectThread(undefined);
     await refreshThreads();
     await openThread(selectedId);
   }
@@ -185,7 +208,8 @@ export function StaffChatPanel() {
     return <p className={accountStyles.muted}>Checking staff access…</p>;
   }
 
-  const selected = threads.find((t) => t.id === selectedId) ?? null;
+  const selected = threads.find((t) => t.id === selectedId) ??
+    (directThread?.id === selectedId ? directThread : null);
   const closed = selected?.status === "closed";
   const canClaim =
     selected &&
@@ -193,7 +217,7 @@ export function StaffChatPanel() {
       (selected.status === "assigned" && selected.assigned_to !== userId));
 
   return (
-    <div>
+    <div id="staff-live-thread">
       {unread > 0 ? (
         <p className={accountStyles.muted}>
           Unread: <strong>{unread}</strong>

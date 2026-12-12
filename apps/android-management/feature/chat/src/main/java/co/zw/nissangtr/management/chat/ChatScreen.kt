@@ -68,6 +68,23 @@ fun ChatScreen(
         }
 
         if (state.selectedId == null) {
+            state.whatsappQueue?.let { queue ->
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("WhatsApp queue", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Accounts on hold: ${queue.heldAccounts} · Awaiting draft: ${queue.awaitingDraft}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        "Expired claims: ${queue.expiredClaims} · Admitted without outcome: ${queue.overdueAdmissions}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        "Receipts awaiting reconciliation: ${queue.uncertainReceipts}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
             FilterRow(
                 filter = state.filter,
                 onFilter = viewModel::onFilterChange,

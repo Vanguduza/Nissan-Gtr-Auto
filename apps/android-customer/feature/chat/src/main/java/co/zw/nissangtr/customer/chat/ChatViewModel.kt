@@ -9,6 +9,9 @@ import co.zw.nissangtr.customer.rpc.ChatThreadKind
 import co.zw.nissangtr.customer.rpc.ChatThreadStatus
 import co.zw.nissangtr.customer.rpc.RpcClient
 import co.zw.nissangtr.customer.rpc.StartChatThreadInput
+import co.zw.nissangtr.customer.rpc.WhatsAppCustomerLink
+import co.zw.nissangtr.customer.rpc.WhatsAppHistoryMessage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,11 +29,19 @@ import kotlinx.coroutines.launch
  */
 private const val POLL_MS = 3_000L
 
+enum class WhatsAppLinkAction { Start, Check, Confirm, Remove }
+
 data class ChatUiState(
     val threads: List<ChatThread> = emptyList(),
     val selectedId: String? = null,
     val messages: List<ChatMessage> = emptyList(),
     val unread: Int = 0,
+    val whatsappLink: WhatsAppCustomerLink? = null,
+    val whatsappLinkAvailable: Boolean = false,
+    val whatsappChallenge: String? = null,
+    val whatsappLinkBusy: Boolean = false,
+    val whatsappMessages: List<WhatsAppHistoryMessage>? = null,
+    val whatsappLoading: Boolean = false,
     val kind: ChatThreadKind = ChatThreadKind.SUPPORT,
     val subject: String = "",
     val firstBody: String = "",
@@ -42,6 +53,9 @@ data class ChatUiState(
     /** True while poll loop is active for the selected thread. */
     val polling: Boolean = false,
 ) {
+    val whatsappLinked: Boolean
+        get() = whatsappLink?.state == "linked"
+
     val selected: ChatThread?
         get() = threads.find { it.id == selectedId }
 
@@ -56,6 +70,7 @@ class ChatViewModel(
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
     private var pollJob: Job? = null
+    private var whatsappLinkRevision = 0
 
     init {
         refreshThreads()
@@ -87,7 +102,87 @@ class ChatViewModel(
                     it.copy(busy = false, threads = list, unread = unread)
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _state.update { it.copy(busy = false, error = e.message ?: "list threads failed") }
+            }
+            refreshWhatsAppLink(passive = true)
+        }
+    }
+
+    private suspend fun refreshWhatsAppLink(passive: Boolean = false) {
+        val linkRevision = whatsappLinkRevision
+        val link = try {
+            rpc.whatsappCustomerLink()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            null
+        }
+        val available = try {
+            rpc.canStartWhatsAppLink()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            false
+        }
+        _state.update { current ->
+            if (linkRevision != whatsappLinkRevision || (passive && current.whatsappLinkBusy)) return@update current
+            current.copy(
+                whatsappLink = link,
+                whatsappLinkAvailable = available,
+                whatsappChallenge = current.whatsappChallenge.takeIf { link?.state == "awaiting_whatsapp" },
+                whatsappMessages = current.whatsappMessages.takeIf { link?.state == "linked" },
+            )
+        }
+    }
+
+    fun updateWhatsAppLink(action: WhatsAppLinkAction) {
+        if (_state.value.whatsappLoading || _state.value.whatsappLinkBusy) return
+        whatsappLinkRevision += 1
+        _state.update { it.copy(whatsappLinkBusy = true, error = null) }
+        viewModelScope.launch {
+            try {
+                when (action) {
+                    WhatsAppLinkAction.Start -> {
+                        val code = rpc.startWhatsAppLink()
+                        _state.update { it.copy(whatsappChallenge = code, error = if (code == null) "A WhatsApp link code is unavailable." else null) }
+                    }
+                    WhatsAppLinkAction.Check -> Unit
+                    WhatsAppLinkAction.Confirm -> {
+                        val expiry = _state.value.whatsappLink?.expiresAt
+                        if (expiry == null || !rpc.confirmWhatsAppLink(expiry)) {
+                            _state.update { it.copy(error = "This WhatsApp link could not be confirmed.") }
+                        }
+                    }
+                    WhatsAppLinkAction.Remove -> {
+                        if (!rpc.revokeWhatsAppLink()) {
+                            _state.update { it.copy(error = "The WhatsApp link could not be removed.") }
+                        }
+                    }
+                }
+                refreshWhatsAppLink()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _state.update { it.copy(error = "WhatsApp linking is unavailable.") }
+            } finally {
+                _state.update { it.copy(whatsappLinkBusy = false) }
+            }
+        }
+    }
+
+    fun loadWhatsAppHistory() {
+        if (_state.value.whatsappLoading || _state.value.whatsappLinkBusy || !_state.value.whatsappLinked) return
+        viewModelScope.launch {
+            _state.update { it.copy(whatsappLoading = true, error = null) }
+            try {
+                refreshWhatsAppLink()
+                if (_state.value.whatsappLinked) {
+                    val messages = rpc.listVerifiedWhatsAppMessages().asReversed()
+                    _state.update { it.copy(whatsappMessages = if (it.whatsappLinked) messages else null) }
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _state.update { it.copy(whatsappMessages = null, error = "Recent WhatsApp messages are unavailable.") }
+            } finally {
+                _state.update { it.copy(whatsappLoading = false) }
             }
         }
     }

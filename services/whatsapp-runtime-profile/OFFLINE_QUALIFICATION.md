@@ -1,0 +1,82 @@
+# WAHA ARM64 offline qualification
+
+Use this profile to rehearse installing a candidate image before introducing an account, ingress rules or credentials. The runner builds from the recorded WAHA commit, checks the embedded GOWS binary, and tests the authenticated session API before and after a restart. The two results are attached to the workflow run.
+
+1. Compare the candidate archive with the SHA-256 published by the originating workflow. Compare its image ID and platform with the recorded metadata after loading.
+2. Set `GTR_WAHA_LOCAL_IMAGE` to the exact locally verified ARM64 image and `GTR_WAHA_OFFLINE_API_KEY` to a disposable key.
+3. Start it with `docker compose -f services/whatsapp-runtime-profile/compose.offline.yml up -d`. The profile allocates its own sessions volume and disables network access, automatic session start, logs containing pairing QR codes, and media downloads.
+4. Run the smoke check with `docker compose -f services/whatsapp-runtime-profile/compose.offline.yml exec -T waha node < services/whatsapp-runtime-profile/verify_waha_unlinked.cjs`. Restart the service and repeat the same check.
+5. Remove the disposable profile with `docker compose -f services/whatsapp-runtime-profile/compose.offline.yml down --volumes` after confirming its project and volume names.
+
+This rehearsal uses a fresh disposable volume. A controlled linked-account test requires its own encrypted session storage and provider-accessible network. The application worker must reach WAHA through an authenticated private HTTPS origin before it can qualify a linked session. Keep the public webhook route and the private management API on their respective access paths.
+
+[WAHA storage reference](https://waha.devlike.pro/docs/how-to/storages/) · [WAHA configuration reference](https://waha.devlike.pro/docs/how-to/config/)
+
+## Private outbound proxy
+
+The transport worker uses a private HTTPS origin to reach the loopback WAHA listener. Render the candidate with `scripts/render_waha_private_proxy.py`. Give it the exact private listener address, source address of the authorised Edge caller, certificate hostname and file locations, WAHA loopback port, and WAHA session name. Validate the candidate against an isolated Nginx before adding it to the service configuration.
+
+The proxy accepts the three exact session health reads and the text/PDF submission routes. The worker must validate the certificate for the configured hostname, and WAHA validates its API key. Session administration, pairing and public webhooks use separate routes. The proxy never retries an upstream submission. Give a dedicated WAHA instance ownership of its single linked session.
+
+Run `bash services/whatsapp-runtime-profile/test_waha_private_proxy.sh` on isolated ARM64 infrastructure with the existing `nginx:1.28-alpine` image. The test uses a disposable certificate, network namespace and simulated WAHA backend. The host installs no system package and the fixture sends no WhatsApp traffic.
+
+[NGINX address allow and deny reference](https://nginx.org/en/docs/http/ngx_http_access_module.html)
+
+## Linked staging and session recovery
+
+The separate `compose.linked-staging.yml` profile publishes the private management interface only on loopback. Supply the verified image, a SHA-512 WAHA API key hash, and an existing dedicated session directory on encrypted storage. Owner and permissions must match the runtime user. Use `scripts/verify_waha_linked_staging.py --expected-image-id <verified-id>` to compare the locally loaded image to its independent import receipt and check the directory permissions. Deploy the private HTTPS proxy only on an approved caller network. Reserve the authorised Edge caller address so a container recreation preserves the allow rule. Pair only the designated staging account and verify its actual identity before enabling the database binding.
+
+Take a backup only after the corresponding engine stops. Import the recovery public key into the backup identity's keyring and verify the complete fingerprint through the recovery process. Keep the recovery private key on the authorised recovery system. Protect the storage that holds the encrypted archive and retain its SHA-256 in the recovery record.
+
+```sh
+python3 scripts/waha_session_archive.py backup <stopped-session-directory> <new-archive.gpg> --recipient <recovery-key-fingerprint>
+sha256sum <new-archive.gpg>
+python3 scripts/waha_session_archive.py restore <new-archive.gpg> <new-private-restore-root> --sha256 <recorded-hash>
+```
+
+The restore places the checked session data under the new root's `sessions` directory. Perform the restore on encrypted storage. Keep the original instance stopped while qualifying a recovered session to preserve exclusive ownership. The fixture uses synthetic bytes and a temporary recovery key. Restoration of actual linked credentials still needs a controlled staging exercise.
+
+## Experimental ARM64 dependency comparison
+
+Run 48956263794 built and booted both implementations on the same ARM64 runner. Both used the same digest-verified GOWS v1.0.50 binary and passed the authenticated WAHA API smoke without linked sessions.
+
+| Measure | Reference | Lean experiment |
+|---|---:|---:|
+| Docker image size | 2,153,240,470 bytes | 1,825,576,607 bytes |
+| Installed Node name/version entries | 1,402 | 1,002 |
+| Single idle container memory sample | 302.2 MiB | 300.4 MiB |
+
+The measured size decreased 15.2%. Inventory comparison found 400 removals and zero introduced name/version entries. Linked-session, media and workload testing remain required before selecting the lean image. [Comparison receipt](https://github.com/Vanguduza/Nissan-Gtr-Auto/actions/runs/48956263794)
+
+### Legacy Node license metadata
+
+The seven lean inventory entries with no simple `license` field were checked against their exact npm distribution archives. Registry integrity metadata matched all seven archives. The packaged license text gives the following results. `pause` carries the MIT text in its packaged README.
+
+| Package | Packaged license | Tarball SHA-256 |
+|---|---|---|
+| async 0.2.10 | MIT | `46869f9efcfc4045217c7730f65a81f85b518a0765d14f931ddb70581afb644c` |
+| busboy 1.6.0 | MIT | `819382c071f2c537cc46c805e3cbb4d335aee8c430f81723a76f128cc8560828` |
+| passport-strategy 1.0.0 | MIT | `f915fe20ada19b9abc95a0e5f113d666964d922c8ec97f283ae00ece4df3c920` |
+| pause 0.0.1 | MIT | `d37b84046db0c28c9768be649e8f02bd991ede34b276b5dba7bade23b523235e` |
+| qrcode-terminal 0.12.0 | Apache-2.0 | `3a6260c4e0d80bd527a3f930e90ea2348c03646621f25aa0bd960ee205a0a706` |
+| querystring 0.2.0 | MIT | `79485dacb8b7be756ad05a9e3fc8ec61c2c3701827d2d294c5be0f995797f06b` |
+| streamsearch 1.1.0 | MIT | `d914d0a943464622a932ee9602bf523bd4fe649dd443689057c0ade0be4aa9a8` |
+
+Evidence receipts are `a5488e270d7d01b8422ea3ec` for inventory comparison, `056a769fa8554a2a220033d1` for npm integrity and license texts, and `05e3ddf1a2d086366e125ee1` for the packaged README. Source records are available from the [npm registry](https://registry.npmjs.org/).
+
+### Experimental ARM64 archive and exact npm advisory scan
+
+- Actions run [48956970408](https://github.com/Vanguduza/Nissan-Gtr-Auto/actions/runs/48956970408) independently imported the experimental WAHA 2026.11.1 / GOWS image, rejected anonymous session access, and reported zero configured and zero linked sessions. Import receipt artifact 16609451826 recorded image ID `sha256:9b6de4019aa4e5d25b4b714b6cb3107d9e532141a1b9e0b4422c11a09e234910` and image size 1,825,576,607 bytes.
+- Archive artifact 16608684977 is 694,203,657 bytes. GitHub reported outer archive digest `sha256:c3b8a964c7a35c2a1cf33755b47dbe43c49d2a6e74d1270115759fdf6a845295` and expiration 19 December 2026 at 11:23:32 Africa/Harare. Independent import verified the manifest and running image, as recorded by TetherBound job `djob_c83ad8d8e87a37bf26ab5ad3`.
+- The exact lean npm inventory had SHA-256 `20903c6a14cc5bc352ae7ec37c2e0575b5351379902be9531184595629ae311b` in both runs (jobs `djob_7b84e45f95aac29d6216fc29` and `djob_b97f6961430d99d483935d5a`). Run `python3 services/whatsapp-runtime-profile/check_package_advisories.py lean-node.json --enrich` against that inventory to reproduce the query against contemporary OSV metadata.
+- OSV associated 242 distinct advisory IDs with 58 of the 1,002 installed name/version pairs. Enrichment on 12 December 2026 reported 6 Critical, 103 High, 112 Moderate, 21 Low and zero withdrawn IDs. The final exact-archive scan and count reconciliation succeeded (job `djob_6a0dbf659dab5ae11fd83c19`). Critical matches spanned `cross-spawn`, `fast-xml-parser`, `mongodb`, `protobufjs`, `proxy-addr`, and `tar` (independent job `djob_7b84e45f95aac29d6216fc29`). Findings are exact-version inventory matches. Advisory imports and runtime reachability still require review. The scan covers npm only. Go modules, runtime, OS packages, possible aliases, and affected paths still require separate qualification before any promotion.
+
+The separate npm-remediation comparison applies a Yarn 4.17.1 lockfile patch to the pinned WAHA source. It upgrades six installed name/version pairs within their major versions. The patch keeps the original reference and lean archive recipes available for comparison. The generated lock SHA-256 is `772e57242c070212713c9fd99e6dd6f08760b3e1693426c6817ce1e8355f0c08` and the patch reproduced that lock in an independent application check (TetherBound receipt `a00718ac00bd248ab5bbe8fd`). The workflow checks installed replacements, authenticates the isolated API and rescans the exact installed inventory. MongoDB 6.9.0 and tar 6.2.1 remain on their existing major versions in this experiment. Their fixed artifacts require a separate compatibility review. No linked provider session participates in this comparison.
+
+The GOWS profiling job additionally retains Go build metadata from the checksum-verified executable for each architecture. The inventory records the exact standard-library release, effective module versions after replacement, and any unversioned modules. The Go OSV request path was verified with a two-package public fixture (TetherBound receipt `70128641338c13b0c46b4e92`). The WAHA image comparison exports the distribution and installed binary and source package versions from the actual image. The resulting inventories cover the Node package tree, Go binary, and Debian package surface for follow-up SBOM and advisory review.
+
+Hosted ARM64 runs 48959044656 and 48959598350 passed authenticated offline startup and confirmed all six input-version replacements. The updated image inventory had 1,000 npm entries, 56 matching entries and 238 distinct advisory IDs. Severity was 2 Critical, 105 High, 111 Moderate and 20 Low. The remaining Critical entries were `mongodb@6.9.0` and `tar@6.2.1`. The first remediation image measured 1,835,793,775 bytes. The second run exported 354 installed Debian 12 package rows. The experiment has no linked provider and its High matches still require detailed comparison and review. Receipts `853be102e78187266676f1cf` and `2e86a347f1d9a870b872bc7c`.
+
+GOWS run 48959598258 verified both released executables and produced matching Go 1.26.10 inventories. Each contained 45 versioned entries including the standard library, three matched entries, eight distinct OSV IDs without a database severity field, and one unversioned main module. Median idle RSS was 54,636 KiB on ARM64 and 60,036 KiB on AMD64, over 21 samples per architecture. Receipt `4a38c11ea6e5fc2345615e43`. The OSV results are inventory matches. Further module and linked-session qualification remains open.
+
+The exact Debian 12 remediation image inventory maps 354 installed binaries to 255 source name/version pairs. The OSV query returned 953 distinct advisory IDs associated with 99 source pairs on 12 December 2026. The exact-source intake and sparse pagination tests passed (six Python tests including profiler regression). The scanner follows per-query OSV pagination and retains exact source versions including Debian epochs. Reproduce it with `python3 check_package_advisories.py npm-remediation-dpkg.tsv --ecosystem Debian:12 --dpkg-tsv`. Receipts `e6d2ebfa4fd0d6d260fd24bb` and `a55496ab27543625d6ae7c99`. This count includes advisory metadata matches, with vulnerability alias reconciliation, affected paths and fixed OS base review still open.

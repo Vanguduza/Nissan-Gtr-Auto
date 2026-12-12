@@ -1957,6 +1957,11 @@ class SupabaseRpcClient(
         }
     }
 
+    override suspend fun getStaffWhatsAppQueue(): StaffWhatsAppQueue? =
+        client.postgrest.rpc(RpcNames.STAFF_WHATSAPP_QUEUE, buildJsonObject {})
+            .decodeList<StaffWhatsAppQueue>()
+            .firstOrNull()
+
     override suspend fun listStaffChatThreads(filter: StaffChatFilter): List<ChatThreadSummary> {
         val uid = currentUserId()
         return client.from("chat_threads")

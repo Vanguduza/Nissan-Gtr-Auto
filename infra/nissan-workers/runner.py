@@ -30,6 +30,8 @@ JOBS = {
     "reconcile-paynow": ("paynow-webhook", {"reconcile":True}, "*-*-* *:00/5:00 Africa/Harare", "five-minutes"),
     "process-sms-outbox": ("process-sms-outbox", {"limit":50}, "*-*-* *:00/5:00 Africa/Harare", "five-minutes"),
     "process-customer-receipts": ("process-customer-receipts", {"limit":50}, "*-*-* *:02/5:00 Africa/Harare", "five-minutes-offset"),
+    "process-waha-support-drafts": ("process-waha-support-drafts", {}, "*-*-* *:*:15 Africa/Harare", "one-minute"),
+    "process-waha-support-replies": ("process-waha-support-replies", {}, "*-*-* *:*:45 Africa/Harare", "one-minute"),
     "process-payroll-schedules": ("process-payroll-schedules", {"skip_pdf":False}, "*-*-* *:10:00 Africa/Harare", "hourly"),
     "process-ai-reports-daily": ("process-ai-reports", {"cadence":"daily","force":False}, "*-*-* 06:00:00 Africa/Harare", "daily-06"),
     "process-ai-reports-weekly": ("process-ai-reports", {"cadence":"weekly","force":False}, "Mon *-*-* 06:00:00 Africa/Harare", "weekly"),
@@ -93,6 +95,8 @@ def private_text(path, *, public=False):
 
 def slot_key(kind, instant):
     local=instant.astimezone(ZONE)
+    if kind=="one-minute":
+        return local.replace(second=0,microsecond=0).isoformat()
     if kind=="half-hour":
         return local.replace(minute=local.minute//30*30,second=0,microsecond=0).isoformat()
     if kind in ("five-minutes","five-minutes-offset"):
@@ -120,6 +124,14 @@ def count(value):
 def outcome(job, response):
     require(isinstance(response,dict) and not response.get("error") and response.get("stub") is not True,
             "Worker error or stub response")
+    if job=="process-waha-support-drafts":
+        status=response.get("status")
+        require(status in ("empty","stored","duplicate","held"),"Invalid WhatsApp draft receipt")
+        return {"status":status},True
+    if job=="process-waha-support-replies":
+        status=response.get("status")
+        require(status in ("empty","hold","submitted","uncertain"),"Invalid WhatsApp reply receipt")
+        return {"status":status},status!="uncertain"
     if job=="refresh-zig-exchange-rate":
         status=response.get("status"); updated=response.get("updated")
         require(response.get("stub") is False and status in ("updated","unchanged","newer_rate_retained","source_unavailable") and type(updated) is bool and updated==(status=="updated"),"Invalid FX refresh receipt")

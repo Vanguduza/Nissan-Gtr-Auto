@@ -7,6 +7,8 @@ import co.zw.nissangtr.management.rpc.ChatMessageSummary
 import co.zw.nissangtr.management.rpc.ChatThreadSummary
 import co.zw.nissangtr.management.rpc.RpcClient
 import co.zw.nissangtr.management.rpc.StaffChatFilter
+import co.zw.nissangtr.management.rpc.StaffWhatsAppQueue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +25,7 @@ data class ChatUiState(
     val messages: List<ChatMessageSummary> = emptyList(),
     val draft: String = "",
     val unread: Int = 0,
+    val whatsappQueue: StaffWhatsAppQueue? = null,
     val currentUserId: String? = null,
     val loading: Boolean = true,
     val busy: Boolean = false,
@@ -92,6 +95,15 @@ class ChatViewModel(
     }
 
     fun refreshThreads() {
+        viewModelScope.launch {
+            val whatsappQueue = try {
+                rpc.getStaffWhatsAppQueue()?.takeIf { it.configuredAccounts > 0 }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                null
+            }
+            _state.update { it.copy(whatsappQueue = whatsappQueue) }
+        }
         viewModelScope.launch {
             val filter = _state.value.filter
             _state.update { it.copy(loading = true, error = null) }

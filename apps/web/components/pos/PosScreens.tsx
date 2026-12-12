@@ -4,6 +4,7 @@ import { ArrowLeft, Building2, Car, FileText, Pause, Pin, Play, Search, Send, Us
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { epcBox, sameOem, selectEpcVariant } from "@/lib/pos/epc";
 import { formatMoney } from "@/lib/pos/money";
+import { createWebClient } from "@/lib/supabase";
 import type {
   CustomerInput,
   EpcDiagram,
@@ -351,6 +352,43 @@ export function OrdersScreen({ pos }: { pos: PosStore }) {
   const [quotes, setQuotes] = useState<Quotation[]>([]);
   const [sending, setSending] = useState<{ id: string; channel: "email" | "sms" | "whatsapp"; contact: string } | null>(null);
 
+  const [downloading, setDownloading] = useState<string>();
+  const [quotationError, setQuotationError] = useState<string>();
+
+  async function downloadQuotation(quotation: Quotation) {
+    setDownloading(quotation.id);
+    setQuotationError(undefined);
+    try {
+      const base = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "");
+      const client = createWebClient();
+      const accessToken = (await client?.auth.getSession())?.data.session?.access_token;
+      if (!base || !accessToken) throw new Error("Authentication required");
+      const response = await fetch(`${base}/functions/v1/render-branded-doc`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ kind: "quotation", quotationId: quotation.id }),
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!response.ok || response.headers.get("Content-Type") !== "application/pdf") {
+        throw new Error("Quotation PDF unavailable");
+      }
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      const number = quotation.documentNumber?.replace(/[^a-z0-9_-]/gi, "-");
+      link.download = `gtr-quotation-${number || quotation.id}.pdf`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    } catch {
+      setQuotationError("The quotation PDF is unavailable. Check your access and try again.");
+    } finally {
+      setDownloading(undefined);
+    }
+  }
+
   const load = useCallback(async () => {
     const [p, q] = await Promise.all([pos.gateway.listParked(), pos.gateway.listQuotations()]);
     if (p.ok) setParked(p.data);
@@ -378,6 +416,7 @@ export function OrdersScreen({ pos }: { pos: PosStore }) {
           onChange={setTab}
         />
       </div>
+      {tab === "quotes" && quotationError && <p role="alert">{quotationError}</p>}
       <div className={styles.list}>
         {tab === "pickup" ? (
           <PickupList pos={pos} />
@@ -415,7 +454,7 @@ export function OrdersScreen({ pos }: { pos: PosStore }) {
                 <div className={styles.muted}>
                   {q.lineCount} line{q.lineCount === 1 ? "" : "s"} · {formatMoney(q.total, q.currency)}
                   {q.validUntil ? ` · valid until ${q.validUntil}` : ""}
-                  {q.sentChannel ? ` · sent by ${q.sentChannel}` : ""}
+                  {q.sentChannel ? ` · dispatch recorded via ${q.sentChannel}` : ""}
                 </div>
                 {sending?.id === q.id ? (
                   <form
@@ -423,10 +462,13 @@ export function OrdersScreen({ pos }: { pos: PosStore }) {
                     style={{ marginTop: 8 }}
                     onSubmit={async (e) => {
                       e.preventDefault();
+                      setQuotationError(undefined);
                       const res = await pos.gateway.sendQuotation(q.id, sending.channel, sending.contact.trim() || null);
                       if (res.ok) {
                         setSending(null);
                         void load();
+                      } else {
+                        setQuotationError(res.error);
                       }
                     }}
                   >
@@ -440,9 +482,9 @@ export function OrdersScreen({ pos }: { pos: PosStore }) {
                       ]}
                       onChange={(channel) => setSending({ ...sending, channel })}
                     />
-                    <input className={styles.input} placeholder="Contact (blank = customer on file)" value={sending.contact} onChange={(e) => setSending({ ...sending, contact: e.target.value })} />
+                    <input className={styles.input} placeholder="Contact used" required value={sending.contact} onChange={(e) => setSending({ ...sending, contact: e.target.value })} />
                     <button type="submit" className={styles.primaryButton}>
-                      Send
+                      Record dispatch
                     </button>
                   </form>
                 ) : null}
@@ -451,10 +493,19 @@ export function OrdersScreen({ pos }: { pos: PosStore }) {
                 <button
                   type="button"
                   className={`${styles.softButton} ${styles.inlineButton}`}
+                  disabled={Boolean(downloading)}
+                  aria-label={`Download quotation PDF ${q.documentNumber ?? ""}`.trim()}
+                  onClick={() => void downloadQuotation(q)}
+                >
+                  <FileText size={16} aria-hidden /> {downloading === q.id ? "Downloading…" : "Download PDF"}
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.softButton} ${styles.inlineButton}`}
                   disabled={q.status === "converted" || q.status === "cancelled" || q.status === "expired"}
                   onClick={() => setSending({ id: q.id, channel: "whatsapp", contact: "" })}
                 >
-                  <Send size={16} aria-hidden /> Send
+                  <Send size={16} aria-hidden /> Record dispatch
                 </button>
                 <button
                   type="button"

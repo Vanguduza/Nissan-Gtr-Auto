@@ -18,7 +18,8 @@ test.afterEach(async ({ page }) => {
 async function login(page: Page, role = "admin", path = "/staff") {
   await page.request.post(`${backend}/__fixture/reset`, { data: { email: `${role}@staff-fixture.test` } });
   await page.goto(`/login?next=${encodeURIComponent(path)}`);
-  await page.getByLabel("Emp # / email / phone", { exact: true }).fill(`${role}@staff-fixture.test`);
+  const loginLabel = path.startsWith("/account") ? "Email" : "Emp # / email / phone";
+  await page.getByLabel(loginLabel, { exact: true }).fill(`${role}@staff-fixture.test`);
   await page.getByLabel("Password", { exact: true }).fill("staff-browser-fixture-only");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL((url) => url.pathname === (role === "customer" ? "/account" : path), { timeout: 45_000 });
@@ -233,7 +234,7 @@ test('all ten specialists render their own report structure and scoped follow-up
 });
 
 test('warehouse actions preselect exact products without automatically saving orders or discounts',async({page},info)=>{
- await login(page,'admin','/staff/warehouse/insights');await page.getByRole('button',{name:'Run insights',exact:true}).click();await expect(page.getByRole('heading',{name:'Warehouse stock decisions',exact:true})).toBeVisible();await expect(page.getByRole('heading',{name:'Demand is increasing',exact:true})).toBeVisible();await expect(page.getByRole('heading',{name:'Prepare for seasonal changes',exact:true})).toBeVisible();await expect(page.getByRole('heading',{name:'Check incoming orders before purchasing',exact:true})).toBeVisible();await expect(page.getByRole('link',{name:'Review purchase quantity',exact:true})).toHaveAttribute('href',/insight_qty=8/);await expect(page.getByText('No posted sales in this period; stock is currently on hand.',{exact:false})).toBeVisible();await screenshot(page,info,'warehouse-report-desktop');await page.setViewportSize({width:390,height:844});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);await screenshot(page,info,'warehouse-report-mobile');await page.getByLabel('Your question').fill('Which item should we reorder?');await page.getByRole('button',{name:'Ask specialist',exact:true}).click();await expect(page.getByText('Check the source records.',{exact:true})).toBeVisible();const follow=(await fixtureState(page)).calls.find((c:{name:string,args:{followup?:unknown}})=>c.name==='stores-insights'&&c.args.followup);expect(follow.args.warehouse_id).toBe('80000000-0000-4000-8000-000000000001');expect(follow.args.from).toBe('2026-09-01T00:00:00Z');await page.getByLabel('Your question').fill('How much stock for part number \"FIXTURE-OEM-1\"?');await page.getByRole('button',{name:'Ask specialist',exact:true}).click();await expect(page.getByText('Part FIXTURE-OEM-1: 2 units currently in the selected warehouse.',{exact:true})).toBeVisible();await page.getByText('Evidence sources',{exact:true}).last().click();await expect(page.getByText('Exact OEM part evidence: Authorized exact part-number lookup RPC',{exact:true})).toBeVisible();
+ await login(page,'admin','/staff/warehouse/insights');const demand=page.getByRole('region',{name:'WhatsApp catalogue demand'});await expect(demand.getByText('Synthetic oil filter',{exact:true})).toBeVisible();await expect(demand.getByText('Messages affected by lookup failures',{exact:true})).toBeVisible();await page.getByRole('button',{name:'Run insights',exact:true}).click();await expect(page.getByRole('heading',{name:'Warehouse stock decisions',exact:true})).toBeVisible();await expect(page.getByRole('heading',{name:'Demand is increasing',exact:true})).toBeVisible();await expect(page.getByRole('heading',{name:'Prepare for seasonal changes',exact:true})).toBeVisible();await expect(page.getByRole('heading',{name:'Check incoming orders before purchasing',exact:true})).toBeVisible();await expect(page.getByRole('link',{name:'Review purchase quantity',exact:true})).toHaveAttribute('href',/insight_qty=8/);await expect(page.getByText('No posted sales in this period; stock is currently on hand.',{exact:false})).toBeVisible();await screenshot(page,info,'warehouse-report-desktop');await page.setViewportSize({width:390,height:844});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);await screenshot(page,info,'warehouse-report-mobile');await page.getByLabel('Your question').fill('Which item should we reorder?');await page.getByRole('button',{name:'Ask specialist',exact:true}).click();await expect(page.getByText('Check the source records.',{exact:true})).toBeVisible();const follow=(await fixtureState(page)).calls.find((c:{name:string,args:{followup?:unknown}})=>c.name==='stores-insights'&&c.args.followup);expect(follow.args.warehouse_id).toBe('80000000-0000-4000-8000-000000000001');expect(follow.args.from).toBe('2026-09-01T00:00:00Z');await page.getByLabel('Your question').fill('How much stock for part number \"FIXTURE-OEM-1\"?');await page.getByRole('button',{name:'Ask specialist',exact:true}).click();await expect(page.getByText('Part FIXTURE-OEM-1: 2 units currently in the selected warehouse.',{exact:true})).toBeVisible();await page.getByText('Evidence sources',{exact:true}).last().click();await expect(page.getByText('Exact OEM part evidence: Authorized exact part-number lookup RPC',{exact:true})).toBeVisible();
  await page.getByRole('link',{name:'Add to purchase list',exact:true}).click();await expect(page.getByLabel('Search part',{exact:true})).toHaveValue('FIXTURE-OEM-1');await expect(page.getByLabel('Qty',{exact:true})).toHaveValue('8');await expect(page.getByLabel('Quoted unit price',{exact:true})).toHaveValue('');await expect(page.getByText(/Stock insight selected/)).toBeVisible();await page.getByLabel('Quoted unit price',{exact:true}).fill('5');await page.getByRole('button',{name:'Add line',exact:true}).click();await expect(page.getByRole('row').filter({hasText:'FIXTURE-OEM-1'})).toContainText('8');
  await page.goto('/staff/warehouse/insights');await page.getByRole('button',{name:'Run insights',exact:true}).click();await page.getByRole('link',{name:'Review discount',exact:true}).click();await expect(page.getByText(/Stock insight selected/)).toBeVisible();await expect(page.getByRole('heading',{name:'Edit · FIXTURE-OEM-2',exact:true})).toBeVisible();await expect(page.getByRole('combobox',{name:'Discount type',exact:true})).toHaveValue('none');await expect(page.getByText('Nissan air filter',{exact:true}).first()).toBeVisible();const calls=(await fixtureState(page)).calls;expect(calls.some((c:{name:string})=>['create_purchase_list_orders','upsert_staff_product_page'].includes(c.name))).toBe(false);
 });
@@ -250,6 +251,161 @@ test('BI private workspace, schedules, scenario and conversation restore',async(
  await page.getByRole('button',{name:'Open scheduled analyses',exact:true}).click();await page.getByLabel('Schedule cadence',{exact:true}).selectOption('weekly');await page.getByLabel('Completed days to analyse',{exact:true}).fill('7');await page.getByRole('button',{name:'Create analysis schedule',exact:true}).click();await expect(page.getByRole('button',{name:'Pause Daily sales check',exact:true})).toBeVisible();await page.getByRole('button',{name:'Pause Daily sales check',exact:true}).click();await expect(page.getByRole('button',{name:'Resume Daily sales check',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Open scenario model',exact:true}).click();for(const [name,v] of [['Baseline expected units','100'],['Baseline selling price per unit','20'],['Baseline variable cost per unit','10'],['Fixed costs for the period','200'],['Selling price discount (%)','10'],['Assumed volume change (%)','20'],['Current available units','50'],['Confirmed incoming units','30'],['Additional planned purchase units','20'],['Purchase cost per unit','8']])await page.getByLabel(name,{exact:true}).fill(v);await page.getByRole('button',{name:'Calculate scenario',exact:true}).click();await expect(page.getByText(/Assumed profit change: -40/)).toBeVisible();await expect(page.getByText(/Supply shortfall: 20/)).toBeVisible();
  await page.getByRole('button',{name:'Close data explorer',exact:true}).click();await page.getByRole('button',{name:'Run specialist analysis',exact:true}).click();await page.getByLabel('Your question').fill('What should we review first?');await page.getByRole('button',{name:'Ask specialist',exact:true}).click();await expect(page.getByText('Check the source records.',{exact:true})).toBeVisible();await page.getByRole('button',{name:'Open saved conversations',exact:true}).click();await page.getByLabel('Save name',{exact:true}).fill('Management review');await page.getByRole('button',{name:'Save new conversation',exact:true}).click();await expect(page.getByRole('button',{name:'Load Management review',exact:true})).toBeVisible();await page.getByRole('button',{name:'Clear conversation',exact:true}).click();await page.getByRole('button',{name:'Load Management review',exact:true}).click();await expect(page.getByText('Saved historical conversation. Ask again to refresh any figures.',{exact:true})).toBeVisible();await page.getByLabel('Your question').fill('What information is missing?');await page.getByRole('button',{name:'Ask specialist',exact:true}).click();await expect.poll(async()=>{const s=await fixtureState(page);return s.biWorkspace.find((x:{title:string})=>x.title==='Management review')?.payload.turns.length;}).toBe(2);await page.setViewportSize({width:390,height:844});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);await screenshot(page,info,'persistent-bi-mobile');
+});
+
+test("signed-in website support opens an exact order with a verified status", async ({ page }) => {
+  await login(page, "customer", "/account");
+  await page.goto("/parts-assistant");
+  const orderId = "60000000-0000-4000-8000-000000000001";
+  await page.getByLabel("Describe the part").fill("Track my order " + orderId);
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Find possible matches" }).click();
+  const status = page.getByRole("status").filter({ hasText: "Dispatched." });
+  await expect(status).toBeVisible();
+  await expect(status.getByRole("link", { name: "Open this order" }))
+    .toHaveAttribute("href", "/account/orders/" + orderId);
+  await page.getByLabel("Describe the part").fill("I want to return this part");
+  await page.getByRole("button", { name: "Find possible matches" }).click();
+  await expect(page.getByRole("link", { name: "Open returns" })).toHaveAttribute("href", "/account/returns");
+  await page.getByLabel("Describe the part").fill("Find a Nissan oil filter");
+  await page.getByRole("button", { name: "Find possible matches" }).click();
+  const matches = page.getByRole("region", { name: "Possible matches" });
+  await expect(matches.getByRole("link", { name: "Live Nissan oil filter" })).toBeVisible();
+  await expect(matches.getByText("In stock at last check")).toBeVisible();
+  await expect(matches.getByText(/12\.50 at last check/)).toBeVisible();
+  await expect(matches.getByText("Fitment needs confirmation")).toBeVisible();
+  await expect(matches.getByText("Assistant candidate title")).toHaveCount(0);
+  await matches.getByRole("button", { name: "Add Live Nissan oil filter to cart" }).click();
+  await expect(matches.getByRole("status")).toContainText("Added to cart.");
+  await expect(matches.getByRole("link", { name: "View cart" })).toHaveAttribute("href", "/cart");
+  const request = (await fixtureState(page, "customer")).calls.find(
+    (call: { name: string }) => call.name === "add_gtr_support_cart_product",
+  );
+  expect(request.args).toMatchObject({
+    p_cart_id: "30000000-0000-4000-8000-000000000001",
+    p_product_id: "50000000-0000-4000-8000-000000000001",
+  });
+  expect(request.args.p_request_id).toMatch(/^[0-9a-f-]{36}$/);
+});
+
+test("POS staff downloads the exact issued quotation without recording dispatch", async ({ page }) => {
+  await login(page, "admin", "/staff/pos");
+  await page.getByRole("navigation", { name: "POS" }).getByRole("button", { name: "Orders", exact: true }).click();
+  await page.getByRole("button", { name: /Quotations/ }).click();
+  const downloadPending = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download quotation PDF QT-FIXTURE-21" }).click();
+  const download = await downloadPending;
+  expect(download.suggestedFilename()).toBe("gtr-quotation-QT-FIXTURE-21.pdf");
+  expect(await download.failure()).toBeNull();
+  const calls = (await fixtureState(page)).calls as Array<{ name: string; args: unknown }>;
+  expect(calls.find((call) => call.name === "render-branded-doc")?.args).toEqual({
+    kind: "quotation",
+    quotationId: "c0000000-0000-4000-8000-000000000021",
+  });
+  expect(calls.some((call) => call.name === "send_pos_quotation")).toBe(false);
+});
+
+test("quotation enquiry opens a parts chat with a prefilled subject", async ({ page }) => {
+  await login(page, "customer", "/account");
+  await page.goto("/parts-assistant");
+  await page.getByLabel("Describe the part").fill("Please prepare a quote for two bearings");
+  await page.getByRole("checkbox", { name: /I agree to send this description/ }).check();
+  await page.getByRole("button", { name: "Find possible matches" }).click();
+  await page.getByRole("link", { name: "Ask the parts counter for a quotation" }).click();
+  await expect(page.getByRole("heading", { name: "Live chat" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Thread kind" })).toHaveValue("parts");
+  await expect(page.getByPlaceholder("Subject (optional)")).toHaveValue("Quotation request");
+  await expect(page.getByPlaceholder("First message (optional)")).toHaveValue("");
+});
+
+test("verified customer explicitly links and removes a WhatsApp contact", async ({ page }) => {
+  await login(page, "customer", "/account");
+  await page.goto("/account/chat");
+  const link = page.getByRole("region", { name: "Link WhatsApp" });
+  await link.getByRole("button", { name: "Create WhatsApp link code" }).click();
+  await expect(link.getByText("GTR LINK 0123456789abcdef0123456789abcdef", { exact: true })).toBeVisible();
+  await expect(link.getByRole("button", { name: "Confirm WhatsApp link" })).toHaveCount(0);
+  const proof = await page.request.post(backend + "/__fixture/whatsapp-proof");
+  expect(proof.ok()).toBe(true);
+  await link.getByRole("button", { name: "Check WhatsApp", exact: true }).click();
+  await expect(link.getByText(/contact ending 0987/)).toBeVisible();
+  await link.getByRole("button", { name: "Confirm WhatsApp link" }).click();
+  await expect(link.getByText("Linked WhatsApp contact ending 0987.", { exact: true })).toBeVisible();
+  await link.getByRole("button", { name: "Use linked WhatsApp for future receipts" }).click();
+  await expect(link.getByRole("button", { name: "Turn off linked WhatsApp receipts" })).toBeVisible();
+  await link.getByRole("button", { name: "Turn off linked WhatsApp receipts" }).click();
+  await expect(link.getByRole("button", { name: "Use linked WhatsApp for future receipts" })).toBeVisible();
+  await link.getByRole("button", { name: "View recent WhatsApp messages" }).click();
+  await expect(link.getByText("Could you check an air filter?", { exact: true })).toBeVisible();
+  await expect(link.getByText("Please confirm the vehicle model.", { exact: true })).toBeVisible();
+  await link.getByRole("button", { name: "Remove WhatsApp link", exact: true }).click();
+  await expect(link.getByRole("button", { name: "Create WhatsApp link code" })).toBeVisible();
+  await expect(link.getByText("Could you check an air filter?", { exact: true })).toHaveCount(0);
+});
+
+test("staff reviews WhatsApp drafts and controls conversation ownership", async ({ page }) => {
+  await login(page, "admin", "/staff/chat");
+  const inbox = page.getByRole("region", { name: "WhatsApp support" });
+  await expect(page.getByRole("heading", { name: "Live chat inbox" })).toBeVisible();
+  await expect(inbox.getByText("Receipts awaiting reconciliation", { exact: true })).toBeVisible();
+  await expect(inbox.getByText("Expired receipt claims", { exact: true })).toBeVisible();
+  await expect(inbox.getByText("Admitted receipts without an outcome", { exact: true })).toBeVisible();
+  await inbox.getByRole("button", { name: "Enable automatic help replies" }).click();
+  await expect(inbox.getByRole("button", { name: "Pause automatic help replies" })).toBeVisible();
+  await inbox.getByRole("button", { name: "Pause automatic help replies" }).click();
+  await expect(inbox.getByRole("button", { name: "Enable automatic help replies" })).toBeVisible();
+  await inbox.getByLabel("Contact suffix").fill("9999");
+  await inbox.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(inbox.getByText("No WhatsApp conversations.")).toBeVisible();
+  await inbox.getByLabel("Contact suffix").fill("0123");
+  await inbox.getByRole("button", { name: "Search", exact: true }).click();
+  await inbox.getByRole("button", { name: /Contact ending 0123/ }).click();
+  await expect(inbox.getByText("Do you stock an oil filter?", { exact: true })).toBeVisible();
+  await expect(inbox.getByText("One public product match is ready for review.")).toBeVisible();
+  await expect(inbox.getByRole("link", { name: "View product 1" })).toHaveAttribute("href", "/parts/00000000-0000-4000-8000-000000000051");
+  await expect(inbox.getByRole("button", { name: "Edit draft" })).toHaveCount(0);
+  await inbox.getByRole("button", { name: "Take over", exact: true }).click();
+  await expect(inbox.getByRole("status")).toContainText("Draft processing is paused.");
+  await expect(inbox.getByRole("button", { name: /Assigned to you/ })).toBeVisible();
+  await expect(inbox.getByRole("link", { name: "Earlier website parts request" }))
+    .toHaveAttribute("href", "/staff/chat?thread=80000000-0000-4000-8000-000000000024#staff-live-thread");
+  await inbox.getByRole("button", { name: "Edit draft", exact: true }).click();
+  await inbox.getByLabel("Response to approve").fill("Please confirm the vehicle and engine code.");
+  await inbox.getByRole("button", { name: "Approve draft", exact: true }).click();
+  await expect(inbox.getByRole("status")).toContainText("Draft approved for internal review.");
+  await expect(inbox.getByText("Please confirm the vehicle and engine code.", { exact: true })).toBeVisible();
+  await expect(inbox.getByText("One public product match is ready for review.")).toBeVisible();
+  await inbox.getByRole("button", { name: "Queue WhatsApp reply", exact: true }).click();
+  await expect(inbox.getByText("Reply queued", { exact: true })).toBeVisible();
+  await expect(inbox.getByRole("button", { name: "Queue WhatsApp reply" })).toHaveCount(0);
+  await inbox.getByLabel("Independent evidence reference").fill("evidence:fixture-operator-receipt");
+  await inbox.getByRole("button", { name: "Record review", exact: true }).click();
+  await expect(inbox.getByText("Submission uncertainty reviewed", { exact: true })).toBeVisible();
+  await inbox.getByRole("button", { name: "Resume draft processing", exact: true }).click();
+  await expect(inbox.getByRole("status")).toContainText("Draft processing resumed.");
+  const ownershipCalls = (await fixtureState(page)).calls
+    .filter((call: { name: string }) => call.name === "set_gtr_waha_support_ownership");
+  expect(ownershipCalls.map((call: { args: object }) => call.args)).toEqual([
+    { p_conversation_id: "80000000-0000-4000-8000-000000000021", p_expected_version: 1, p_take_over: true },
+    { p_conversation_id: "80000000-0000-4000-8000-000000000021", p_expected_version: 2, p_take_over: false },
+  ]);
+  await expect(inbox.getByRole("link", { name: "Earlier website parts request" })).toHaveCount(0);
+  await page.goto("/staff/chat?thread=80000000-0000-4000-8000-000000000024");
+  await expect(page.getByText("Previous verified website enquiry.", { exact: true })).toBeVisible();
+});
+
+test("staff can review distinct WhatsApp product-match conversations", async ({ page }) => {
+  await login(page, "admin", "/staff/chat");
+  const inbox = page.getByRole("region", { name: "WhatsApp support" });
+  await inbox.getByRole("link", { name: "Product matches" }).click();
+  await expect(page.getByRole("heading", { name: "WhatsApp product matches" })).toBeVisible();
+  const row = page.getByRole("row", { name: /Synthetic oil filter/ });
+  await expect(row.getByRole("cell")).toHaveText(["1", "2"]);
+  const coverage = page.locator('dl[aria-label="Catalogue coverage"]').locator("dd").filter({ hasText: /^3$/ });
+  await expect(coverage).toBeVisible();
+  await expect(page.getByText("Messages affected by lookup failures")).toBeVisible();
+  await page.getByLabel("Activity period").selectOption("7");
+  await expect(page.getByText("No product matches in this period.")).toBeVisible();
 });
 
 
