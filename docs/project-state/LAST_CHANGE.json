@@ -1,22 +1,17 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "fea9d0e58866b44fe74b",
+  "change_id": "cbd760047b49d7157bc3",
   "changed_files": [
-    ".github/workflows/hybrid-gows-profile.yml",
-    "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
-    "services/whatsapp-runtime-profile/OFFLINE_QUALIFICATION.md",
-    "services/whatsapp-runtime-profile/check_package_advisories.py",
-    "services/whatsapp-runtime-profile/test_package_advisories.py"
+    "tests/staff/backend-fixture.mjs",
+    "tests/staff/staff-reconciliation.spec.ts"
   ],
-  "diff_sha256": "fea9d0e58866b44fe74b1e142dbd9746c68e9eefa76286e395b1a0a2a00c55aa",
+  "diff_sha256": "cbd760047b49d7157bc38f87d6fa128f9f5941d33b8907f308580cb29891462a",
   "domains": [
-    "ci",
-    "documentation",
     "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-12T19:24:27.293621+00:00",
+  "recorded_at_utc": "2026-12-12T19:24:38.211138+00:00",
   "schema_version": 2,
-  "source_parent": "45bdfc2a2b9800b8b5ab0211f96e2681bbe7faa3"
+  "source_parent": "d51194eda65ec55044189ea0be678e659233fa95"
 }

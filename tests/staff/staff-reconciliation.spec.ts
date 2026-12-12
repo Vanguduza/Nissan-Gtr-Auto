@@ -288,6 +288,23 @@ test("signed-in website support opens an exact order with a verified status", as
   expect(request.args.p_request_id).toMatch(/^[0-9a-f-]{36}$/);
 });
 
+test("POS staff downloads the exact issued quotation without recording dispatch", async ({ page }) => {
+  await login(page, "admin", "/staff/pos");
+  await page.getByRole("navigation", { name: "POS" }).getByRole("button", { name: "Orders", exact: true }).click();
+  await page.getByRole("button", { name: /Quotations/ }).click();
+  const downloadPending = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download quotation PDF QT-FIXTURE-21" }).click();
+  const download = await downloadPending;
+  expect(download.suggestedFilename()).toBe("gtr-quotation-QT-FIXTURE-21.pdf");
+  expect(await download.failure()).toBeNull();
+  const calls = (await fixtureState(page)).calls as Array<{ name: string; args: unknown }>;
+  expect(calls.find((call) => call.name === "render-branded-doc")?.args).toEqual({
+    kind: "quotation",
+    quotationId: "c0000000-0000-4000-8000-000000000021",
+  });
+  expect(calls.some((call) => call.name === "send_pos_quotation")).toBe(false);
+});
+
 test("quotation enquiry opens a parts chat with a prefilled subject", async ({ page }) => {
   await login(page, "customer", "/account");
   await page.goto("/parts-assistant");

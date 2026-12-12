@@ -162,6 +162,10 @@ const server = createServer(async (req, res) => {
   }
   if (url.pathname === "/functions/v1/render-branded-doc") {
     if (!user) return send({ message: "authentication required" }, 401);
+    if (body.kind === "quotation" && (user.name !== "admin" ||
+      body.quotationId !== "c0000000-0000-4000-8000-000000000021")) {
+      return send({ message: "quotation permission required" }, 403);
+    }
     state.get(user.email).calls.push({ name: "render-branded-doc", args: body });
     return send(Buffer.from("%PDF-1.4\n% Synthetic browser download fixture; real renderer has Deno tests.\n%%EOF"), 200, "application/pdf");
   }
@@ -196,6 +200,11 @@ const server = createServer(async (req, res) => {
     const s = state.get(user.email);
     s.calls.push({ name: fn, args: body });
     if (fn === "chat_unread_count") return send(0);
+    if (fn === "list_pos_quotations") return send(user.name === "admin" ? [{
+      id: "c0000000-0000-4000-8000-000000000021", document_number: "QT-FIXTURE-21",
+      status: "issued", currency: "USD", total: 42, line_count: 1,
+      valid_until: "2026-12-19", created_at: "2026-12-12T08:00:00Z",
+    }] : []);
     if (fn === "add_gtr_support_cart_product") {
       if (user.name !== "customer" || body.p_cart_id !== runId || body.p_product_id !== itemId ||
         typeof body.p_request_id !== "string") return send(null);
