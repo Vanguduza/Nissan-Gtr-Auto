@@ -29,8 +29,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Profiler unit tests
-        run: python3 -B test_profile.py -v
+      - name: Profiler and advisory inventory unit tests
+        run: python3 -B -m unittest discover -v
       - name: Download public release fixture
         run: curl --fail --show-error --silent --location --max-time 120 --output gows-fixture 'https://github.com/devlikeapro/gows-plus/releases/download/v1.0.50/gows-${{ matrix.arch }}'
       - name: Verify exact released binary

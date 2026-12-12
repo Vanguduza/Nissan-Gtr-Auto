@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Compare a public npm or Go package inventory with exact-version OSV advisories."""
+"""Compare a public npm, Go or Debian inventory with exact-version OSV advisories."""
 import argparse
+import csv
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import datetime as dt
@@ -29,18 +30,29 @@ def request_json(path, body=None):
 def scan(packages, ecosystem):
     matches = {}
     for offset in range(0, len(packages), 250):
-        batch = packages[offset:offset + 250]
-        response = request_json("/querybatch", {
-            "queries": [
-                {"version": pkg["version"], "package": {"name": pkg["name"], "ecosystem": ecosystem}}
-                for pkg in batch
-            ],
-        })
-        for package, row in zip(batch, response["results"], strict=True):
-            ids = sorted({item["id"] for item in row.get("vulns", [])})
-            if ids:
-                matches[package["name"] + "@" + package["version"]] = ids
-    return matches
+        pending = [
+            (package["name"] + "@" + package["version"], {
+                "version": package["version"],
+                "package": {"name": package["name"], "ecosystem": ecosystem},
+            })
+            for package in packages[offset:offset + 250]
+        ]
+        seen_pages = set()
+        while pending:
+            response = request_json("/querybatch", {
+                "queries": [query for _, query in pending],
+            })
+            following = []
+            for (key, query), row in zip(pending, response["results"], strict=True):
+                matches.setdefault(key, set()).update(item["id"] for item in row.get("vulns", []))
+                token = row.get("next_page_token")
+                if token:
+                    if (key, token) in seen_pages:
+                        raise ValueError("Advisory service repeated a page token")
+                    seen_pages.add((key, token))
+                    following.append((key, {**query, "page_token": token}))
+            pending = following
+    return {key: sorted(ids) for key, ids in matches.items() if ids}
 
 
 def advisory_summary(identifier):
@@ -56,13 +68,28 @@ def advisory_summary(identifier):
     }
 
 
+def dpkg_sources(inventory):
+    with inventory.open(newline="") as stream:
+        sources = {
+            (source, source_version)
+            for _, _, _, source, source_version, status in csv.reader(stream, delimiter="\t")
+            if status == "installed"
+        }
+    if not sources or any(not all(package) for package in sources):
+        raise ValueError("Installed dpkg source-package records are missing")
+    return [{"name": source, "version": version} for source, version in sorted(sources)]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("inventory", type=Path)
-    parser.add_argument("--ecosystem", choices=("npm", "Go"), default="npm")
+    parser.add_argument("--ecosystem", choices=("npm", "Go", "Debian:12", "Debian:13"), default="npm")
+    parser.add_argument("--dpkg-tsv", action="store_true", help="Extract source package versions from the retained dpkg TSV")
     parser.add_argument("--enrich", action="store_true", help="Resolve status and severity for each matching advisory")
     args = parser.parse_args()
-    packages = json.loads(args.inventory.read_text())["packages"]
+    if args.dpkg_tsv and not args.ecosystem.startswith("Debian:"):
+        parser.error("--dpkg-tsv requires a Debian ecosystem")
+    packages = dpkg_sources(args.inventory) if args.dpkg_tsv else json.loads(args.inventory.read_text())["packages"]
     matches = scan(packages, args.ecosystem)
     entries = sorted({item for values in matches.values() for item in values})
     report = {
