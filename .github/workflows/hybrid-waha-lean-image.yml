@@ -52,6 +52,9 @@ jobs:
             docker compose -f "$compose" up -d
             docker compose -f "$compose" exec -T waha node < services/whatsapp-runtime-profile/verify_waha_unlinked.cjs | tee "$variant-api.json"
             docker compose -f "$compose" exec -T waha node < services/whatsapp-runtime-profile/list_installed_node_packages.cjs > "$variant-node.json"
+            docker compose -f "$compose" exec -T waha cat /etc/os-release > "$variant-os-release.txt"
+            docker compose -f "$compose" exec -T waha dpkg-query -W -f='${Package}\t${Version}\t${Architecture}\t${source:Package}\t${source:Version}\t${db:Status-Status}\n' > "$variant-dpkg.tsv"
+            grep -q 'installed$' "$variant-dpkg.tsv"
             docker stats --no-stream --format '{{.MemUsage}}' "$(docker compose -f "$compose" ps -q waha)" | tee "$variant-memory.txt"
             docker compose -f "$compose" down --volumes
           done
@@ -80,7 +83,7 @@ jobs:
               assert (package, previous) not in updated, (package, previous)
               assert (package, replacement) in updated, (package, replacement)
           PYSCAN
-          python3 services/whatsapp-runtime-profile/check_node_advisories.py npm-remediation-node.json --enrich > npm-remediation-advisories.json
+          python3 services/whatsapp-runtime-profile/check_package_advisories.py npm-remediation-node.json --enrich > npm-remediation-advisories.json
       - name: Export the separately labelled lean candidate
         shell: bash
         run: |

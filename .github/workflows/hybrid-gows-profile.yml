@@ -35,6 +35,30 @@ jobs:
         run: curl --fail --show-error --silent --location --max-time 120 --output gows-fixture 'https://github.com/devlikeapro/gows-plus/releases/download/v1.0.50/gows-${{ matrix.arch }}'
       - name: Verify exact released binary
         run: echo '${{ matrix.sha256 }}  gows-fixture' | sha256sum --check
+      - name: Extract build identity from the checksum-verified binary
+        run: go version -m -json gows-fixture > gows-build-info.json
+      - name: Scan the exact Go runtime and linked modules
+        run: |
+          python3 - <<'PYSCAN'
+          import json
+          from pathlib import Path
+
+          build = json.loads(Path("gows-build-info.json").read_text())
+          assert build["GoVersion"].startswith("go") and build["Deps"]
+          packages = {("stdlib", build["GoVersion"].removeprefix("go"))}
+          unversioned = []
+          for entry in [build["Main"], *build["Deps"]]:
+              module = entry.get("Replace") or entry
+              if module.get("Version", "").startswith("v"):
+                  packages.add((module["Path"], module["Version"].removeprefix("v")))
+              else:
+                  unversioned.append({"module": entry["Path"], "effective_module": module["Path"]})
+          Path("gows-go-inventory.json").write_text(json.dumps({
+              "packages": [{"name": name, "version": version} for name, version in sorted(packages)],
+              "unversioned_modules": unversioned,
+          }, indent=2) + "\n")
+          PYSCAN
+          python3 check_package_advisories.py gows-go-inventory.json --ecosystem Go --enrich > gows-go-advisories.json
       - name: Build disposable profiling image
         run: docker build --tag gtr-gows-offline-profile:fixture .
       - name: Record candidate image identity
@@ -47,4 +71,8 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: gows-idle-profile-${{ matrix.arch }}
-          path: services/whatsapp-runtime-profile/profile-result-${{ matrix.arch }}.json
+          path: |
+            services/whatsapp-runtime-profile/profile-result-${{ matrix.arch }}.json
+            services/whatsapp-runtime-profile/gows-build-info.json
+            services/whatsapp-runtime-profile/gows-go-inventory.json
+            services/whatsapp-runtime-profile/gows-go-advisories.json

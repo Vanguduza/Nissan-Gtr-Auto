@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare an installed public npm inventory with exact-version OSV advisories."""
+"""Compare a public npm or Go package inventory with exact-version OSV advisories."""
 import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -26,13 +26,13 @@ def request_json(path, body=None):
     return json.loads(raw)
 
 
-def scan(packages):
+def scan(packages, ecosystem):
     matches = {}
     for offset in range(0, len(packages), 250):
         batch = packages[offset:offset + 250]
         response = request_json("/querybatch", {
             "queries": [
-                {"version": pkg["version"], "package": {"name": pkg["name"], "ecosystem": "npm"}}
+                {"version": pkg["version"], "package": {"name": pkg["name"], "ecosystem": ecosystem}}
                 for pkg in batch
             ],
         })
@@ -59,13 +59,15 @@ def advisory_summary(identifier):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("inventory", type=Path)
+    parser.add_argument("--ecosystem", choices=("npm", "Go"), default="npm")
     parser.add_argument("--enrich", action="store_true", help="Resolve status and severity for each matching advisory")
     args = parser.parse_args()
     packages = json.loads(args.inventory.read_text())["packages"]
-    matches = scan(packages)
+    matches = scan(packages, args.ecosystem)
     entries = sorted({item for values in matches.values() for item in values})
     report = {
         "observed_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "ecosystem": args.ecosystem,
         "inventory_entries": len(packages),
         "matched_entries": len(matches),
         "distinct_matches": len(entries),
