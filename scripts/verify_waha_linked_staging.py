@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Validate the linked WAHA staging inputs before starting any container."""
+"""Validate the linked WAHA staging inputs before starting the linked service."""
 import argparse
+import csv
+import io
 import json
 import os
 from pathlib import Path
@@ -26,13 +28,31 @@ def verify(expected_id):
         raise ValueError("Set the locally verified WAHA image")
     result = subprocess.run(
         ["docker", "image", "inspect", "--format", "{{json .}}", image],
-        capture_output=True, text=True, check=False,
+        capture_output=True, text=True, check=False, timeout=10,
     )
     if result.returncode:
         raise ValueError("The verified image is unavailable in the local Docker store")
     info = json.loads(result.stdout)
     if (info["Id"], info["Os"], info["Architecture"]) != (expected_id, "linux", "arm64"):
         raise ValueError("Local image identity or architecture differs from the receipt")
+
+    # Exercise the actual Docker user, namespace and bind mount. The probe
+    # creates and removes one empty file without opening any session material.
+    mount = io.StringIO()
+    csv.writer(mount, lineterminator="\n").writerow(
+        ["type=bind", f"source={target}", "target=/app/.sessions"],
+    )
+    probe = subprocess.run(
+        ["docker", "run", "--rm", "--pull", "never", "--network", "none",
+         "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+         "--read-only", "--pids-limit", "16", "--memory", "32m",
+         "--mount", mount.getvalue().removesuffix("\n"), "--entrypoint", "/bin/sh",
+         expected_id, "-ec",
+         'umask 077; probe="$(mktemp /app/.sessions/.gtr-access-probe.XXXXXXXX)"; rm -- "$probe"'],
+        capture_output=True, text=True, check=False, timeout=20,
+    )
+    if probe.returncode:
+        raise ValueError("The verified runtime cannot write the dedicated session directory")
 
 
 def main():
@@ -43,9 +63,9 @@ def main():
         verify(args.expected_image_id)
     except ValueError as error:
         parser.error(str(error))
-    except OSError:
+    except (OSError, subprocess.TimeoutExpired):
         parser.error("Staging image or session storage is unavailable")
-    print("Verified staged image identity and private storage permissions")
+    print("Verified staged image identity and private session storage access")
 
 
 if __name__ == "__main__":

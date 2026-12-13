@@ -32,7 +32,23 @@ class LinkedStagingTests(TestCase):
                 "Id": IMAGE_ID, "Os": "linux", "Architecture": "arm64",
             })
             staging.verify(IMAGE_ID)
-            self.assertEqual(docker.call_args.args[0][-1], "fixture:arm64")
+            image, probe = (call.args[0] for call in docker.call_args_list)
+            self.assertEqual(image[-1], "fixture:arm64")
+            self.assertIn(IMAGE_ID, probe)
+            self.assertEqual(probe[probe.index("--network") + 1], "none")
+            self.assertEqual(probe[probe.index("--pull") + 1], "never")
+            self.assertIn(f"source={self.sessions}", probe[probe.index("--mount") + 1])
+
+    def test_runtime_session_write_denied(self):
+        with mock.patch.object(staging.subprocess, "run") as docker:
+            docker.side_effect = [
+                mock.Mock(returncode=0, stdout=staging.json.dumps({
+                    "Id": IMAGE_ID, "Os": "linux", "Architecture": "arm64",
+                })),
+                mock.Mock(returncode=1),
+            ]
+            with self.assertRaisesRegex(ValueError, "cannot write the dedicated session directory"):
+                staging.verify(IMAGE_ID)
 
     def test_incorrect_identity_rejected(self):
         with mock.patch.object(staging.subprocess, "run") as docker:

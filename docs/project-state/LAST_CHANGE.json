@@ -1,20 +1,23 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "b529d4921dbda3022f9c",
+  "change_id": "7c318727bbea328d09df",
   "changed_files": [
     ".github/workflows/hybrid-gows-go-trial.yml",
-    ".github/workflows/hybrid-waha-major-dependency.yml",
-    "services/whatsapp-runtime-profile/Dockerfile.debian-updates",
-    "services/whatsapp-runtime-profile/Dockerfile.gows-go-trial"
+    "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
+    "scripts/tests/test_waha_linked_staging.py",
+    "scripts/verify_waha_linked_staging.py",
+    "services/whatsapp-runtime-profile/Dockerfile.gows-go-trial",
+    "services/whatsapp-runtime-profile/OFFLINE_QUALIFICATION.md"
   ],
-  "diff_sha256": "b529d4921dbda3022f9ce025312e825278a4d6f3688485b0070f42449d46029c",
+  "diff_sha256": "7c318727bbea328d09dfa267b216b300126bffc30246e9e6c21e4ba89fe2e6f6",
   "domains": [
     "ci",
+    "documentation",
     "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-13T05:35:13.987246+00:00",
+  "recorded_at_utc": "2026-12-13T10:07:20.401201+00:00",
   "schema_version": 2,
-  "source_parent": "df6c9b587f08c13325f5d68df7885714999bf6bf"
+  "source_parent": "3962d89503aa440b0fb3b0dcd4ef23c6059e1225"
 }

@@ -120,3 +120,29 @@ The receipt reported WAHA 2026.11.1 CORE, GOWS on Linux ARM64, denied
 anonymous session access, and zero linked sessions. The distributed installation
 archive still contains the official GOWS release binary. Linked protocol operation
 and active-session performance remain open.
+
+### Non-root WAHA installation archive
+
+[ARM64 run 49072367517](https://github.com/Vanguduza/Nissan-Gtr-Auto/actions/runs/49072367517)
+built and independently imported the non-root WAHA archive. The build verified
+a healthy listener, a non-root runtime, a writable private session volume, the
+official embedded GOWS executable and authenticated offline API access. The
+independent importer recorded image ID
+`sha256:2d5f27ad394ed09a06c8b9e6f00a48f4910d77148e1fccbea46192a85f59a6ce`
+and archive SHA-256
+`9b023eb00fd71965360f8bc197b12b8cc7aad6caa01214414aba874a443d4dc2`.
+GitHub artifact 16658622414 was available at verification and expires at
+07:40 Harare time on 20 December 2026.
+
+[ARM64 run 49072367514](https://github.com/Vanguduza/Nissan-Gtr-Auto/actions/runs/49072367514)
+also rebuilt and tested GOWS as a non-root build user and passed offline WAHA API
+compatibility against the earlier archived WAHA image.
+
+The staging preflight checks the imported image ID and tests the actual
+container user against the mode-0700 bind mount. It creates and removes one
+empty file in a disposable network-disabled container. Unit tests and a
+disposable local ARM64 Docker probe verified that an inaccessible directory
+is rejected. The production host reported 2.5 GiB available on its shared
+system and Docker filesystem and no separate session storage device was visible
+at the time of inspection. Receipts b766cda35bf6219966a52d63,
+40cc440db98e513b1e95c32a and 19be2b19b6c6189563a5582a.

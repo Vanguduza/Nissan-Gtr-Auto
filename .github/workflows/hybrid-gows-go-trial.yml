@@ -26,10 +26,8 @@ jobs:
         shell: bash
         run: |
           docker build --file services/whatsapp-runtime-profile/Dockerfile.gows-go-trial \
-            --build-arg GO_IMAGE=golang:1.26.10-bookworm@sha256:5c5b7d43686601ddc56ef2551dcc3cb64d2f7c32d1235e5ea516df199e35fc63 \
             --tag gtr-gows-rebuild:fixture upstream-gows
           docker build --file services/whatsapp-runtime-profile/Dockerfile.gows-go-trial \
-            --build-arg GO_IMAGE=golang:1.26.12-bookworm@sha256:5387a3bc5630d4bfa468eb4e2015f731f1926bf64f6031a65283e4ca82551d84 \
             --build-arg NETWORK_MODULE_VERSION=v0.65.0 \
             --tag gtr-gows-network-trial:fixture upstream-gows
       - name: Compare module records and offline idle resources
@@ -108,13 +106,13 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
-          run-id: '49070069542'
+          run-id: '49072367517'
           name: waha-major-arm64-experimental
           path: reference
       - name: Verify exact archive and replace only the offline fixture binary
         env:
-          EXPECTED_ARCHIVE: '0c8a69ad10aeffbcf8c0d539b64c5f9b6f66a3b186135d181db0452e05418c5b'
-          EXPECTED_IMAGE: 'sha256:79aa6c7664941e42c4ab271f166f33e723ef5928419bd8914abb6faa11a5b62e'
+          EXPECTED_ARCHIVE: '9b023eb00fd71965360f8bc197b12b8cc7aad6caa01214414aba874a443d4dc2'
+          EXPECTED_IMAGE: 'sha256:2d5f27ad394ed09a06c8b9e6f00a48f4910d77148e1fccbea46192a85f59a6ce'
         run: |
           (cd replacement && sha256sum --check candidate-gows-arm64.sha256)
           (cd reference && sha256sum --check waha-major-arm64-experimental.tar.gz.sha256)
@@ -129,7 +127,8 @@ jobs:
       - name: Verify authenticated WAHA API with the rebuilt GOWS executable
         run: |
           compose=services/whatsapp-runtime-profile/compose.offline.yml
-          docker compose -f "$compose" up -d
+          docker compose -f "$compose" up --wait --wait-timeout 90
+          docker compose -f "$compose" exec -T waha sh -ec 'test "$(id -u)" -ne 0 && test -w /app/.sessions'
           docker compose -f "$compose" exec -T waha node < services/whatsapp-runtime-profile/verify_waha_unlinked.cjs > composed-api.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
