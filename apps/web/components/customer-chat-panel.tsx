@@ -46,6 +46,7 @@ export function CustomerChatPanel({ wahaLinkEnabled = false }: { wahaLinkEnabled
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectionRef = useRef<{ id: string } | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [busy, setBusy] = useState(false);
   const [sendBusy, setSendBusy] = useState(false);
@@ -73,9 +74,13 @@ export function CustomerChatPanel({ wahaLinkEnabled = false }: { wahaLinkEnabled
   const openThread = useCallback(async (threadId: string) => {
     const client = createWebClient();
     if (!client) return;
+    const selection = { id: threadId };
+    selectionRef.current = selection;
     setSelectedId(threadId);
+    setMessages([]);
     setError(null);
     const res = await listThreadMessages(client, threadId);
+    if (selectionRef.current !== selection) return;
     if (!res.ok) {
       setError(res.error);
       return;
@@ -134,7 +139,9 @@ export function CustomerChatPanel({ wahaLinkEnabled = false }: { wahaLinkEnabled
     const client = createWebClient();
     if (!client) return;
 
+    let listening = true;
     const channel = chatMessagesInsertChannel(client, selectedId, (msg) => {
+      if (!listening || selectionRef.current?.id !== selectedId) return;
       setMessages((prev) =>
         prev.some((m) => m.id === msg.id) ? prev : [...prev, msg],
       );
@@ -148,6 +155,7 @@ export function CustomerChatPanel({ wahaLinkEnabled = false }: { wahaLinkEnabled
     channel.subscribe();
 
     return () => {
+      listening = false;
       void client.removeChannel(channel);
     };
   }, [selectedId, status, refreshThreads]);
@@ -178,19 +186,20 @@ export function CustomerChatPanel({ wahaLinkEnabled = false }: { wahaLinkEnabled
   }
 
   async function onSend(body: string) {
-    if (!selectedId || status.kind !== "ready") return;
+    const selection = selectionRef.current;
+    if (!selection || selection.id !== selectedId || status.kind !== "ready") return;
     const client = createWebClient();
     if (!client) return;
     setSendBusy(true);
     setError(null);
-    const res = await postChatMessage(client, selectedId, body);
+    const res = await postChatMessage(client, selection.id, body);
     setSendBusy(false);
     if (!res.ok) {
-      setError(res.error);
+      if (selectionRef.current === selection) setError(res.error);
       return;
     }
-    const list = await listThreadMessages(client, selectedId);
-    if (list.ok) setMessages(list.data);
+    const list = await listThreadMessages(client, selection.id);
+    if (list.ok && selectionRef.current === selection) setMessages(list.data);
     await refreshThreads(status.userId);
   }
 
@@ -306,6 +315,7 @@ export function CustomerChatPanel({ wahaLinkEnabled = false }: { wahaLinkEnabled
               />
               <div ref={bubblesEnd} />
               <ChatComposer
+                key={selected.id}
                 disabled={closed}
                 busy={sendBusy}
                 onSend={onSend}

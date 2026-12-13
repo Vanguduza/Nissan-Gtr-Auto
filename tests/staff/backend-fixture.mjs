@@ -185,18 +185,27 @@ const server = createServer(async (req, res) => {
   if (url.pathname === "/rest/v1/pos_carts" && user?.name === "customer") {
     return send([{ id: runId, status: "open", channel: "storefront", currency: "USD" }]);
   }
+  const otherChatThreadId = "80000000-0000-4000-8000-000000000026";
   if (url.pathname === "/rest/v1/chat_threads" && user?.name === "admin") {
     const thread = { id: linkedThreadId, customer_user_id: users.find((entry) => entry.name === "customer")?.id,
       status: "open", subject: "Earlier website parts request", kind: "parts", assigned_to: null,
       last_message_at: "2026-12-11T07:30:00Z", created_at: "2026-12-11T07:00:00Z" };
+    const other = { ...thread, id: otherChatThreadId, subject: "Second customer enquiry", kind: "support",
+      customer_user_id: "80000000-0000-4000-8000-000000000028" };
     const requested = url.searchParams.get("id");
-    return send(requested && requested !== "eq." + linkedThreadId ? [] : [thread]);
+    return send([thread, other].filter((row) => !requested || requested === "eq." + row.id));
   }
   if (url.pathname === "/rest/v1/chat_messages" && user?.name === "admin") {
-    return send(url.searchParams.get("thread_id") === "eq." + linkedThreadId ? [{
-      id: "80000000-0000-4000-8000-000000000025", thread_id: linkedThreadId, sender_kind: "customer",
-      body: "Previous verified website enquiry.", created_at: "2026-12-11T07:30:00Z",
-    }] : []);
+    const requested = url.searchParams.get("thread_id");
+    const messages = [{
+      id: "80000000-0000-4000-8000-000000000025", thread_id: linkedThreadId,
+      body: "Previous verified website enquiry.",
+    }, {
+      id: "80000000-0000-4000-8000-000000000027", thread_id: otherChatThreadId,
+      body: "Second customer's conversation.",
+    }];
+    return send(messages.filter((row) => requested === "eq." + row.thread_id)
+      .map((row) => ({ ...row, sender_kind: "customer", created_at: "2026-12-11T07:30:00Z" })));
   }
   if (url.pathname.startsWith("/rest/v1/rpc/")) {
     const fn = url.pathname.split("/").pop();

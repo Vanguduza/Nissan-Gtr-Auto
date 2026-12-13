@@ -37,6 +37,7 @@ export function StaffChatPanel({ initialThread }: { initialThread?: string }) {
   const [filter, setFilter] = useState<StaffChatFilter>("open");
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectionRef = useRef<{ id: string } | null>(null);
   const [directThread, setDirectThread] = useState<ChatThread>();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [busy, setBusy] = useState(false);
@@ -65,9 +66,13 @@ export function StaffChatPanel({ initialThread }: { initialThread?: string }) {
   const openThread = useCallback(async (threadId: string) => {
     const client = createWebClient();
     if (!client) return;
+    const selection = { id: threadId };
+    selectionRef.current = selection;
     setSelectedId(threadId);
+    setMessages([]);
     setError(null);
     const res = await listThreadMessages(client, threadId);
+    if (selectionRef.current !== selection) return;
     if (!res.ok) {
       setError(res.error);
       return;
@@ -82,10 +87,11 @@ export function StaffChatPanel({ initialThread }: { initialThread?: string }) {
     const client = createWebClient();
     if (!client || !userId || !initialThread) return;
     const request = new AbortController();
+    const selection = selectionRef.current;
     void (async () => {
       const result = await client.from("chat_threads").select("*").eq("id", initialThread)
         .abortSignal(request.signal).maybeSingle();
-      if (request.signal.aborted) return;
+      if (request.signal.aborted || selectionRef.current !== selection) return;
       if (result.error || !result.data) {
         setError("This customer thread is unavailable.");
         return;
@@ -132,7 +138,9 @@ export function StaffChatPanel({ initialThread }: { initialThread?: string }) {
     const client = createWebClient();
     if (!client) return;
 
+    let listening = true;
     const channel = chatMessagesInsertChannel(client, selectedId, (msg) => {
+      if (!listening || selectionRef.current?.id !== selectedId) return;
       setMessages((prev) =>
         prev.some((m) => m.id === msg.id) ? prev : [...prev, msg],
       );
@@ -146,6 +154,7 @@ export function StaffChatPanel({ initialThread }: { initialThread?: string }) {
     channel.subscribe();
 
     return () => {
+      listening = false;
       void client.removeChannel(channel);
     };
   }, [selectedId, userId, refreshThreads]);
@@ -155,53 +164,58 @@ export function StaffChatPanel({ initialThread }: { initialThread?: string }) {
   }, [messages]);
 
   async function onClaim() {
-    if (!selectedId) return;
+    const selection = selectionRef.current;
+    if (!selection) return;
     const client = createWebClient();
     if (!client) return;
     setBusy(true);
     setError(null);
-    const res = await claimChatThread(client, selectedId);
+    const res = await claimChatThread(client, selection.id);
     setBusy(false);
+    if (selectionRef.current !== selection) return;
     if (!res.ok) {
       setError(res.error);
       return;
     }
     setFilter("mine");
     await refreshThreads("mine");
-    await openThread(selectedId);
+    if (selectionRef.current === selection) await openThread(selection.id);
   }
 
   async function onClose() {
-    if (!selectedId) return;
+    const selection = selectionRef.current;
+    if (!selection) return;
     const client = createWebClient();
     if (!client) return;
     setBusy(true);
     setError(null);
-    const res = await closeChatThread(client, selectedId);
+    const res = await closeChatThread(client, selection.id);
     setBusy(false);
+    if (selectionRef.current !== selection) return;
     if (!res.ok) {
       setError(res.error);
       return;
     }
     setDirectThread(undefined);
     await refreshThreads();
-    await openThread(selectedId);
+    if (selectionRef.current === selection) await openThread(selection.id);
   }
 
   async function onSend(body: string) {
-    if (!selectedId) return;
+    const selection = selectionRef.current;
+    if (!selection || selection.id !== selectedId) return;
     const client = createWebClient();
     if (!client) return;
     setSendBusy(true);
     setError(null);
-    const res = await postChatMessage(client, selectedId, body);
+    const res = await postChatMessage(client, selection.id, body);
     setSendBusy(false);
     if (!res.ok) {
-      setError(res.error);
+      if (selectionRef.current === selection) setError(res.error);
       return;
     }
-    const list = await listThreadMessages(client, selectedId);
-    if (list.ok) setMessages(list.data);
+    const list = await listThreadMessages(client, selection.id);
+    if (list.ok && selectionRef.current === selection) setMessages(list.data);
     await refreshThreads();
   }
 
@@ -238,6 +252,7 @@ export function StaffChatPanel({ initialThread }: { initialThread?: string }) {
                     filter === f.id ? styles.filterBtnActive : styles.filterBtn
                   }
                   onClick={() => {
+                    selectionRef.current = null;
                     setSelectedId(null);
                     setMessages([]);
                     setFilter(f.id);
@@ -305,6 +320,7 @@ export function StaffChatPanel({ initialThread }: { initialThread?: string }) {
               />
               <div ref={bubblesEnd} />
               <ChatComposer
+                key={selected.id}
                 disabled={closed}
                 busy={sendBusy}
                 onSend={onSend}

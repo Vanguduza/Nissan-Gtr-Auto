@@ -482,3 +482,45 @@ test('BI exception SMS is disabled by default and explicitly enabled or disabled
  await expect(page.getByText('Exception SMS: Off',{exact:true})).toBeVisible();
  await expect.poll(async()=>{const s=await fixtureState(page);return s.biMonitors.find((x:{title:string})=>x.title==='Exception watch')?.notify_sms;}).toBe(false);
 });
+
+test("staff thread switches isolate drafts and ignore delayed history from another customer", async ({ page }) => {
+  await login(page, "admin", "/staff/chat");
+  const inbox = page.locator("#staff-live-thread");
+  const first = inbox.getByRole("button", { name: /Earlier website parts request/ });
+  const second = inbox.getByRole("button", { name: /Second customer enquiry/ });
+  const previousBody = inbox.getByText("Previous verified website enquiry.", { exact: true });
+  const currentBody = inbox.getByText("Second customer's conversation.", { exact: true });
+
+  await first.click();
+  await expect(previousBody).toBeVisible();
+  await inbox.getByRole("textbox", { name: "Message", exact: true }).fill("Unsent draft for the first customer");
+  await second.click();
+  await expect(currentBody).toBeVisible();
+  await expect(inbox.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("");
+
+  const previousHistory = (url: URL) => url.pathname === "/rest/v1/chat_messages" &&
+    url.searchParams.get("thread_id") === "eq.80000000-0000-4000-8000-000000000024";
+  let releasePrevious = () => {};
+  const blocked = new Promise<void>((resolve) => { releasePrevious = resolve; });
+  await page.route(previousHistory, async (route) => {
+    await blocked;
+    await route.continue();
+  });
+  try {
+    const requested = page.waitForRequest((request) => previousHistory(new URL(request.url())));
+    await first.click();
+    await requested;
+    await second.click();
+    await expect(currentBody).toBeVisible();
+    const delayed = page.waitForResponse((response) => previousHistory(new URL(response.url())));
+    releasePrevious();
+    await (await delayed).finished();
+    await page.evaluate(() => new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    ));
+    await expect(currentBody).toBeVisible();
+    await expect(previousBody).toHaveCount(0);
+  } finally {
+    releasePrevious();
+  }
+});
