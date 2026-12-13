@@ -1,0 +1,77 @@
+name: GOWS native Go dependency trial
+on:
+  push:
+    branches: [feat/omnichannel-waha-advisory-20261213]
+    paths:
+      - '.github/workflows/hybrid-gows-go-trial.yml'
+      - 'services/whatsapp-runtime-profile/Dockerfile.gows-go-trial'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: devlikeapro/gows-plus
+          ref: b4ef66df58ab5454151b662d81c3f31174e22491
+          path: upstream-gows
+          persist-credentials: false
+      - name: Rebuild baseline source and patched source on the same runner
+        shell: bash
+        run: |
+          docker build --file services/whatsapp-runtime-profile/Dockerfile.gows-go-trial \
+            --build-arg GO_IMAGE=golang:1.26.10-bookworm@sha256:5c5b7d43686601ddc56ef2551dcc3cb64d2f7c32d1235e5ea516df199e35fc63 \
+            --tag gtr-gows-rebuild:fixture upstream-gows
+          docker build --file services/whatsapp-runtime-profile/Dockerfile.gows-go-trial \
+            --build-arg GO_IMAGE=golang:1.26.12-bookworm@sha256:5387a3bc5630d4bfa468eb4e2015f731f1926bf64f6031a65283e4ca82551d84 \
+            --build-arg NETWORK_MODULE_VERSION=v0.65.0 \
+            --tag gtr-gows-network-trial:fixture upstream-gows
+      - name: Compare module records and offline idle resources
+        shell: bash
+        run: |
+          fixture="$(mktemp -d)"
+          container=
+          trap 'if [ -n "$container" ]; then docker rm "$container"; fi; rm -rf "$fixture"' EXIT
+          cp services/whatsapp-runtime-profile/{Dockerfile,profile.py} "$fixture"
+          for variant in rebuild network-trial; do
+            container="$(docker create "gtr-gows-$variant:fixture" /bin/true)"
+            docker cp "$container:/gows-source/bin/gows" "$fixture/gows-fixture"
+            docker rm "$container"
+            container=
+            go version -m -json "$fixture/gows-fixture" > "$variant-build-info.json"
+            sha="$(sha256sum "$fixture/gows-fixture" | cut -d' ' -f1)"
+            docker build --tag "gtr-gows-profile-$variant:fixture" "$fixture"
+            docker run --rm --network none --read-only \
+              --tmpfs /tmp:rw,nosuid,nodev,noexec,size=16m,mode=1777 \
+              --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 \
+              --memory 384m --cpus 1 "gtr-gows-profile-$variant:fixture" \
+              --sha256 "$sha" --seconds 5 > "$variant-idle.json"
+          done
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          for variant, toolchain, net in [
+              ("rebuild", "go1.26.10", "v0.62.0"),
+              ("network-trial", "go1.26.12", "v0.65.0"),
+          ]:
+              info = json.loads(Path(variant + "-build-info.json").read_text())
+              assert info["GoVersion"] == toolchain
+              assert any(d["Path"] == "golang.org/x/net" and d["Version"] == net for d in info["Deps"])
+              result = json.loads(Path(variant + "-idle.json").read_text())
+              assert result["mode"] == "idle_no_session" and result["samples"] >= 20
+          PY
+      - name: Retain paired native evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gows-native-go-trial
+          path: |
+            *-build-info.json
+            *-idle.json

@@ -1,0 +1,20 @@
+ARG GO_IMAGE
+FROM ${GO_IMAGE}
+
+ENV GOTOOLCHAIN=local
+WORKDIR /gows-source
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential protobuf-compiler libvips-dev \
+    && rm -rf /var/lib/apt/lists/*
+RUN go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12 \
+    && go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
+
+COPY src ./src
+COPY proto ./proto
+COPY Makefile .
+ARG NETWORK_MODULE_VERSION
+RUN make build-proto
+WORKDIR /gows-source/src
+RUN if [ -n "$NETWORK_MODULE_VERSION" ]; then go get "golang.org/x/net@$NETWORK_MODULE_VERSION"; fi \
+    && go mod download
+WORKDIR /gows-source
+RUN --network=none GOFLAGS=-mod=readonly make test build
