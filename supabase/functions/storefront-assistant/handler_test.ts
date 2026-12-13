@@ -4,7 +4,7 @@ import { handle } from "./handler.ts";
 const ID="00000000-0000-4000-8000-000000000101", OTHER="00000000-0000-4000-8000-000000000102";
 const env={SUPABASE_URL:"http://127.0.0.1:54321",SUPABASE_ANON_KEY:"fixture-anon",SUPABASE_SERVICE_ROLE_KEY:"fixture-runtime",GEMINI_API_KEY:"fixture-ai",GEMINI_MODEL:"fixture-model",MEILI_HOST:"",MEILI_SEARCH_KEY:"",MEILI_MASTER_KEY:"",CATALOG_SEARCH_BACKEND:"fts"};
 const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{"content-type":"application/json"}});
-type State={queries:string[];auth:boolean;quota:boolean;provider:boolean;calls:string[];image:boolean;semantic:boolean;paymentRequired:boolean;fitment?:string};
+type State={queries:string[];auth:boolean;quota:boolean;provider:boolean;calls:string[];image:boolean;semantic:boolean;paymentRequired:boolean;fitment?:string;fitmentComplete?:boolean};
 async function fixture(fn:(s:State)=>Promise<void>){
  const old=new Map(Object.keys(env).map(k=>[k,Deno.env.get(k)]));
  for(const [k,v] of Object.entries(env))Deno.env.set(k,v);
@@ -28,7 +28,14 @@ async function fixture(fn:(s:State)=>Promise<void>){
     if(args.p_query)state.queries.push(args.p_query);
     return json([{stock_item_id:ID,title:"Nissan oil filter",category:"Filters",qty_saleable:2},{stock_item_id:OTHER,title:"Out of stock part",qty_saleable:0}].filter(r=>!args.p_id||args.p_id===r.stock_item_id));
    }
-   if(url.pathname.endsWith("/catalog-live-r2"))return json({fitment:{status:state.fitment??"FITMENT_UNRESOLVED"}});
+   if(url.pathname.endsWith("/catalog-live-r2"))return json({
+    source:"r2_epc",
+    fitment:{
+     status:state.fitment??"FITMENT_UNRESOLVED",
+     release:"fixture-release",
+     ...(state.fitment==="VERIFIED_NOT_FIT" && state.fitmentComplete!==false ? {coverage:"complete"} : {}),
+    },
+   });
    assertEquals(req.headers.get("apikey"),env.SUPABASE_SERVICE_ROLE_KEY);
    if(url.pathname.endsWith("/reserve_storefront_assistant_usage")){assertEquals((await req.json()).p_user_id,ID);return json(state.quota);}
    if(url.pathname.endsWith("/resolve_storefront_search_products")){const args=await req.json();assert(Array.isArray(args.p_ids));return json([{stock_item_id:ID,title:"Nissan oil filter",category:"Filters",qty_saleable:2}]);}
@@ -79,6 +86,11 @@ Deno.test("AI excludes independently verified non-fit candidates",()=>fixture(as
  s.fitment="VERIFIED_NOT_FIT";
  const response=await handle(request({query:"filter",consent:true,vehicleId:"variant-example"}));
  assertEquals(response.status,200);assertEquals((await response.json()).matches,[]);
+}));
+Deno.test("AI retains a candidate when the EPC response cannot prove non-fit",()=>fixture(async s=>{
+ s.fitment="VERIFIED_NOT_FIT";s.fitmentComplete=false;
+ const response=await handle(request({query:"filter",consent:true,vehicleId:"variant-example"}));
+ assertEquals(response.status,200);assertEquals((await response.json()).matches,[{id:ID,name:"Nissan oil filter",category:"Filters",fitment:"FITMENT_UNRESOLVED"}]);
 }));
 Deno.test("AI distinguishes verified fitment",()=>fixture(async s=>{
  s.fitment="VERIFIED_FIT";
