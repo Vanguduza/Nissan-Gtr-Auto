@@ -1,20 +1,20 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "9915310e52068ea598e0",
+  "change_id": "140b6427b16fd06eeab5",
   "changed_files": [
-    "apps/web/components/customer-chat-panel.tsx",
-    "apps/web/components/staff-chat-panel.tsx",
-    "tests/staff/backend-fixture.mjs",
-    "tests/staff/staff-reconciliation.spec.ts"
+    "apps/android-management/feature/pos-ui/build.gradle.kts",
+    "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
+    "services/whatsapp-runtime-profile/OFFLINE_QUALIFICATION.md"
   ],
-  "diff_sha256": "9915310e52068ea598e09679a88248330198dbf1052489fb1565f217c28c298d",
+  "diff_sha256": "140b6427b16fd06eeab592a9e7a69fa1cdeffb9d739b9899dc227c8cca5629b9",
   "domains": [
-    "repository",
-    "web"
+    "documentation",
+    "management-android",
+    "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-13T10:17:38.552739+00:00",
+  "recorded_at_utc": "2026-12-13T10:25:18.588518+00:00",
   "schema_version": 2,
-  "source_parent": "35d2b586f5ea17fc949f703d4ce1da1b527eef95"
+  "source_parent": "6e88c898ebb8fb6e64542d514d5970b15439fc42"
 }

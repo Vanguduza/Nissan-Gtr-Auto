@@ -145,7 +145,10 @@ disposable local ARM64 Docker probe verified that an inaccessible directory
 is rejected. The production host reported 2.5 GiB available on its shared
 system and Docker filesystem and no separate session storage device was visible
 at the time of inspection. Receipts b766cda35bf6219966a52d63,
-40cc440db98e513b1e95c32a and 19be2b19b6c6189563a5582a.
+40cc440db98e513b1e95c32a and 19be2b19b6c6189563a5582a. A later exact
+reading recorded 2,193,829,888 free bytes on the Docker filesystem, and Docker
+reported zero reclaimable image data and no build cache. Receipts
+5f1f20acbd590744e809e599 and d488cd259788d25280b635ef.
 
 [ARM64 run 49096447142](https://github.com/Vanguduza/Nissan-Gtr-Auto/actions/runs/49096447142)
 passed both pinned Go source builds and the offline WAHA check against the
