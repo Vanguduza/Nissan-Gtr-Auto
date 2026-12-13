@@ -15,6 +15,9 @@ DECLARE
   quote uuid;
   pdf_data jsonb;
   outcome jsonb;
+  owner_thread uuid;
+  other_owner_thread uuid;
+  peer_thread uuid;
   validity date := current_date + 7;
 BEGIN
   INSERT INTO auth.users (
@@ -166,6 +169,40 @@ BEGIN
       OR outcome::text LIKE '%' || owner_id::text || '%'
   THEN RAISE EXCEPTION 'Quotation outcomes lost verified shares, value or privacy'; END IF;
   RAISE NOTICE 'governed BI reports citation-ready quotation outcomes without customer identities';
+
+  PERFORM set_config('request.jwt.claim.sub',owner_id::text,true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',owner_id)::text,true);
+  owner_thread:=public.start_chat_thread('parts','Fixture quote request','Please prepare a quotation.');
+  other_owner_thread:=public.start_chat_thread('parts','Other fixture request','Could you help with another item?');
+  IF public.link_gtr_thread_quotation(owner_thread,quote)
+     OR EXISTS (SELECT 1 FROM public.list_gtr_thread_quotation_candidates(owner_thread))
+  THEN RAISE EXCEPTION 'Customer acquired staff-only quotation attribution'; END IF;
+
+  PERFORM set_config('request.jwt.claim.sub',peer_id::text,true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',peer_id)::text,true);
+  peer_thread:=public.start_chat_thread('parts','Peer fixture request','Please prepare a quotation.');
+
+  PERFORM set_config('request.jwt.claim.sub',fixture_admin::text,true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',fixture_admin)::text,true);
+  IF public.link_gtr_thread_quotation(peer_thread,quote)
+    OR EXISTS (SELECT 1 FROM public.list_gtr_thread_quotation_candidates(peer_thread) c WHERE c.id=quote)
+  THEN RAISE EXCEPTION 'Staff could link a different customer’s quotation'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.list_gtr_thread_quotation_candidates(owner_thread) c WHERE c.id=quote AND NOT c.linked)
+  THEN RAISE EXCEPTION 'Staff could not discover the exact owner’s quotation'; END IF;
+  IF NOT public.link_gtr_thread_quotation(owner_thread,quote)
+      OR NOT public.link_gtr_thread_quotation(owner_thread,quote)
+      OR public.link_gtr_thread_quotation(other_owner_thread,quote)
+  THEN RAISE EXCEPTION 'Quotation attribution failed idempotency or allowed reassignment'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.list_gtr_thread_quotation_candidates(owner_thread) c WHERE c.id=quote AND c.linked)
+  THEN RAISE EXCEPTION 'Staff could not read confirmed quotation attribution'; END IF;
+
+  outcome:=public.query_staff_bi('sales',now(),now()+interval '1 second',
+    '{"dataset":"customer_quotation_outcomes","metrics":["conversation_linked_quotations"],"group_by":["conversation_source"]}'::jsonb);
+  IF outcome#>>'{rows,0,group,conversation_source}' IS DISTINCT FROM 'Staff-linked parts chat'
+      OR (outcome#>>'{rows,0,values,conversation_linked_quotations}')::numeric IS DISTINCT FROM 1
+      OR outcome::text LIKE '%' || owner_thread::text || '%'
+  THEN RAISE EXCEPTION 'BI quotation attribution did not preserve its exact source and privacy'; END IF;
+  RAISE NOTICE 'assigned conversations and same-owner quotation evidence are governed and deduplicated';
 
 END $$;
 ROLLBACK;

@@ -225,6 +225,8 @@ jobs:
           python3 scripts/bi/generate.py
           python3 scripts/bi/generate.py --extended
           python3 scripts/bi/generate.py --customer-quotations
+          python3 scripts/bi/generate.py --quotation-attribution
+          git diff --exit-code -- supabase/migrations/20261213102000_bi_quotation_conversation_source.sql
           git diff --exit-code -- supabase/migrations/20261213100000_bi_customer_quotation_outcomes.sql
           git diff --exit-code -- supabase/migrations/20261211050419_bi_extended_catalogue.sql
           git diff --exit-code -- supabase/migrations/20261210222534_composable_business_intelligence.sql

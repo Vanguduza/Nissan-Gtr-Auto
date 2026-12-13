@@ -71,7 +71,9 @@ add('attendance','Recorded workforce attendance events','hr',['hr','business'],'
 add('workforce','Current workforce status','hr',['hr','business'],'employees (status only)','Current workforce register; not historical headcount or individual assessment.', 'public.employees e',{'status':'e.status::text'},{'employees':C('Registered employees')},snapshot=True)
 add('fleet','Current fleet status and assignment','fleet',['fleet','business'],'fleet_vehicles (status and assignment flag)','Current statuses and assignment flags; does not establish maintenance due dates, usage, cost or guaranteed dispatch availability.', 'public.fleet_vehicles v',{'status':'v.status::text','assignment':"CASE WHEN v.assigned_driver_user_id IS NULL THEN 'Unassigned' ELSE 'Assigned' END"},{'vehicles':C('Registered vehicles'),'nonretired_unassigned':C('Non-retired unassigned vehicles',"CASE WHEN v.status<>'retired' AND v.assigned_driver_user_id IS NULL THEN 1 ELSE 0 END")},snapshot=True)
 
-extended = '--extended' in sys.argv or '--customer-quotations' in sys.argv
+quotation_attribution = '--quotation-attribution' in sys.argv
+customer_quotations = '--customer-quotations' in sys.argv or quotation_attribution
+extended = '--extended' in sys.argv or customer_quotations
 if extended:
     OUT=ROOT/'supabase/migrations/20261211050419_bi_extended_catalogue.sql'
     docs_where="i.status='posted' AND i.doc_type IN ('invoice','credit_note') AND "+window('i.posted_at')
@@ -80,7 +82,7 @@ if extended:
     add('inventory_cost','Recorded positive batch cost value','finance',['finance','business'],'stock_batches (recorded unit cost and currency)','Current positive active non-quarantine batches at recorded cost, not audited ledger stock valuation. Zero-cost batches are flagged; no currency conversion or estimated cost.',batches,{**batchdims,'currency':'b.currency::text','cost_status':"CASE WHEN b.unit_cost>0 THEN 'Positive recorded cost' ELSE 'Zero or missing cost' END"},{'batches':C('Positive batches'),'costed_units':Q('Units with positive cost',"CASE WHEN b.unit_cost>0 THEN b.qty_on_hand ELSE 0 END"),'unpriced_units':Q('Units without positive cost',"CASE WHEN b.unit_cost>0 THEN 0 ELSE b.qty_on_hand END"),'recorded_value':M('Recorded positive cost value',"CASE WHEN b.unit_cost>0 THEN b.qty_on_hand*b.unit_cost END")},'w.is_active AND NOT w.is_quarantine AND b.qty_on_hand>0',snapshot=True)
     add('item_cost_evidence','Physical item cost capture quality','finance',['finance','business'],'posted physical sales lines, fulfilment and captured cost basis','Recorded cost completeness only. Zero or missing cost and partial fulfilment are flagged; no item margin is inferred because captured cost currency provenance is not explicit.',lines,line_dims,{'physical_lines':C('Physical invoice lines'),'fully_costed_lines':C('Fully fulfilled with positive cost',"CASE WHEN l.qty_fulfilled>=l.qty_base AND l.unit_cost_basis>0 AND l.cost_total_basis>0 THEN 1 ELSE 0 END"),'review_lines':C('Lines requiring cost review',"CASE WHEN l.qty_fulfilled>=l.qty_base AND l.unit_cost_basis>0 AND l.cost_total_basis>0 THEN 0 ELSE 1 END")},line_where)
 
-if '--customer-quotations' in sys.argv:
+if customer_quotations:
     OUT=ROOT/'supabase/migrations/20261213100000_bi_customer_quotation_outcomes.sql'
     customer_quotes = """public.pos_quotations q
         LEFT JOIN public.warehouses w ON w.id=q.warehouse_id
@@ -122,6 +124,20 @@ if '--customer-quotations' in sys.argv:
         },
         "q.status<>'draft' AND "+window('q.created_at'),
     )
+
+if quotation_attribution:
+    OUT=ROOT/'supabase/migrations/20261213102000_bi_quotation_conversation_source.sql'
+    quotes = D['customer_quotation_outcomes']
+    quotes['relation'] += """ LEFT JOIN private.gtr_quotation_source_threads source
+        ON source.quotation_id=q.id AND source.customer_id=q.customer_id
+        AND source.customer_user_id=customer.profile_id
+        LEFT JOIN public.chat_threads thread ON thread.id=source.thread_id
+            AND thread.customer_user_id=source.customer_user_id"""
+    quotes['dimensions']['conversation_source'] = """CASE WHEN thread.id IS NULL
+        THEN 'No confirmed conversation' ELSE 'Staff-linked parts chat' END"""
+    quotes['metrics']['conversation_linked_quotations'] = C(
+        'Quotations linked to a parts conversation','CASE WHEN thread.id IS NULL THEN 0 ELSE 1 END')
+    quotes['note'] += ' Conversation attribution requires an explicit staff link to the same customer.'
 
 def q(s): return "'"+s.replace("'","''")+"'"
 def obj(fields): return 'jsonb_build_object('+', '.join(q(k)+', ('+v+')' for k,v in fields.items())+')'

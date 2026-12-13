@@ -417,6 +417,15 @@ test("staff reviews WhatsApp drafts and controls conversation ownership", async 
   await expect(inbox.getByRole("link", { name: "Earlier website parts request" })).toHaveCount(0);
   await page.goto("/staff/chat?thread=80000000-0000-4000-8000-000000000024");
   await expect(page.getByText("Previous verified website enquiry.", { exact: true })).toBeVisible();
+  await page.getByText("Quotations for this conversation", { exact: true }).click();
+  await page.getByRole("button", { name: "Link quotation QT-FIXTURE-21" }).click();
+  await expect(page.getByText("Linked to this conversation", { exact: true })).toBeVisible();
+  const links = (await fixtureState(page)).calls
+    .filter((call: { name: string }) => call.name === "link_gtr_thread_quotation");
+  expect(links.map((call: { args: object }) => call.args)).toEqual([{
+    p_thread_id: "80000000-0000-4000-8000-000000000024",
+    p_quotation_id: "c0000000-0000-4000-8000-000000000021",
+  }]);
 });
 
 test("staff can review distinct WhatsApp product-match conversations", async ({ page }) => {

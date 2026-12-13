@@ -12707,6 +12707,14 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: { code: string; expires_at: string }[]
       }
+      list_gtr_thread_quotation_candidates: {
+        Args: { p_thread_id: string }
+        Returns: { id: string; number: string; status: string; linked: boolean }[]
+      }
+      link_gtr_thread_quotation: {
+        Args: { p_thread_id: string; p_quotation_id: string }
+        Returns: boolean
+      }
       get_my_gtr_shared_quotation: {
         Args: { p_quotation_id: string }
         Returns: Json

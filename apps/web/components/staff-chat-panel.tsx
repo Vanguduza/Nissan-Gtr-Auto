@@ -1,5 +1,6 @@
 "use client";
 
+import type { Database } from "@gtr/supabase-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatComposer } from "@/components/chat-composer";
 import { ChatMessageBubbles } from "@/components/chat-message-bubbles";
@@ -294,6 +295,10 @@ export function StaffChatPanel({ initialThread }: { initialThread?: string }) {
                   ) : null}
                 </div>
               </div>
+              {selected.kind === "parts" && (ctx?.roles.includes("admin") ||
+                (ctx?.roles.includes("sales") && selected.assigned_to === userId)) && (
+                <ThreadQuotations key={selected.id} threadId={selected.id} />
+              )}
               <ChatMessageBubbles
                 messages={messages}
                 currentUserId={userId}
@@ -313,5 +318,72 @@ export function StaffChatPanel({ initialThread }: { initialThread?: string }) {
       </div>
       {error ? <p className={styles.error}>{error}</p> : null}
     </div>
+  );
+}
+
+type QuoteCandidate = Database["public"]["Functions"]["list_gtr_thread_quotation_candidates"]["Returns"][number];
+
+function ThreadQuotations({ threadId }: { threadId: string }) {
+  const [quotes, setQuotes] = useState<QuoteCandidate[]>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  async function load() {
+    const client = createWebClient();
+    if (!client) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      const { data, error } = await client.rpc("list_gtr_thread_quotation_candidates", { p_thread_id: threadId });
+      if (error) throw error;
+      setQuotes(data ?? []);
+    } catch {
+      setError("Quotations could not be loaded. Close and reopen this section to retry.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function link(quoteId: string) {
+    const client = createWebClient();
+    if (!client) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      const { data, error } = await client.rpc("link_gtr_thread_quotation", {
+        p_thread_id: threadId,
+        p_quotation_id: quoteId,
+      });
+      if (error || data !== true) throw new Error("Quotation link unavailable");
+      setQuotes((current) => current?.map((quote) => quote.id === quoteId ? { ...quote, linked: true } : quote));
+    } catch {
+      setError("Could not link the quotation. Reopen this section to check its current status.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <details onToggle={(event) => { if (event.currentTarget.open && !busy) void load(); }}>
+      <summary>Quotations for this conversation</summary>
+      {error && <p role="alert">{error}</p>}
+      {busy && !quotes && <p role="status">Loading quotations…</p>}
+      {quotes?.length === 0 && <p>No eligible quotations for this customer.</p>}
+      {Boolean(quotes?.length) && (
+        <ul>
+          {quotes?.map((quote) => (
+            <li key={quote.id}>
+              {quote.number} · {quote.status}{" "}
+              {quote.linked ? <span>Linked to this conversation</span> : (
+                <button type="button" className={styles.actionBtn} disabled={busy}
+                  aria-label={`Link quotation ${quote.number}`} onClick={() => void link(quote.id)}>
+                  Link quotation
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </details>
   );
 }

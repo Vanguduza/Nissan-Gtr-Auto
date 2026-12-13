@@ -187,7 +187,7 @@ const server = createServer(async (req, res) => {
   }
   if (url.pathname === "/rest/v1/chat_threads" && user?.name === "admin") {
     const thread = { id: linkedThreadId, customer_user_id: users.find((entry) => entry.name === "customer")?.id,
-      status: "open", subject: "Earlier website parts request", kind: "support", assigned_to: null,
+      status: "open", subject: "Earlier website parts request", kind: "parts", assigned_to: null,
       last_message_at: "2026-12-11T07:30:00Z", created_at: "2026-12-11T07:00:00Z" };
     const requested = url.searchParams.get("id");
     return send(requested && requested !== "eq." + linkedThreadId ? [] : [thread]);
@@ -205,6 +205,16 @@ const server = createServer(async (req, res) => {
     const s = state.get(user.email);
     s.calls.push({ name: fn, args: body });
     if (fn === "chat_unread_count") return send(0);
+    if (fn === "list_gtr_thread_quotation_candidates") {
+      if (user.name !== "admin" || body.p_thread_id !== linkedThreadId) return send([]);
+      return send([{ id: "c0000000-0000-4000-8000-000000000021", number: "QT-FIXTURE-21", status: "issued", linked: Boolean(s.threadQuoteLinked) }]);
+    }
+    if (fn === "link_gtr_thread_quotation") {
+      if (user.name !== "admin" || body.p_thread_id !== linkedThreadId ||
+          body.p_quotation_id !== "c0000000-0000-4000-8000-000000000021") return send(false);
+      s.threadQuoteLinked = true;
+      return send(true);
+    }
     if (fn === "list_my_gtr_shared_quotations") return send(user.name === "customer" ? [{
       id: "c0000000-0000-4000-8000-000000000021", number: "QT-FIXTURE-21",
       status: "issued", currency: "USD", total: "42.00", valid_until: "2026-12-19",
