@@ -1,24 +1,22 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "6535da90595c0b9cc733",
+  "change_id": "366eef1a7cb6d9896235",
   "changed_files": [
     ".github/workflows/hybrid-waha-regression.yml",
     "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
-    "supabase/functions/catalog-live-r2/fitment_evidence.ts",
-    "supabase/functions/catalog-live-r2/fitment_evidence_test.ts",
-    "supabase/functions/catalog-live-r2/index.ts",
-    "supabase/functions/storefront-assistant/fitment.ts",
-    "supabase/functions/storefront-assistant/handler_test.ts"
+    "services/whatsapp-runtime-profile/OFFLINE_QUALIFICATION.md",
+    "supabase/functions/catalog-live-r2/index_test.ts"
   ],
-  "diff_sha256": "6535da90595c0b9cc73365dcde0a1bdd00ccffbe86bbdc03d87fc98a07d7c7c3",
+  "diff_sha256": "366eef1a7cb6d9896235ebb66b5095bb70759853fa416da3e9a45e7e4f1e3827",
   "domains": [
     "backend",
     "ci",
-    "documentation"
+    "documentation",
+    "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-13T10:11:42.006736+00:00",
+  "recorded_at_utc": "2026-12-13T10:14:27.560353+00:00",
   "schema_version": 2,
-  "source_parent": "1a16c09c8dd67be954a09dbca21fb23de497efe2"
+  "source_parent": "54cf274d10eb29a6c2456f71910ee7b3fc943529"
 }

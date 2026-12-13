@@ -71,6 +71,8 @@ jobs:
         run: python3 -B scripts/tests/test_native_worker_scheduler.py
       - name: Test shared storefront catalogue retrieval
         run: deno test --allow-env --frozen --config supabase/functions/deno.json supabase/functions/storefront-assistant/handler_test.ts supabase/functions/storefront-assistant/retrieval_test.ts supabase/functions/storefront-assistant/retail_meili_test.ts supabase/functions/catalog-live-r2/fitment_evidence_test.ts
+      - name: Verify EPC fitment HTTP contract with a simulated object store
+        run: deno test --allow-env --allow-sys=osRelease --frozen --config supabase/functions/deno.json supabase/functions/catalog-live-r2/index_test.ts
   database-http:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 12

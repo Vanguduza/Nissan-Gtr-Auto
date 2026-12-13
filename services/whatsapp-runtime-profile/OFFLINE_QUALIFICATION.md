@@ -146,3 +146,17 @@ is rejected. The production host reported 2.5 GiB available on its shared
 system and Docker filesystem and no separate session storage device was visible
 at the time of inspection. Receipts b766cda35bf6219966a52d63,
 40cc440db98e513b1e95c32a and 19be2b19b6c6189563a5582a.
+
+[ARM64 run 49096447142](https://github.com/Vanguduza/Nissan-Gtr-Auto/actions/runs/49096447142)
+passed both pinned Go source builds and the offline WAHA check against the
+independently imported non-root installation archive. The rebuild reproduced
+binary SHA-256
+`9d76fa8803cc434640872ab3847c8890b4b9e8919797c78dfd23407718b681c7`
+from run 49072367514. The disposable composed image was
+`sha256:4b435ee202e2f524fae23f6920df51eb2a3bde54f6c661132a09ac21baa45603`.
+The check verified a healthy listener, a non-root runtime, private session
+directory access, authenticated WAHA 2026.11.1 API access and denial of
+anonymous session access. It used zero linked sessions.
+[Checkov run 49096460118](https://github.com/Vanguduza/Nissan-Gtr-Auto/actions/runs/49096460118)
+passed with both explicit base image pins, non-root runtime users and fixed
+workflow artifact inputs.
