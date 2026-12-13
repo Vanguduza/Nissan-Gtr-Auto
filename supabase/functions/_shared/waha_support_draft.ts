@@ -13,6 +13,10 @@ export type PublicProductSearch = (
   limit: number,
   signal: AbortSignal,
 ) => Promise<unknown>;
+export type PublicProductFollowUp = (signal: AbortSignal) => Promise<unknown>;
+const catalogueLinkFollowUp =
+  /^(?:please )?(?:send|resend|share) (?:me )?the (?:product|part) link(?: again)?[.!?]?$/i;
+
 export type SupportDraft = Readonly<
   {
     kind: "help" | "catalog" | "handoff";
@@ -30,6 +34,7 @@ const origin = "https://www.nissangtrauto.co.zw";
 export async function prepareWahaSupportDraft(
   event: WahaEvent,
   search: PublicProductSearch,
+  followUp?: PublicProductFollowUp,
 ): Promise<SupportDraft | null> {
   if (
     event.kind !== "inbound" || !event.text || event.text.length > 4096 ||
@@ -61,18 +66,34 @@ export async function prepareWahaSupportDraft(
     );
   }
   const request = interpretCustomerCatalogueQuery(event.text);
-  if (request.kind !== "catalogue") {
+  const asksForLink = catalogueLinkFollowUp.test(input);
+  if (!asksForLink && request.kind !== "catalogue") {
     return result(
       "handoff",
       customerSupportCopy[localCatalogueQuestion(input)?.language ?? "en"]
         .handoff,
     );
   }
-  const copy = customerSupportCopy[request.language ?? "en"];
+  const copy = customerSupportCopy[
+    request.kind === "catalogue" && !asksForLink
+      ? request.language ?? "en"
+      : "en"
+  ];
   let data: unknown;
   try {
     const signal = AbortSignal.timeout(3000);
-    data = await withinDeadline(search(request.query, 5, signal), signal);
+    if (asksForLink) {
+      if (!followUp) return result("handoff", handoff);
+      data = await withinDeadline(followUp(signal), signal);
+      if (Array.isArray(data) && !data.length) {
+        return result(
+          "handoff",
+          "Which part would you like the link for? Please send the name or part number.",
+        );
+      }
+    } else if (request.kind === "catalogue") {
+      data = await withinDeadline(search(request.query, 5, signal), signal);
+    }
   } catch {
     return result("handoff", copy.handoff, [], "lookup_unavailable");
   }

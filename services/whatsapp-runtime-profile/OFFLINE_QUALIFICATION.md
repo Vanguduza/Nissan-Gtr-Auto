@@ -106,3 +106,17 @@ The tar 8 trial failed the full WAHA dependency build in 49070313340 with Yarn n
 The tagged GOWS release binary records clean source revision `b4ef66df58ab5454151b662d81c3f31174e22491` and Go 1.26.10. The same upstream source is available under src/ in gows-plus. The new isolated ARM64 trial uses pinned Go 1.26.10 and 1.26.12 images and the same protobuf generators to compare a source rebuild against x/net 0.65.0. Its native tests and profiling run with networking disabled after module retrieval. It does not replace the official GOWS executable.
 
 Run 49070654038 rebuilt both GOWS binaries from the same clean source, passed upstream tests with networking disabled, and collected 21 idle samples per binary on one ARM64 runner. Median RSS was 55,360 KiB for Go 1.26.10 and 55,104 KiB for Go 1.26.12 with x/net 0.65.0. Both reported four goroutines and zero measured idle CPU over the sample window. The full binary-inventory advisory comparison moved from eight distinct OSV IDs to two, both attached to the unchanged AWS SDK v1.55.8. The candidate binary SHA-256 is `54370b5f9d5f60b73cb38d040c25534201a2a14f489c208c5775bfbcb9eb5520` (receipt `046fa53525b8238c5667bfcd`). The comparison does not establish active-session compatibility, and the installed experiment still uses the official upstream release binary.
+
+### Rebuilt GOWS inside the verified WAHA image
+
+[ARM64 compatibility run 49071278804](https://github.com/Vanguduza/Nissan-Gtr-Auto/actions/runs/49071278804)
+passed the source comparison and composed-image offline integration jobs. It
+replaced only the GOWS executable in the exact archive from run 49070069542.
+The embedded executable matched SHA-256
+`54370b5f9d5f60b73cb38d040c25534201a2a14f489c208c5775bfbcb9eb5520`.
+The disposable image ID was
+`sha256:8b3ca0e7531e5b5d503c8b49e073419216f54e71080c85f89b8cd1197971f298`.
+The receipt reported WAHA 2026.11.1 CORE, GOWS on Linux ARM64, denied
+anonymous session access, and zero linked sessions. The distributed installation
+archive still contains the official GOWS release binary. Linked protocol operation
+and active-session performance remain open.

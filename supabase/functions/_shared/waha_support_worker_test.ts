@@ -90,3 +90,50 @@ Deno.test("duplicate draft accepted, inactive or conflicting write held", async 
     );
   }
 });
+
+Deno.test("catalogue follow-up fails closed for ambiguous context or unavailable products", async () => {
+  const id = "00000000-0000-4000-8000-000000000051";
+  const otherProduct = "00000000-0000-4000-8000-000000000052";
+  const cases = [
+    { context: null, rows: [], lookedUp: false },
+    {
+      context: id,
+      rows: [{ stock_item_id: id, qty_saleable: 0 }],
+      lookedUp: true,
+    },
+    {
+      context: id,
+      rows: [{ stock_item_id: otherProduct, qty_saleable: 1 }],
+      lookedUp: true,
+    },
+  ];
+  for (const { context, rows, lookedUp } of cases) {
+    let queried = false;
+    const rpc: SupportRpc = async (name, args) => {
+      if (name === "next_gtr_waha_support_event") {
+        return {
+          data: { ...event, text: "Please resend the part link." },
+          error: null,
+        };
+      }
+      equal(args.p_event_key, event.key);
+      equal(args.p_ownership_version, event.ownershipVersion);
+      if (name === "find_gtr_waha_catalogue_follow_up") {
+        return { data: context, error: null };
+      }
+      equal(name, "store_gtr_waha_support_draft");
+      equal(args.p_kind, "handoff");
+      equal(args.p_product_ids, []);
+      return { data: "stored", error: null };
+    };
+    const draft = await runWahaSupportWorker(binding, rpc, () => {
+      throw Error("Follow-up must not fall back to fuzzy product search");
+    }, async (productId) => {
+      equal(productId, id);
+      queried = true;
+      return rows;
+    });
+    equal(draft, "stored");
+    equal(queried, lookedUp);
+  }
+});

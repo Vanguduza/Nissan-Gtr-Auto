@@ -16,6 +16,7 @@ export async function runWahaSupportWorker(
   binding: WahaInboxBinding,
   rpc: SupportRpc,
   search: PublicProductSearch,
+  lookupById?: (productId: string, signal: AbortSignal) => Promise<unknown>,
 ): Promise<"empty" | "stored" | "duplicate" | "held"> {
   if (
     !validWahaIdentity(binding) || !Number.isSafeInteger(binding.generation) ||
@@ -26,8 +27,11 @@ export async function runWahaSupportWorker(
     p_account_id: binding.accountId,
     p_generation: binding.generation,
   };
-  async function call(name: string, params: Record<string, unknown>) {
-    const signal = AbortSignal.timeout(5000);
+  async function call(
+    name: string,
+    params: Record<string, unknown>,
+    signal = AbortSignal.timeout(5000),
+  ) {
     const { data, error } = await withinDeadline(
       Promise.resolve(rpc(name, params, signal)),
       signal,
@@ -60,7 +64,31 @@ export async function runWahaSupportWorker(
     text: x.text,
     ...(attachment ? { attachment } : {}),
   }) as WahaEvent;
-  const draft = await prepareWahaSupportDraft(event, search);
+  const draft = await prepareWahaSupportDraft(
+    event,
+    search,
+    lookupById
+      ? async (signal) => {
+        const id = await call("find_gtr_waha_catalogue_follow_up", {
+          ...args,
+          p_event_key: event.key,
+          p_ownership_version: version,
+        }, signal);
+        signal.throwIfAborted();
+        if (id === null) return [];
+        if (
+          typeof id !== "string" ||
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+            .test(id)
+        ) throw Error("Invalid catalogue context");
+        const rows = await lookupById(id, signal);
+        if (!Array.isArray(rows)) throw Error("Invalid catalogue context");
+        return rows.filter((row) =>
+          row?.stock_item_id === id && Number(row.qty_saleable) > 0
+        );
+      }
+      : undefined,
+  );
   if (!draft || draft.sourceKey !== event.key || draft.text.length > 2048) {
     throw Error("Invalid support draft");
   }

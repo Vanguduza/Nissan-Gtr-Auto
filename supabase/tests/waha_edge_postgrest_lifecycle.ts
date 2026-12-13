@@ -542,7 +542,8 @@ try {
     await queueReply(),
     null,
   );
-  const enqueueNext = async (messageId: string) => {
+  const publicProductId = "00000000-0000-4000-8000-000000000051";
+  const enqueueNext = async (messageId: string, productId?: string) => {
     linkedRequest.id = messageId;
     linkedRequest.payload.id = messageId;
     linkedRequest.payload.timestamp = Math.floor(Date.now() / 1000);
@@ -562,7 +563,8 @@ try {
       await rpc("store_gtr_waha_support_draft", {
         ...binding,
         p_event_key: inbound.key,
-        p_kind: "handoff",
+        p_kind: productId ? "catalog" : "handoff",
+        ...(productId ? { p_product_ids: [productId] } : {}),
         p_text: draftText,
         p_ownership_version: inbound.ownershipVersion,
       }),
@@ -591,7 +593,10 @@ try {
     );
     return { id: await queueReply(staff, input), version };
   };
-  const toSubmit = await enqueueNext("fixture-submit-linked-reply");
+  const toSubmit = await enqueueNext(
+    "fixture-submit-linked-reply",
+    publicProductId,
+  );
   const linkedHistory = (identity = customer) =>
     rpc("list_my_gtr_waha_conversation", { p_limit: 12 }, identity);
   equal(
@@ -787,6 +792,87 @@ try {
       p_take_over: false,
     }, staff),
     toSubmit.version + 1,
+  );
+  // Provider timestamps in webhook messages are given in whole seconds.
+  await new Promise((resolve) => setTimeout(resolve, 1100));
+  const followUpId = "fixture-public-catalogue-follow-up";
+  equal(
+    "verified contact follow-up reaches durable inbox",
+    (await send(
+      webhookKey,
+      JSON.stringify({
+        ...linkedRequest,
+        id: followUpId,
+        payload: {
+          ...linkedRequest.payload,
+          id: followUpId,
+          body: "Send me the product link again",
+          timestamp: Math.floor(Date.now() / 1000),
+        },
+      }),
+    )).status,
+    204,
+  );
+  const catalogueContext = {
+    ...binding,
+    p_event_key: binding.p_session + ":" + followUpId,
+    p_ownership_version: toSubmit.version + 1,
+  };
+  const lookupFollowUp = (input = catalogueContext, identity?: string) =>
+    rpc("find_gtr_waha_catalogue_follow_up", input, identity);
+  equal(
+    "service resolves only the last submitted, exact product",
+    await lookupFollowUp(),
+    publicProductId,
+  );
+  equal(
+    "stale ownership epoch cannot resolve product context",
+    await lookupFollowUp({
+      ...catalogueContext,
+      p_ownership_version: toSubmit.version,
+    }),
+    null,
+  );
+  equal(
+    "stale account generation cannot resolve product context",
+    await lookupFollowUp({
+      ...catalogueContext,
+      p_generation: binding.p_generation + 1,
+    }),
+    null,
+  );
+  let peerContextDenied = false;
+  try {
+    await lookupFollowUp(catalogueContext, otherCustomer);
+  } catch (error) {
+    peerContextDenied = String(error).includes("RPC status 403");
+  }
+  equal(
+    "other customer cannot invoke the context resolver",
+    peerContextDenied,
+    true,
+  );
+  const draftedFollowUp = await fetch(worker.address, {
+    method: "POST",
+    headers: { "X-Worker-Secret": workerKey },
+  });
+  equal(
+    "signed follow-up produces a review-only catalogue draft",
+    (await draftedFollowUp.json()).status,
+    "stored",
+  );
+  const [followUpDraft] = await rpc("list_gtr_waha_support_messages", {
+    p_conversation_id: replyThread.id,
+  }, staff);
+  equal(
+    "draft contains the exact live public catalogue link",
+    followUpDraft.draft_text?.includes("/parts/" + publicProductId),
+    true,
+  );
+  equal(
+    "follow-up review does not cause an outbound reply",
+    await runReply(),
+    "empty",
   );
   equal(
     "administrator enables automatic help in the isolated fixture",
@@ -1045,12 +1131,12 @@ try {
   equal(
     "product-match activity counts distinct conversations",
     activity[0]?.conversations,
-    1,
+    2,
   );
   equal(
     "related messages remain visible as a separate measure",
     activity[0]?.messages,
-    2,
+    4,
   );
 
   const mediaEvent = JSON.parse(body);
@@ -1129,7 +1215,8 @@ try {
     {
       name: "new quotation",
       contact: "9019",
-      query: "Please prepare a quote for two bearings. Ref FIXTURE-QUOTE-PRIVATE",
+      query:
+        "Please prepare a quote for two bearings. Ref FIXTURE-QUOTE-PRIVATE",
       path: "/account/chat?kind=parts&subject=Quotation%20request",
     },
     {
@@ -1140,7 +1227,11 @@ try {
     },
   ];
   for (const { name, contact, query, path } of quotationCases) {
-    equal("anonymous suggestion excludes " + name + " workflow data", (await suggest(query)).length, 0);
+    equal(
+      "anonymous suggestion excludes " + name + " workflow data",
+      (await suggest(query)).length,
+      0,
+    );
     const quotation = JSON.stringify({
       ...JSON.parse(body),
       id: "fixture-quotation-event-" + contact,
@@ -1151,21 +1242,37 @@ try {
         body: query,
       },
     });
-    equal("signed " + name + " enquiry is accepted", (await send(webhookKey, quotation)).status, 204);
+    equal(
+      "signed " + name + " enquiry is accepted",
+      (await send(webhookKey, quotation)).status,
+      204,
+    );
     const quotationWorker = await fetch(worker.address, {
       method: "POST",
       headers: { "X-Worker-Secret": workerKey },
     });
-    equal(name + " enquiry persists a staff draft", (await quotationWorker.json()).status, "stored");
+    equal(
+      name + " enquiry persists a staff draft",
+      (await quotationWorker.json()).status,
+      "stored",
+    );
     const [thread] = await rpc("list_gtr_waha_support_conversation_page", {
       p_contact_suffix: contact,
     }, staff);
-    const [entry] = await rpc("list_gtr_waha_support_messages", { p_conversation_id: thread.id }, staff);
+    const [entry] = await rpc("list_gtr_waha_support_messages", {
+      p_conversation_id: thread.id,
+    }, staff);
     equal("staff sees the " + name + " handoff", entry.draft_kind, "handoff");
-    equal(name + " draft links to the expected workflow",
-      entry.draft_text?.split("\n").at(-1), "https://www.nissangtrauto.co.zw" + path);
-    equal(name + " draft excludes the customer reference",
-      entry.draft_text?.includes("FIXTURE-QUOTE-PRIVATE"), false);
+    equal(
+      name + " draft links to the expected workflow",
+      entry.draft_text?.split("\n").at(-1),
+      "https://www.nissangtrauto.co.zw" + path,
+    );
+    equal(
+      name + " draft excludes the customer reference",
+      entry.draft_text?.includes("FIXTURE-QUOTE-PRIVATE"),
+      false,
+    );
   }
 
   if (storageOrigin) {

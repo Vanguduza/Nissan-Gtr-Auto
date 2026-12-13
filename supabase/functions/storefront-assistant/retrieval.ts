@@ -24,9 +24,10 @@ export async function publicRetailRows(
   query: string,
   limit: number,
   signal?: AbortSignal,
+  productId: string | null = null,
 ): Promise<RetailRow[]> {
   const request = anonClient().rpc("list_public_storefront_products", {
-    p_id: null,
+    p_id: productId,
     p_query: query,
     p_category_needles: [],
     p_sort: "name",
