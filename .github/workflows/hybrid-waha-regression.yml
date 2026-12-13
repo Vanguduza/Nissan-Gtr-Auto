@@ -65,6 +65,8 @@ jobs:
         run: deno check --frozen --config supabase/functions/deno.json supabase/functions/process-waha-support-replies/index.ts
       - name: Test linked staging checks
         run: python3 -B scripts/tests/test_waha_linked_staging.py
+      - name: Test staging storage capacity checks
+        run: python3 -B scripts/tests/test_waha_staging_storage.py
       - name: Test encrypted session recovery
         run: python3 -B scripts/tests/test_waha_session_archive.py
       - name: Test native worker scheduler

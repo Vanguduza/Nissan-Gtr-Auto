@@ -169,3 +169,35 @@ candidate median RSS of 55,064 and 55,148 KiB, with four goroutines and zero
 reported idle CPU in each 5.01-second window. The prior paired measurement
 showed the small RSS difference in the opposite direction. These runs establish
 offline startup compatibility and do not show a repeatable idle RSS advantage.
+
+### Production storage preflight (13 December 2026)
+
+A fresh read-only TetherBound inventory found 2,146,156,544 available bytes
+on van-trading-core root (receipt e83e36de7cb146a1389b64ca). The only
+persistent block disk is the 50 GiB system disk (41c2fb6e1fc1383e573952e4).
+Docker reports 27/27 active images and 37/37 active containers, no image
+reclaimable bytes and no build cache (3bb338c39359bd31228d5a80).
+No separate persistent session filesystem was discovered. The candidate
+archive ZIP 16658622414 is 701,585,872 bytes, expires 20 December 2026
+05:40:22 UTC, and has GitHub archive digest
+sha256:d9452eb8718f1975074847f442bb01df2b74f185ac725da8b3edb1ff40304fc2.
+The embedded image checksum and exact image ID are distinct from the ZIP
+digest and are recorded above.
+
+The new read-only capacity checker, scripts/verify_waha_staging_storage.py,
+requires explicit byte budgets for peak image import, archive staging,
+rollback, session growth and filesystem reserve. It groups actual directories
+by filesystem device, counts shared free space only once, rejects a session
+filesystem shared with the system or image store, and verifies canonical
+mode-0700 archive and session paths. A separate Docker/containerd filesystem
+is conservatively budgeted for the full image allocation on each. The
+operator must determine the actual runtime paths and import budget from
+the exact image, including peak temporary allocations; no particular
+byte budget is asserted as sufficient. The checker does not mount, format,
+delete or provision storage, nor verify encryption or actual runtime UID
+access. Use it before fetching the archive, then use the existing linked
+staging preflight to verify image identity and non-root write access.
+
+Six local Python storage tests passed (0f27a14594a0fa1dc5bf861b);
+the hybrid regression workflow now runs these tests. This is a preventive
+qualification improvement, not evidence of production capacity or installation.
