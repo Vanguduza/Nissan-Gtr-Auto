@@ -1,16 +1,16 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "e37f344fa6510ce8ac76",
+  "change_id": "0f3379cadf6e1e930ce4",
   "changed_files": [
-    ".github/workflows/hybrid-waha-major-dependency.yml"
+    "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md"
   ],
-  "diff_sha256": "e37f344fa6510ce8ac76858abdba1f421e0d0c0355e94c8591b39797e351123a",
+  "diff_sha256": "0f3379cadf6e1e930ce41eb556ba7a2b00f60366a6a8c9989c7ce0e1d7bae503",
   "domains": [
-    "ci"
+    "documentation"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-13T00:01:35.845566+00:00",
+  "recorded_at_utc": "2026-12-13T00:03:47.039002+00:00",
   "schema_version": 2,
-  "source_parent": "f4699a6ab485a7e29fe98bde0046dab371b4df4c"
+  "source_parent": "8e9592020574f627e1f8701bace3c4cdbc1d532d"
 }
