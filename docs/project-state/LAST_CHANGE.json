@@ -1,16 +1,24 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "0f3379cadf6e1e930ce4",
+  "change_id": "e49f5be7f764b7426b4f",
   "changed_files": [
-    "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md"
+    ".github/workflows/ci.yml",
+    "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
+    "scripts/bi/generate.py",
+    "services/whatsapp-runtime-profile/OFFLINE_QUALIFICATION.md",
+    "supabase/migrations/20261213100000_bi_customer_quotation_outcomes.sql",
+    "supabase/tests/support_cart_authority_smoke.sql"
   ],
-  "diff_sha256": "0f3379cadf6e1e930ce41eb556ba7a2b00f60366a6a8c9989c7ce0e1d7bae503",
+  "diff_sha256": "e49f5be7f764b7426b4f10920da01f8299c15fb41f807ea7198fa3be680fc9d1",
   "domains": [
-    "documentation"
+    "backend",
+    "ci",
+    "documentation",
+    "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-13T00:03:47.039002+00:00",
+  "recorded_at_utc": "2026-12-13T04:57:43.182152+00:00",
   "schema_version": 2,
-  "source_parent": "8e9592020574f627e1f8701bace3c4cdbc1d532d"
+  "source_parent": "0cbcfe5f19c40f788011a70183834a4d5b037bbf"
 }

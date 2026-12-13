@@ -224,6 +224,8 @@ jobs:
           set -euo pipefail
           python3 scripts/bi/generate.py
           python3 scripts/bi/generate.py --extended
+          python3 scripts/bi/generate.py --customer-quotations
+          git diff --exit-code -- supabase/migrations/20261213100000_bi_customer_quotation_outcomes.sql
           git diff --exit-code -- supabase/migrations/20261211050419_bi_extended_catalogue.sql
           git diff --exit-code -- supabase/migrations/20261210222534_composable_business_intelligence.sql
           DB="${{ steps.db.outputs.container }}"

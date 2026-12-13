@@ -71,13 +71,57 @@ add('attendance','Recorded workforce attendance events','hr',['hr','business'],'
 add('workforce','Current workforce status','hr',['hr','business'],'employees (status only)','Current workforce register; not historical headcount or individual assessment.', 'public.employees e',{'status':'e.status::text'},{'employees':C('Registered employees')},snapshot=True)
 add('fleet','Current fleet status and assignment','fleet',['fleet','business'],'fleet_vehicles (status and assignment flag)','Current statuses and assignment flags; does not establish maintenance due dates, usage, cost or guaranteed dispatch availability.', 'public.fleet_vehicles v',{'status':'v.status::text','assignment':"CASE WHEN v.assigned_driver_user_id IS NULL THEN 'Unassigned' ELSE 'Assigned' END"},{'vehicles':C('Registered vehicles'),'nonretired_unassigned':C('Non-retired unassigned vehicles',"CASE WHEN v.status<>'retired' AND v.assigned_driver_user_id IS NULL THEN 1 ELSE 0 END")},snapshot=True)
 
-if '--extended' in sys.argv:
+extended = '--extended' in sys.argv or '--customer-quotations' in sys.argv
+if extended:
     OUT=ROOT/'supabase/migrations/20261211050419_bi_extended_catalogue.sql'
     docs_where="i.status='posted' AND i.doc_type IN ('invoice','credit_note') AND "+window('i.posted_at')
     add('net_sales','Posted invoices less credit notes','sales',['sales','business','operations'],'sales_invoices (posted invoice and credit-note documents)','Gross invoice and credit-note totals from the selected posting period, not accounting revenue or cash receipts. Returns may relate to older sales. Currency totals remain separate.',I,inv_dims,{'invoices':C('Invoices',"CASE WHEN i.doc_type='invoice' THEN 1 ELSE 0 END"),'credit_notes':C('Credit notes',"CASE WHEN i.doc_type='credit_note' THEN 1 ELSE 0 END"),'gross_total':M('Gross invoice total',"CASE WHEN i.doc_type='invoice' THEN i.total ELSE 0 END"),'credit_total':M('Credit-note total',"CASE WHEN i.doc_type='credit_note' THEN i.total ELSE 0 END"),'net_total':M('Invoices less credit notes',"CASE WHEN i.doc_type='invoice' THEN i.total ELSE -i.total END")},docs_where)
     add('net_item_sales','Physical item sales and returns','sales',['sales','items','business'],'posted invoice and credit-note physical lines','Physical item invoice and credit-note lines posted in the period. Net quantity is not demand or a sales-cohort return rate. Currency and base-unit separation enforced.',lines,line_dims,{'sold_units':Q('Gross sold units',"CASE WHEN i.doc_type='invoice' THEN l.qty_base ELSE 0 END"),'returned_units':Q('Credited physical units',"CASE WHEN i.doc_type='credit_note' THEN l.qty_base ELSE 0 END"),'net_units':Q('Sold less credited units',"CASE WHEN i.doc_type='invoice' THEN l.qty_base ELSE -l.qty_base END"),'gross_revenue':M('Gross item line total',"CASE WHEN i.doc_type='invoice' THEN l.line_total ELSE 0 END"),'credited_revenue':M('Credited item line total',"CASE WHEN i.doc_type='credit_note' THEN l.line_total ELSE 0 END"),'net_revenue':M('Invoice less credit line total',"CASE WHEN i.doc_type='invoice' THEN l.line_total ELSE -l.line_total END")},docs_where+' AND NOT l.is_core_charge AND l.issues_stock')
     add('inventory_cost','Recorded positive batch cost value','finance',['finance','business'],'stock_batches (recorded unit cost and currency)','Current positive active non-quarantine batches at recorded cost, not audited ledger stock valuation. Zero-cost batches are flagged; no currency conversion or estimated cost.',batches,{**batchdims,'currency':'b.currency::text','cost_status':"CASE WHEN b.unit_cost>0 THEN 'Positive recorded cost' ELSE 'Zero or missing cost' END"},{'batches':C('Positive batches'),'costed_units':Q('Units with positive cost',"CASE WHEN b.unit_cost>0 THEN b.qty_on_hand ELSE 0 END"),'unpriced_units':Q('Units without positive cost',"CASE WHEN b.unit_cost>0 THEN 0 ELSE b.qty_on_hand END"),'recorded_value':M('Recorded positive cost value',"CASE WHEN b.unit_cost>0 THEN b.qty_on_hand*b.unit_cost END")},'w.is_active AND NOT w.is_quarantine AND b.qty_on_hand>0',snapshot=True)
     add('item_cost_evidence','Physical item cost capture quality','finance',['finance','business'],'posted physical sales lines, fulfilment and captured cost basis','Recorded cost completeness only. Zero or missing cost and partial fulfilment are flagged; no item margin is inferred because captured cost currency provenance is not explicit.',lines,line_dims,{'physical_lines':C('Physical invoice lines'),'fully_costed_lines':C('Fully fulfilled with positive cost',"CASE WHEN l.qty_fulfilled>=l.qty_base AND l.unit_cost_basis>0 AND l.cost_total_basis>0 THEN 1 ELSE 0 END"),'review_lines':C('Lines requiring cost review',"CASE WHEN l.qty_fulfilled>=l.qty_base AND l.unit_cost_basis>0 AND l.cost_total_basis>0 THEN 0 ELSE 1 END")},line_where)
+
+if '--customer-quotations' in sys.argv:
+    OUT=ROOT/'supabase/migrations/20261213100000_bi_customer_quotation_outcomes.sql'
+    customer_quotes = """public.pos_quotations q
+        LEFT JOIN public.warehouses w ON w.id=q.warehouse_id
+        LEFT JOIN private.gtr_quotation_shares share ON share.quotation_id=q.id
+        LEFT JOIN public.customers customer ON customer.id=q.customer_id
+        LEFT JOIN public.sales_invoices invoice ON invoice.id=q.converted_invoice_id
+            AND invoice.status='posted' AND invoice.doc_type='invoice'
+        LEFT JOIN LATERAL (
+            SELECT sum(l.line_total) AS quoted_total
+            FROM public.pos_quotation_lines l WHERE l.quotation_id=q.id
+        ) totals ON true"""
+    dimensions = {
+        'currency': 'q.currency::text',
+        'warehouse': "coalesce(w.code,'Unassigned')",
+        'status': """CASE WHEN q.status IN ('issued','sent') AND q.valid_until<(now() AT TIME ZONE 'Africa/Harare')::date
+            THEN 'expired' ELSE q.status::text END""",
+        'account_access': """CASE WHEN share.quotation_id IS NULL THEN 'Never shared'
+            WHEN share.revoked_at IS NOT NULL THEN 'Revoked'
+            WHEN q.status='cancelled' OR share.customer_id IS DISTINCT FROM q.customer_id
+                 OR share.recipient IS DISTINCT FROM customer.profile_id THEN 'Unavailable'
+            ELSE 'Shared' END""",
+        **date_dims(local('q.created_at')),
+    }
+    add(
+        'customer_quotation_outcomes',
+        'Customer quotation outcomes',
+        'sales',
+        ['sales','business'],
+        'POS quotations, account-sharing records and linked posted invoices',
+        'Groups quotations by creation date in Harare and shows current outcomes. A conversion to a cart can precede invoicing. Posted invoices measure recorded sales documents. Quote values remain in the original currency.',
+        customer_quotes,
+        dimensions,
+        {
+            'quotations': C('Quotation count'),
+            'shared_quotations': C('Quotations shared in an account','CASE WHEN share.quotation_id IS NULL THEN 0 ELSE 1 END'),
+            'converted_quotations': C('Converted quotations',"CASE WHEN q.status='converted' THEN 1 ELSE 0 END"),
+            'posted_invoices': C('Quotations with posted invoices','CASE WHEN invoice.id IS NULL THEN 0 ELSE 1 END'),
+            'quoted_total': M('Quoted value','totals.quoted_total'),
+        },
+        "q.status<>'draft' AND "+window('q.created_at'),
+    )
 
 def q(s): return "'"+s.replace("'","''")+"'"
 def obj(fields): return 'jsonb_build_object('+', '.join(q(k)+', ('+v+')' for k,v in fields.items())+')'
@@ -86,7 +130,7 @@ parts=['-- GENERATED by scripts/bi/generate.py; do not hand-edit.\n-- Governed s
 for k,d in D.items():
     parts.append(f" WHEN {q(k)} THEN RETURN QUERY SELECT {obj(d['dimensions'])}, {obj({m:s['expr'] for m,s in d['metrics'].items()})} FROM {d['relation']} WHERE {d['where']};\n")
 parts.append(" ELSE RAISE EXCEPTION 'unknown dataset'; END CASE;\nEND $bi$;\nREVOKE ALL ON FUNCTION private.bi_rows_v1(text,timestamptz,timestamptz,uuid) FROM PUBLIC,anon,authenticated,service_role;\n")
-if '--extended' not in sys.argv:
+if not extended:
     parts.append((ROOT/'scripts/bi/engine.sql').read_text())
 OUT.write_text(''.join(parts))
 print(f'{len(D)} datasets; {sum(len(d["metrics"]) for d in D.values())} defined measures; {OUT.name}')

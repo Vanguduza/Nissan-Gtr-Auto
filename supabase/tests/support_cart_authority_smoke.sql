@@ -14,6 +14,7 @@ DECLARE
   line uuid;
   quote uuid;
   pdf_data jsonb;
+  outcome jsonb;
   validity date := current_date + 7;
 BEGIN
   INSERT INTO auth.users (
@@ -143,6 +144,28 @@ BEGIN
      OR EXISTS (SELECT 1 FROM public.list_my_gtr_shared_quotations() q WHERE q.id=quote)
   THEN RAISE EXCEPTION 'Owner retained revoked PDF access'; END IF;
   RAISE NOTICE 'staff shared quotation only with its verified owner and revoked access';
+
+  BEGIN
+    PERFORM public.query_staff_bi('sales',now(),now()+interval '1 second',
+      '{"dataset":"customer_quotation_outcomes","metrics":["quotations"]}'::jsonb);
+    RAISE EXCEPTION 'Customer was allowed to read staff quotation analytics';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'staff session required' THEN RAISE; END IF;
+  END;
+
+  PERFORM set_config('request.jwt.claim.sub',fixture_admin::text,true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',fixture_admin)::text,true);
+  outcome:=public.query_staff_bi('sales',now(),now()+interval '1 second',
+    '{"dataset":"customer_quotation_outcomes","metrics":["quotations","shared_quotations","posted_invoices","quoted_total"],"group_by":["account_access"]}'::jsonb);
+  IF outcome#>>'{rows,0,group,account_access}' IS DISTINCT FROM 'Revoked'
+      OR outcome#>>'{rows,0,group,currency}' IS DISTINCT FROM 'USD'
+      OR (outcome#>>'{rows,0,values,quotations}')::numeric IS DISTINCT FROM 1
+      OR (outcome#>>'{rows,0,values,shared_quotations}')::numeric IS DISTINCT FROM 1
+      OR (outcome#>>'{rows,0,values,posted_invoices}')::numeric IS DISTINCT FROM 0
+      OR (outcome#>>'{rows,0,values,quoted_total}')::numeric IS DISTINCT FROM (pdf_data->>'total')::numeric
+      OR outcome::text LIKE '%' || owner_id::text || '%'
+  THEN RAISE EXCEPTION 'Quotation outcomes lost verified shares, value or privacy'; END IF;
+  RAISE NOTICE 'governed BI reports citation-ready quotation outcomes without customer identities';
 
 END $$;
 ROLLBACK;
