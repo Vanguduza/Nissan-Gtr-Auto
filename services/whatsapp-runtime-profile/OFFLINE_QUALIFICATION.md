@@ -163,3 +163,9 @@ anonymous session access. It used zero linked sessions.
 [Checkov run 49096460118](https://github.com/Vanguduza/Nissan-Gtr-Auto/actions/runs/49096460118)
 passed with both explicit base image pins, non-root runtime users and fixed
 workflow artifact inputs.
+
+The latest 21-sample idle comparison in 49096447142 recorded baseline and
+candidate median RSS of 55,064 and 55,148 KiB, with four goroutines and zero
+reported idle CPU in each 5.01-second window. The prior paired measurement
+showed the small RSS difference in the opposite direction. These runs establish
+offline startup compatibility and do not show a repeatable idle RSS advantage.

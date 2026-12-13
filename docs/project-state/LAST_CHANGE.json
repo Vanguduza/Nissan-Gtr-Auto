@@ -1,20 +1,18 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "140b6427b16fd06eeab5",
+  "change_id": "6529a6ecc3b3b81f5a65",
   "changed_files": [
-    "apps/android-management/feature/pos-ui/build.gradle.kts",
     "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
     "services/whatsapp-runtime-profile/OFFLINE_QUALIFICATION.md"
   ],
-  "diff_sha256": "140b6427b16fd06eeab592a9e7a69fa1cdeffb9d739b9899dc227c8cca5629b9",
+  "diff_sha256": "6529a6ecc3b3b81f5a658bb8c501e718d06f5ef5e1399e65db17f1e9ea857369",
   "domains": [
     "documentation",
-    "management-android",
     "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-13T10:25:18.588518+00:00",
+  "recorded_at_utc": "2026-12-13T10:36:04.642466+00:00",
   "schema_version": 2,
-  "source_parent": "6e88c898ebb8fb6e64542d514d5970b15439fc42"
+  "source_parent": "ba7fc300e31e4bb71cd5e92664ace1c4dda3c5b7"
 }
