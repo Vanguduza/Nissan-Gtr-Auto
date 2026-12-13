@@ -18,3 +18,8 @@ RUN apt-get update \
         util-linux-extra=2.38.1-5+deb12u4 \
         zlib1g=1:1.2.13.dfsg-1+deb12u1 \
     && rm -rf /var/lib/apt/lists/*
+
+RUN install -d -m 0700 -o node -g node /app/.sessions
+USER node
+HEALTHCHECK --interval=15s --timeout=3s --start-period=30s \
+    CMD ["node", "-e", "const s=require('node:net').connect(Number(process.env.WHATSAPP_API_PORT||3000),'127.0.0.1');s.on('connect',()=>{s.end()});s.on('error',()=>process.exit(1));s.setTimeout(2000,()=>process.exit(1))"]

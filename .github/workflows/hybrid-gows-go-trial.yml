@@ -6,22 +6,6 @@ on:
       - '.github/workflows/hybrid-gows-go-trial.yml'
       - 'services/whatsapp-runtime-profile/Dockerfile.gows-go-trial'
   workflow_dispatch:
-    inputs:
-      reference_run_id:
-        description: Run containing the independently verified WAHA archive
-        type: string
-        required: true
-        default: '49070069542'
-      reference_archive_sha256:
-        description: SHA-256 of the compressed WAHA image archive
-        type: string
-        required: true
-        default: '0c8a69ad10aeffbcf8c0d539b64c5f9b6f66a3b186135d181db0452e05418c5b'
-      reference_image_id:
-        description: Docker image ID recorded by the independent import
-        type: string
-        required: true
-        default: 'sha256:79aa6c7664941e42c4ab271f166f33e723ef5928419bd8914abb6faa11a5b62e'
 permissions:
   contents: read
 jobs:
@@ -124,13 +108,13 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.reference_run_id || '49070069542' }}
+          run-id: '49070069542'
           name: waha-major-arm64-experimental
           path: reference
       - name: Verify exact archive and replace only the offline fixture binary
         env:
-          EXPECTED_ARCHIVE: ${{ inputs.reference_archive_sha256 || '0c8a69ad10aeffbcf8c0d539b64c5f9b6f66a3b186135d181db0452e05418c5b' }}
-          EXPECTED_IMAGE: ${{ inputs.reference_image_id || 'sha256:79aa6c7664941e42c4ab271f166f33e723ef5928419bd8914abb6faa11a5b62e' }}
+          EXPECTED_ARCHIVE: '0c8a69ad10aeffbcf8c0d539b64c5f9b6f66a3b186135d181db0452e05418c5b'
+          EXPECTED_IMAGE: 'sha256:79aa6c7664941e42c4ab271f166f33e723ef5928419bd8914abb6faa11a5b62e'
         run: |
           (cd replacement && sha256sum --check candidate-gows-arm64.sha256)
           (cd reference && sha256sum --check waha-major-arm64-experimental.tar.gz.sha256)

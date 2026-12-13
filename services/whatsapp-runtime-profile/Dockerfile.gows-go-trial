@@ -1,4 +1,4 @@
-ARG GO_IMAGE
+ARG GO_IMAGE=golang:1.26.10-bookworm@sha256:5c5b7d43686601ddc56ef2551dcc3cb64d2f7c32d1235e5ea516df199e35fc63
 FROM ${GO_IMAGE}
 
 ENV GOTOOLCHAIN=local
@@ -8,9 +8,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends build-essential
 RUN go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12 \
     && go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
 
-COPY src ./src
-COPY proto ./proto
-COPY Makefile .
+RUN useradd --create-home --uid 10001 gows-build \
+    && chown gows-build:gows-build /gows-source
+ENV HOME=/home/gows-build GOPATH=/home/gows-build/go
+COPY --chown=10001:10001 src ./src
+COPY --chown=10001:10001 proto ./proto
+COPY --chown=10001:10001 Makefile .
+USER gows-build
 ARG NETWORK_MODULE_VERSION
 RUN make build-proto
 WORKDIR /gows-source/src
@@ -18,3 +22,5 @@ RUN if [ -n "$NETWORK_MODULE_VERSION" ]; then go get "golang.org/x/net@$NETWORK_
     && go mod download
 WORKDIR /gows-source
 RUN --network=none GOFLAGS=-mod=readonly make test build
+
+HEALTHCHECK --interval=30s --timeout=2s CMD ["test", "-x", "/gows-source/bin/gows"]

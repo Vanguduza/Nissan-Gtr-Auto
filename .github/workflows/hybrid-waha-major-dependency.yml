@@ -50,7 +50,8 @@ jobs:
           test "$actual" = cc0f69ff3c4b84a76f8fbef1fb634b7a2e6cc5b3594ab0bef391b2e83a8f5052
           docker image inspect "$GTR_WAHA_LOCAL_IMAGE" --format '{{.Id}} {{.Os}}/{{.Architecture}} {{.Size}}' > trial-image.txt
           compose=services/whatsapp-runtime-profile/compose.offline.yml
-          docker compose -f "$compose" up -d
+          docker compose -f "$compose" up --wait --wait-timeout 90
+          docker compose -f "$compose" exec -T waha sh -ec 'test "$(id -u)" -ne 0 && test -w /app/.sessions'
           docker compose -f "$compose" exec -T waha node < services/whatsapp-runtime-profile/verify_waha_unlinked.cjs > trial-api.json
           docker compose -f "$compose" exec -T waha node < services/whatsapp-runtime-profile/list_installed_node_packages.cjs > trial-node.json
           docker compose -f "$compose" exec -T waha dpkg-query -W -f='${Package}\t${Version}\t${Architecture}\t${source:Package}\t${source:Version}\t${db:Status-Status}\n' > trial-dpkg.tsv
