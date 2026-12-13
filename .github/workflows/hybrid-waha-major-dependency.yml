@@ -4,6 +4,7 @@ on:
     branches: [feat/omnichannel-customer-service-20261211, feat/omnichannel-waha-advisory-20261213]
     paths:
       - '.github/workflows/hybrid-waha-major-dependency.yml'
+      - 'services/whatsapp-runtime-profile/Dockerfile.debian-updates'
       - 'services/whatsapp-runtime-profile/patches/0003-npm-major-resolutions-experiment.patch'
       - 'services/whatsapp-runtime-profile/patches/0004-npm-high-advisory-experiment.patch'
   workflow_dispatch:
@@ -40,7 +41,9 @@ jobs:
             --build-arg NODE_IMAGE_TAG=24.22-bookworm-slim@sha256:221646a62126710eec41d5acdb3e220ce1f16fa0a5ae223ebe339853a78b4824 \
             --build-arg GOLANG_IMAGE_TAG=1.24-bookworm@sha256:ca0741815eee3625da09eddf15cc8ff678efa16520fcbcdbeb2ae0b0c519c82c \
             --build-arg USE_BROWSER=none --build-arg WHATSAPP_DEFAULT_ENGINE=GOWS \
-            -t "$GTR_WAHA_LOCAL_IMAGE" upstream-waha
+            -t gtr-waha-major-base:fixture upstream-waha
+      - name: Apply the exact Debian package upgrades
+        run: docker build --file services/whatsapp-runtime-profile/Dockerfile.debian-updates -t "$GTR_WAHA_LOCAL_IMAGE" services/whatsapp-runtime-profile
       - name: Verify unchanged GOWS and authenticate the offline API
         run: |
           actual="$(docker run --rm --network none --entrypoint sha256sum "$GTR_WAHA_LOCAL_IMAGE" /app/gows | cut -d' ' -f1)"
@@ -50,7 +53,24 @@ jobs:
           docker compose -f "$compose" up -d
           docker compose -f "$compose" exec -T waha node < services/whatsapp-runtime-profile/verify_waha_unlinked.cjs > trial-api.json
           docker compose -f "$compose" exec -T waha node < services/whatsapp-runtime-profile/list_installed_node_packages.cjs > trial-node.json
+          docker compose -f "$compose" exec -T waha dpkg-query -W -f='${Package}\t${Version}\t${Architecture}\t${source:Package}\t${source:Version}\t${db:Status-Status}\n' > trial-dpkg.tsv
           docker compose -f "$compose" exec -T waha node < services/whatsapp-runtime-profile/verify_waha_major_packages.cjs > trial-package-behavior.json
+      - name: Verify installed versions of targeted Debian packages
+        run: |
+          python3 - <<'PY'
+          import csv
+          import re
+          from pathlib import Path
+
+          pins = dict(re.findall(r"^ +([a-z0-9-]+)=(\S+)",
+              Path("services/whatsapp-runtime-profile/Dockerfile.debian-updates").read_text(), re.M))
+          with open("trial-dpkg.tsv", newline="") as source:
+              installed = {name: version for name, version, _, _, _, status in
+                           csv.reader(source, delimiter="\t") if status == "installed"}
+          assert len(pins) == 14
+          for name, version in pins.items():
+              assert installed.get(name) == version, (name, installed.get(name), version)
+          PY
       - name: Check only the intended major versions are installed and rescan
         run: |
           python3 - <<'PY'
@@ -76,6 +96,12 @@ jobs:
               assert (name, current) in installed, (name, current)
           PY
           python3 services/whatsapp-runtime-profile/check_package_advisories.py trial-node.json --enrich > trial-advisories.json
+      - name: Compare installed source versions with Debian's security tracker
+        run: |
+          curl -fsS --max-time 90 --max-filesize 134217728 \
+            --output "$RUNNER_TEMP/debian-security-tracker.json" https://security-tracker.debian.org/tracker/data/json
+          python3 -B services/whatsapp-runtime-profile/compare_debian_tracker.py \
+            trial-dpkg.tsv "$RUNNER_TEMP/debian-security-tracker.json" --release 12 > trial-debian-tracker.json
       - name: Generate SPDX for the exact trial image
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
         with:
