@@ -1,7 +1,7 @@
 name: WAHA major dependency compatibility
 on:
   push:
-    branches: [feat/omnichannel-customer-service-20261211]
+    branches: [feat/omnichannel-customer-service-20261211, feat/omnichannel-waha-advisory-20261213]
     paths:
       - '.github/workflows/hybrid-waha-major-dependency.yml'
       - 'services/whatsapp-runtime-profile/patches/0003-npm-major-resolutions-experiment.patch'
