@@ -86,7 +86,8 @@ for migration in \
   20261212111100_waha_automatic_help.sql \
   20261212112000_waha_automatic_help_dispatch.sql \
   20261212113000_support_cart_prepare.sql \
-  20261213103000_waha_catalogue_follow_up.sql
+  20261213103000_waha_catalogue_follow_up.sql \
+  20261213104000_waha_catalogue_follow_up_indexes.sql
 do
   sql < "supabase/migrations/$migration"
 done
