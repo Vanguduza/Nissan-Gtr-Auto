@@ -6,7 +6,7 @@ import { candidateIndexes,parseInput } from "./contract.ts";
 import { mergeRetail,publicRetailRows,retrieveRetail,retrievalTerms,semanticRows } from "./retrieval.ts";
 import { interpretCustomerCatalogueQuery } from "../_shared/customer_service_catalog_query.ts";
 import { validateFitment } from "./fitment.ts";
-import { readOwnedOrderStatus } from "./order-status.ts";
+import { readOwnedOrderStatus, readOwnedPaymentSummary } from "./order-status.ts";
 async function readBounded(req:Request){
  if(!req.body)throw new Error("missing body");
  const reader=req.body.getReader();const decoder=new TextDecoder();let size=0,text="";
@@ -45,7 +45,8 @@ export async function handle(req:Request):Promise<Response>{
    if(support.intent==="quotation_request")return jsonResponse(req,{matches:[],accountSupport:"quotation"});
    if(support.intent==="quotation_access")return jsonResponse(req,{matches:[],accountSupport:"quotation_account"});
    const order=support.intent==="order_status"?await readOwnedOrderStatus(input.query,token).catch(()=>null):null;
-   return jsonResponse(req,{matches:[],accountSupport:"orders",...(order?{order}: {})});
+   const payment=support.intent==="payment_or_receipt"?await readOwnedPaymentSummary(input.query,token).catch(()=>null):null;
+   return jsonResponse(req,{matches:[],accountSupport:"orders",...(order?{order}: {}),...(payment?{payment}:{})});
   }
   if(containsPrivateSupportInput(input.query))return jsonResponse(req,{matches:[],accountSupport:"staff"});
   const quota=await serviceClient().rpc("reserve_storefront_assistant_usage",{p_user_id:user.id});

@@ -4,7 +4,7 @@ import { handle } from "./handler.ts";
 const ID="00000000-0000-4000-8000-000000000101", OTHER="00000000-0000-4000-8000-000000000102";
 const env={SUPABASE_URL:"http://127.0.0.1:54321",SUPABASE_ANON_KEY:"fixture-anon",SUPABASE_SERVICE_ROLE_KEY:"fixture-runtime",GEMINI_API_KEY:"fixture-ai",GEMINI_MODEL:"fixture-model",MEILI_HOST:"",MEILI_SEARCH_KEY:"",MEILI_MASTER_KEY:"",CATALOG_SEARCH_BACKEND:"fts"};
 const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{"content-type":"application/json"}});
-type State={queries:string[];auth:boolean;quota:boolean;provider:boolean;calls:string[];image:boolean;semantic:boolean;paymentRequired:boolean;fitment?:string;fitmentComplete?:boolean};
+type State={queries:string[];auth:boolean;quota:boolean;provider:boolean;calls:string[];image:boolean;semantic:boolean;paymentRequired:boolean;fitment?:string;fitmentComplete?:boolean;orderProjection?:Record<string,unknown>};
 async function fixture(fn:(s:State)=>Promise<void>){
  const old=new Map(Object.keys(env).map(k=>[k,Deno.env.get(k)]));
  for(const [k,v] of Object.entries(env))Deno.env.set(k,v);
@@ -20,7 +20,7 @@ async function fixture(fn:(s:State)=>Promise<void>){
     assertEquals(req.headers.get("Authorization"),"Bearer fixture-customer");
     const {p_invoice_id}=await req.json();
     if(p_invoice_id!==ID)return json({message:"inaccessible order"},403);
-    return json({commerce_order_id:ID,status:"dispatched",payment_exception:"private fixture"});
+    return json({commerce_order_id:ID,status:"dispatched",payment_exception:"private fixture",doc_type:"invoice",currency:"USD",total:19,amount_paid:9,amount_open:10,...state.orderProjection});
    }
    if(url.pathname.endsWith("/list_public_storefront_products")){
     assertEquals(req.headers.get("apikey"),env.SUPABASE_ANON_KEY);
@@ -172,4 +172,25 @@ Deno.test("private identifiers are not shared with catalogue or model calls",()=
  }));
  assertEquals(await publicResponse.json(),{matches:[]});
  assertEquals(s.calls,Array(4).fill("/auth/v1/user"));
+}));
+
+Deno.test("exact payment summary exposes only verified recorded amounts and no private fields",()=>fixture(async s=>{
+ const response=await handle(request({query:"Check my payment "+ID,consent:true}));
+ assertEquals(response.status,200);
+ const body=await response.json();
+ const checkedAt=body.payment.checkedAt;
+ assert(Number.isFinite(Date.parse(checkedAt)));
+ assertEquals(body,{matches:[],accountSupport:"orders",payment:{id:ID,currency:"USD",total:19,paid:9,balance:10,checkedAt}});
+ assertEquals(s.calls,["/auth/v1/user","/rest/v1/rpc/get_customer_order"]);
+}));
+Deno.test("payment lookup preserves ownership and rejects invalid or exceptional records",()=>fixture(async s=>{
+ const lookup=(id:string)=>handle(request({query:"Check my payment "+id,consent:true}));
+ const generic={matches:[],accountSupport:"orders"};
+ assertEquals(await (await lookup(OTHER)).json(),generic);
+ assertEquals(await (await lookup(ID+" "+OTHER)).json(),generic);
+ for(const projection of [{currency:"EUR"},{amount_paid:"9"},{amount_open:-1},{status:"cancelled"},{commerce_order_id:OTHER},{doc_type:"quotation"}]){
+  s.orderProjection=projection;
+  assertEquals(await (await lookup(ID)).json(),generic);
+ }
+ assert(s.calls.every(c=>c==="/auth/v1/user"||c==="/rest/v1/rpc/get_customer_order"));
 }));

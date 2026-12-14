@@ -104,9 +104,10 @@ async function photoData(file:File){
 }
 export function PartsAssistant({initialQuery="",inline=false}:{initialQuery?:string;inline?:boolean}){
  const [order,setOrder]=useState<{id:string;status:string}>();
+ const [payment,setPayment]=useState<{id:string;currency:"USD"|"ZIG";total:number;paid:number;balance:number;checkedAt:string}>();
  const [accountSupport,setAccountSupport]=useState<"staff"|"orders"|"returns"|"quotation"|"quotation_account">();
  const [query,setQuery]=useState(initialQuery);const [image,setImage]=useState<string>();const [consent,setConsent]=useState(false);const [busy,setBusy]=useState(false);const [processing,setProcessing]=useState(false);const [matches,setMatches]=useState<DisplayMatch[]|null>(null);const [message,setMessage]=useState("");const [login,setLogin]=useState(false);
- async function submit(e:React.FormEvent){e.preventDefault();if(busy||processing||!consent||(!query.trim()&&!image))return;setBusy(true);setMessage("");setMatches(null);setAccountSupport(undefined);setOrder(undefined);setLogin(false);
+ async function submit(e:React.FormEvent){e.preventDefault();if(busy||processing||!consent||(!query.trim()&&!image))return;setBusy(true);setMessage("");setMatches(null);setAccountSupport(undefined);setOrder(undefined);setPayment(undefined);setLogin(false);
  try{const c=createWebClient();if(!c)throw new Error("Assistant unavailable");const {data}=await c.auth.getSession();if(!data.session){setLogin(true);return;}
  const vehicle=loadCustomerVehicle();
  const context=[vehicle?.model,vehicle?.generation,vehicle?.engine].filter(Boolean).join(" ");
@@ -118,6 +119,13 @@ export function PartsAssistant({initialQuery="",inline=false}:{initialQuery?:str
   const current=r.data?.order;
   if(support==="orders"&&typeof current?.id==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(current.id)&&typeof current.status==="string"){
    setOrder({id:current.id,status:current.status});
+  }
+  const financial=r.data?.payment;
+  if(support==="orders"&&typeof financial?.id==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(financial.id)&&
+    (financial.currency==="USD"||financial.currency==="ZIG")&&
+    [financial.total,financial.paid,financial.balance].every(v=>typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=Number.MAX_SAFE_INTEGER/100)&&
+    typeof financial.checkedAt==="string"&&Number.isFinite(Date.parse(financial.checkedAt))){
+   setPayment({id:financial.id,currency:financial.currency,total:financial.total,paid:financial.paid,balance:financial.balance,checkedAt:financial.checkedAt});
   }
   setAccountSupport(support);setImage(undefined);return;
  }
@@ -140,9 +148,11 @@ export function PartsAssistant({initialQuery="",inline=false}:{initialQuery?:str
  <label className={styles.consent}><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>I agree to send this description and selected photo to the configured AI provider for parts matching. Do not include personal information or vehicle identification numbers.</label>
  <button disabled={busy||processing||!consent||(!query.trim()&&!image)}>{busy?"Finding parts…":processing?"Preparing photo…":"Find possible matches"}</button></form>
  {login&&<p role="status"><Link href="/login?next=%2Fparts-assistant">Sign in</Link> to use the assistant.</p>}
- {accountSupport==="orders"&&<p role="status">{order
-  ? <><strong>{order.status}.</strong> <Link href={"/account/orders/"+order.id}>Open this order</Link></>
-  : <><Link href="/account/orders">Open your orders</Link> to check payment, receipts and delivery.</>}</p>}
+ {accountSupport==="orders"&&<p role="status">{payment
+  ? <><strong>Recorded payment: {payment.currency} {payment.paid.toFixed(2)}.</strong> Recorded total: {payment.currency} {payment.total.toFixed(2)}. Recorded balance: {payment.currency} {payment.balance.toFixed(2)}. Checked <time dateTime={payment.checkedAt}>{new Date(payment.checkedAt).toLocaleString()}</time>. <Link href={"/account/orders/"+payment.id}>Open this order</Link> for payment details and receipts.</>
+  : order
+   ? <><strong>{order.status}.</strong> <Link href={"/account/orders/"+order.id}>Open this order</Link></>
+   : <><Link href="/account/orders">Open your orders</Link> to check payment, receipts and delivery.</>}</p>}
  {accountSupport==="returns"&&<p role="status"><Link href="/account/returns">Open returns</Link> to submit a request against your invoice for review.</p>}
  {accountSupport==="quotation"&&<p role="status"><Link href="/account/chat?kind=parts&subject=Quotation%20request">Ask the parts counter for a quotation</Link>. Include the parts and quantities you need.</p>}
  {accountSupport==="quotation_account"&&<p role="status"><Link href="/account/quotations">Open your quotations</Link> to download PDFs shared with your account.</p>}

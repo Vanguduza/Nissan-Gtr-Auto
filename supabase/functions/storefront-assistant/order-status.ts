@@ -23,7 +23,7 @@ const orderStatuses: Record<string, string> = {
   posted: "Invoice posted",
 };
 
-export async function readOwnedOrderStatus(query: string, token: string) {
+async function readOwnedOrder(query: string, token: string) {
   const references = query.match(
     /\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/giu,
   );
@@ -40,9 +40,36 @@ export async function readOwnedOrderStatus(query: string, token: string) {
     document.invoice_id !== reference &&
     document.commerce_order_id !== reference
   ) return null;
-  const state = document.status;
+  return { reference, document };
+}
+
+export async function readOwnedOrderStatus(query: string, token: string) {
+  const owned = await readOwnedOrder(query, token);
+  if (!owned) return null;
+  const state = owned.document.status;
   if (typeof state !== "string" || !Object.hasOwn(orderStatuses, state)) {
     return null;
   }
-  return { id: reference, status: orderStatuses[state] };
+  return { id: owned.reference, status: orderStatuses[state] };
+}
+
+// Return only the recorded financial projection, not provider settlement
+// claims, payment exceptions, credentials or delivery details.
+export async function readOwnedPaymentSummary(query: string, token: string) {
+  const owned = await readOwnedOrder(query, token);
+  if (!owned) return null;
+  const { document, reference } = owned;
+  if (document.doc_type !== "invoice" ||
+      (document.currency !== "USD" && document.currency !== "ZIG")) return null;
+  const money = (value: unknown): value is number =>
+    typeof value === "number" && Number.isFinite(value) && value >= 0 &&
+    value <= Number.MAX_SAFE_INTEGER / 100;
+  const total = document.total, paid = document.amount_paid, balance = document.amount_open;
+  if (!money(total) || !money(paid) || !money(balance)) return null;
+  const state = document.status;
+  if (typeof state !== "string" || !Object.hasOwn(orderStatuses, state)) return null;
+  // Do not treat a cancelled/refunded/returned document as an instruction to pay.
+  if (["cancelled", "refunded", "returned"].includes(state)) return null;
+  return { id: reference, currency: document.currency, total, paid, balance,
+    checkedAt: new Date().toISOString() };
 }

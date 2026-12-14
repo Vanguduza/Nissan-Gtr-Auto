@@ -156,6 +156,12 @@ const server = createServer(async (req, res) => {
     if (body.query === "Find a Nissan oil filter") {
       return send({ matches: [{ id: itemId, name: "Assistant candidate title", category: "Filters", fitment: "FITMENT_UNRESOLVED" }] });
     }
+    if (typeof body.query === "string" && body.query.startsWith("Check my payment ")) {
+      return send({ matches: [], accountSupport: "orders",
+        ...(body.query === "Check my payment " + journalId ? { payment: {
+          id: journalId, currency: "USD", total: 19, paid: 9, balance: 10, checkedAt: "2026-12-14T07:00:00Z"
+        } } : {}) });
+    }
     return send({
       matches: [], accountSupport: "orders",
       ...(typeof body.query === "string" && body.query.includes(journalId) ? { order: { id: journalId, status: "Dispatched" } } : {}),
