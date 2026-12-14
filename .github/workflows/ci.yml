@@ -218,6 +218,10 @@ jobs:
           python3 scripts/verify-database-baseline.py \
             --container "${{ steps.db.outputs.container }}" --smoke \
             --logs-dir "${{ runner.temp }}/database-acceptance"
+      - name: Verify service-only storefront index snapshot
+        shell: bash
+        run: |
+          docker exec -i "${{ steps.db.outputs.container }}" psql -U postgres -d postgres -X -v ON_ERROR_STOP=1 -f - < supabase/tests/storefront_embedding_snapshot_smoke.sql
       - name: Qualify generated BI catalogue and composable query engine
         shell: bash
         run: |

@@ -1,16 +1,24 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "01682684cbd64485dba8",
+  "change_id": "f5d440f9325e6ec2c8b1",
   "changed_files": [
-    ".github/workflows/hybrid-waha-archive-custody.yml"
+    ".github/workflows/ci.yml",
+    ".github/workflows/hybrid-waha-regression.yml",
+    "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
+    "supabase/functions/storefront-assistant/indexer.ts",
+    "supabase/functions/storefront-assistant/indexer_test.ts",
+    "supabase/migrations/20261214071000_storefront_embedding_snapshot.sql",
+    "supabase/tests/storefront_embedding_snapshot_smoke.sql"
   ],
-  "diff_sha256": "01682684cbd64485dba80f8771671fd9410b646c9f7c125b5e8b2d497f885ca0",
+  "diff_sha256": "f5d440f9325e6ec2c8b1ac65bf00c14db67242a7d688efb84e80138ddf32dfac",
   "domains": [
-    "ci"
+    "backend",
+    "ci",
+    "documentation"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-13T13:17:38.025810+00:00",
+  "recorded_at_utc": "2026-12-14T07:57:20.627025+00:00",
   "schema_version": 2,
-  "source_parent": "38cc6815abffd9723231ca4032586af08e22ad13"
+  "source_parent": "570d11c366aa1027fe13a15aaea705e54b0b37d8"
 }
