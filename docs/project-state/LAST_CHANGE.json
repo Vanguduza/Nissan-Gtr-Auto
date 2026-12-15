@@ -1,41 +1,16 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "7c5a232c053b2b483666",
+  "change_id": "54c090a8d6476302f362",
   "changed_files": [
-    ".github/workflows/android-apps.yml",
-    ".github/workflows/android-native-16k.yml",
-    "apps/android-customer/core/rpc/src/main/java/co/zw/nissangtr/customer/rpc/FakeRpcClient.kt",
-    "apps/android-customer/core/rpc/src/main/java/co/zw/nissangtr/customer/rpc/RpcClient.kt",
-    "apps/android-customer/core/rpc/src/main/java/co/zw/nissangtr/customer/rpc/RpcNames.kt",
-    "apps/android-customer/core/rpc/src/main/java/co/zw/nissangtr/customer/rpc/SupabaseRpcClient.kt",
-    "apps/android-customer/core/rpc/src/test/java/co/zw/nissangtr/customer/rpc/ChatWriteIdempotencyTest.kt",
-    "apps/android-customer/feature/chat/build.gradle.kts",
-    "apps/android-customer/feature/chat/src/main/java/co/zw/nissangtr/customer/chat/ChatScreen.kt",
-    "apps/android-customer/feature/chat/src/main/java/co/zw/nissangtr/customer/chat/ChatViewModel.kt",
-    "apps/android-management/core/rpc/src/main/java/co/zw/nissangtr/management/rpc/FakeRpcClient.kt",
-    "apps/android-management/core/rpc/src/main/java/co/zw/nissangtr/management/rpc/RpcClient.kt",
-    "apps/android-management/core/rpc/src/main/java/co/zw/nissangtr/management/rpc/RpcNames.kt",
-    "apps/android-management/core/rpc/src/main/java/co/zw/nissangtr/management/rpc/SupabaseRpcClient.kt",
-    "apps/android-management/core/rpc/src/test/java/co/zw/nissangtr/management/rpc/ChatWriteIdempotencyTest.kt",
-    "apps/android-management/feature/chat/build.gradle.kts",
-    "apps/android-management/feature/chat/src/main/java/co/zw/nissangtr/management/chat/ChatScreen.kt",
-    "apps/android-management/feature/chat/src/main/java/co/zw/nissangtr/management/chat/ChatViewModel.kt",
-    "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
-    "packages/android-chat-recovery/src/androidTest/kotlin/co/zw/nissangtr/chat/recovery/ProtectedPendingChatStoreTest.kt",
-    "packages/android-chat-recovery/src/main/kotlin/co/zw/nissangtr/chat/recovery/PendingChatStore.kt",
-    "packages/android-chat-recovery/src/test/kotlin/co/zw/nissangtr/chat/recovery/PendingChatStoreTest.kt"
+    "apps/android-management/feature/chat/build.gradle.kts"
   ],
-  "diff_sha256": "7c5a232c053b2b48366692c20223e3f0fbf2a11f6d3b5213befee7a5bbdc2f7d",
+  "diff_sha256": "54c090a8d6476302f362fba15f16081cac28fe247fcf807984893c33efe54532",
   "domains": [
-    "ci",
-    "customer-android",
-    "documentation",
-    "management-android",
-    "repository"
+    "management-android"
   ],
-  "intent": "Shared protected Android chat retry metadata with exact status recovery and emulator regression",
-  "recorded_at_utc": "2026-12-15T05:26:44.527006+00:00",
+  "intent": "Align management chat compile SDK with existing PowerSync API 36 dependency for actual emulator qualification",
+  "recorded_at_utc": "2026-12-15T08:00:30.590627+00:00",
   "schema_version": 2,
-  "source_parent": "e0239d5d49080d59c5e1ac26db176e2bca1c6ae2"
+  "source_parent": "772f0fc417ba2ae81227b2e010bd4f0e27d2eb9c"
 }
