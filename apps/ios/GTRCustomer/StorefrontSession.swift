@@ -41,6 +41,16 @@ final class StorefrontSession: ObservableObject {
 
     var requiresSignIn: Bool { !usesFake && !isSignedIn }
 
+    // Namespace hint for protected retry metadata only; authorization remains
+    // with the server's authenticated request and exact thread checks.
+    var chatRetryActor: UUID? {
+        guard isSignedIn else { return nil }
+        if usesFake { return UUID(uuidString: "00000000-0000-4000-8000-000000000001") }
+        guard let record = authCoordinator?.currentRecord else { return nil }
+        return AuthTokenRecord.jwtSubject(record.accessToken)
+    }
+
+
     var preferredColorScheme: ColorScheme? {
         switch themeMode {
         case .system: return nil

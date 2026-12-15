@@ -2,6 +2,9 @@ import Foundation
 #if canImport(Security)
 import Security
 #endif
+#if canImport(CryptoKit)
+import CryptoKit
+#endif
 
 /// Credentials are stored together so refresh-token rotation is atomic.
 public struct AuthTokenRecord: Codable, Sendable, Equatable {
@@ -28,6 +31,18 @@ public struct AuthTokenRecord: Codable, Sendable, Equatable {
               let expiry = json["exp"] as? TimeInterval, expiry.isFinite
         else { return nil }
         return Date(timeIntervalSince1970: expiry)
+    }
+
+    /// Local storage partition hint only. The server verifies the actual JWT.
+    public static func jwtSubject(_ token: String) -> UUID? {
+        let parts = token.split(separator: ".")
+        guard parts.count == 3 else { return nil }
+        var payload = String(parts[1]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        payload += String(repeating: "=", count: (4 - payload.count % 4) % 4)
+        guard let data = Data(base64Encoded: payload),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let sub = json["sub"] as? String else { return nil }
+        return UUID(uuidString: sub)
     }
 
     public func needsRefresh(at now: Date = Date(), leeway: TimeInterval = 60) -> Bool {
@@ -179,4 +194,62 @@ public enum AuthTokenStore {
     public static func load() throws -> AuthTokenRecord? { try SecureAuthSessionPersistence().load() }
     public static func save(_ record: AuthTokenRecord) throws { try SecureAuthSessionPersistence().save(record) }
     public static func clear() throws { try SecureAuthSessionPersistence().clear() }
+}
+
+// No message plaintext is persisted. This is an exact-retry fingerprint, not
+// an authentication credential or a replacement for the server ownership fence.
+public struct PendingChatWrite: Codable, Equatable, Sendable {
+    public let requestId: UUID
+    public let fingerprint: String
+
+    public init(requestId: UUID, body: String) throws {
+        self.requestId = requestId
+        #if canImport(CryptoKit)
+        let bytes = Data((requestId.uuidString.lowercased() + "\u{0}" + body.trimmingCharacters(in: .whitespacesAndNewlines)).utf8)
+        self.fingerprint = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        #else
+        throw AuthStorageError.unsupportedPlatform
+        #endif
+    }
+
+    fileprivate var valid: Bool {
+        fingerprint.utf8.count == 64 && fingerprint.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+    }
+
+    public func matches(_ body: String) throws -> Bool {
+        try PendingChatWrite(requestId: requestId, body: body).fingerprint == fingerprint
+    }
+}
+
+public struct SecurePendingChatWritePersistence {
+    private let storage: any AuthCredentialStorage
+
+    public init(actor: UUID, thread: UUID) {
+        storage = KeychainAuthCredentialStorage(
+            service: "co.zw.nissangtr.customer.chat.pending.v1",
+            account: actor.uuidString.lowercased() + ":" + thread.uuidString.lowercased()
+        )
+    }
+
+    public init(storage: any AuthCredentialStorage) { self.storage = storage }
+
+    public func load() throws -> PendingChatWrite? {
+        guard let data = try storage.read() else { return nil }
+        guard let attempt = try? JSONDecoder().decode(PendingChatWrite.self, from: data), attempt.valid else {
+            throw AuthStorageError.invalidRecord
+        }
+        return attempt
+    }
+
+    public func save(_ attempt: PendingChatWrite) throws {
+        guard attempt.valid else { throw AuthStorageError.invalidRecord }
+        if let existing = try load(), existing != attempt { throw AuthStorageError.invalidRecord }
+        try storage.write(JSONEncoder().encode(attempt))
+    }
+
+    public func clear(requestId: UUID) throws {
+        guard let existing = try load() else { return }
+        guard existing.requestId == requestId else { throw AuthStorageError.invalidRecord }
+        try storage.delete()
+    }
 }

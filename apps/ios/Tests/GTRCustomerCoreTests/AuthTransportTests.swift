@@ -142,6 +142,33 @@ final class AuthTransportTests: XCTestCase {
     }
 
     @MainActor
+    func testChatWriteStatusUsesExactScopeWithoutResendingMessage() async throws {
+        let thread = UUID()
+        let retry = UUID()
+        let message = UUID()
+        var calls = 0
+        AuthURLProtocol.handler = { request in
+            calls += 1
+            XCTAssertEqual(request.url?.path, "/rest/v1/rpc/get_gtr_chat_write_status")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer customer-fixture")
+            let payload = try AuthURLProtocol.bodyData(from: request)
+            let body = try XCTUnwrap(try JSONSerialization.jsonObject(with: payload) as? [String: String])
+            XCTAssertEqual(body.keys.sorted(), ["p_request_id", "p_thread_id"])
+            XCTAssertEqual(body["p_thread_id"]?.lowercased(), thread.uuidString.lowercased())
+            XCTAssertEqual(body["p_request_id"]?.lowercased(), retry.uuidString.lowercased())
+            return calls == 1 ? (200, try JSONEncoder().encode(message)) : (200, Data("null".utf8))
+        }
+        let client = try PostgrestClient(supabaseURL: "https://example.test", anonKey: "anon",
+            accessToken: "customer-fixture", session: session())
+        let api = LiveStorefrontApi(client: client)
+        let confirmed = try await api.chatWriteStatus(threadId: thread, requestId: retry)
+        let unknown = try await api.chatWriteStatus(threadId: thread, requestId: retry)
+        XCTAssertEqual(confirmed, message)
+        XCTAssertNil(unknown)
+        XCTAssertEqual(calls, 2)
+    }
+
+    @MainActor
     func testLinkedWhatsAppHistoryUsesCustomerBearerAndBoundedRpc() async throws {
         AuthURLProtocol.handler = { request in
             XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer customer-fixture")

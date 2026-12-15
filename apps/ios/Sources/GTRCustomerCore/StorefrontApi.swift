@@ -106,6 +106,8 @@ public protocol StorefrontApi: AnyObject {
 
     func postChatMessage(threadId: UUID, body: String, requestId: UUID) async throws -> UUID
 
+    func chatWriteStatus(threadId: UUID, requestId: UUID) async throws -> UUID?
+
     func markChatThreadRead(threadId: UUID) async throws
 
     func chatUnreadCount(threadId: UUID?) async throws -> Int
@@ -695,6 +697,11 @@ public final class FakeStorefrontApi: StorefrontApi {
         chatWriteRequests[requestId] = messages.last
         threads[idx].lastMessageAt = now
         return id
+    }
+
+    public func chatWriteStatus(threadId: UUID, requestId: UUID) async throws -> UUID? {
+        guard let prior = chatWriteRequests[requestId], prior.threadId == threadId else { return nil }
+        return prior.id
     }
 
     public func markChatThreadRead(threadId: UUID) async throws {

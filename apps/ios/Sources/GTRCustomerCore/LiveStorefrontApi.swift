@@ -27,6 +27,7 @@ public final class LiveStorefrontApi: StorefrontApi {
         public static let createEcocashIntent = "create_customer_ecocash_intent"
         public static let startChatThread = "start_chat_thread"
         public static let postChatMessage = "post_gtr_chat_message"
+        public static let chatWriteStatus = "get_gtr_chat_write_status"
         public static let markChatThreadRead = "mark_chat_thread_read"
         public static let chatUnreadCount = "chat_unread_count"
         public static let getMyWhatsAppLink = "get_my_gtr_waha_customer_link"
@@ -564,6 +565,13 @@ public final class LiveStorefrontApi: StorefrontApi {
                 "p_request_id": JSONValue.uuid(requestId),
             ]
         )
+    }
+
+    public func chatWriteStatus(threadId: UUID, requestId: UUID) async throws -> UUID? {
+        let data = try await client.rpc(RpcName.chatWriteStatus, body: [
+            "p_thread_id": JSONValue.uuid(threadId), "p_request_id": JSONValue.uuid(requestId),
+        ])
+        return try JSONDecoder().decode(UUID?.self, from: data)
     }
 
     public func markChatThreadRead(threadId: UUID) async throws {

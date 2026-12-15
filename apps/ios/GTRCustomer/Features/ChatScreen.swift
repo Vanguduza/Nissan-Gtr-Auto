@@ -308,7 +308,9 @@ struct ChatThreadScreen: View {
     @State private var status: String?
     @State private var pollHint: String?
     @State private var sendBusy = false
-    @State private var pendingWrite: (thread: UUID, body: String, requestId: UUID)?
+    @State private var pendingWrite: PendingChatWrite?
+    @State private var retryActor: UUID?
+    @State private var retryReady = false
     @State private var failureStreak = 0
     /// Serializes poll/load so `.task` sleep + foreground resume cannot overlap.
     @State private var refreshGate = false
@@ -349,6 +351,20 @@ struct ChatThreadScreen: View {
                 }
             }
 
+            if pendingWrite != nil && retryActor == session.chatRetryActor {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Previous send is unconfirmed. Check its status or retry the exact original message.")
+                        .font(.footnote)
+                    Button("Check previous send") { Task { await checkPendingWrite() } }
+                    Button("Forget retry information", role: .destructive) { forgetPendingWrite() }
+                    Text("Forgetting retry information does not cancel a message already sent.")
+                        .font(.caption2)
+                }
+                .disabled(sendBusy || !retryReady)
+                .padding(.horizontal)
+                .padding(.vertical, 4)
+            }
+
             if thread?.status == .closed {
                 Text("Thread closed")
                     .font(.footnote)
@@ -366,7 +382,7 @@ struct ChatThreadScreen: View {
                     } label: {
                         Image(systemName: "paperplane.fill")
                     }
-                    .disabled(sendBusy || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(sendBusy || !retryReady || retryActor != session.chatRetryActor || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 .padding()
                 .background(.bar)
@@ -388,7 +404,26 @@ struct ChatThreadScreen: View {
         .navigationTitle("Thread")
         .navigationBarTitleDisplayMode(.inline)
         // One `.task`-owned loop; cancelled on disappear — no second Timer.
-        .task {
+        .task(id: session.chatRetryActor) {
+            let actor = session.chatRetryActor
+            if retryActor != actor {
+                messages = []
+                thread = nil
+                draft = ""
+                status = nil
+                pendingWrite = nil
+            }
+            retryActor = actor
+            retryReady = false
+            guard let actor else { return }
+            do {
+                if !session.usesFake {
+                    pendingWrite = try SecurePendingChatWritePersistence(actor: actor, thread: threadId).load()
+                }
+                retryReady = true
+            } catch {
+                status = "Protected retry information is unavailable. Unlock your device and reopen the thread."
+            }
             await load()
             await pollLoop()
         }
@@ -421,26 +456,78 @@ struct ChatThreadScreen: View {
 
     private func send() async {
         let body = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !body.isEmpty, !sendBusy else { return }
-        if pendingWrite?.thread != threadId || pendingWrite?.body != body {
-            pendingWrite = (threadId, body, UUID())
-        }
-        guard let attempt = pendingWrite else { return }
+        guard !body.isEmpty, !sendBusy, retryReady, thread?.status != .closed,
+              let actor = session.chatRetryActor, actor == retryActor else { return }
+        let storage = SecurePendingChatWritePersistence(actor: actor, thread: threadId)
+        let useStorage = !session.usesFake
         sendBusy = true
         defer { sendBusy = false }
         do {
+            let attempt: PendingChatWrite
+            if let previous = pendingWrite {
+                guard try previous.matches(body) else {
+                    status = "This differs from your previous unconfirmed message. Check its status or forget the retry."
+                    return
+                }
+                attempt = previous
+            } else {
+                attempt = try PendingChatWrite(requestId: UUID(), body: body)
+            }
+            if useStorage { try storage.save(attempt) }
+            pendingWrite = attempt
+            guard session.chatRetryActor == actor else { return }
             _ = try await session.api.postChatMessage(threadId: threadId, body: body, requestId: attempt.requestId)
+            if useStorage { try storage.clear(requestId: attempt.requestId) }
+            guard session.chatRetryActor == actor, retryActor == actor else { return }
             pendingWrite = nil
             if draft.trimmingCharacters(in: .whitespacesAndNewlines) == body { draft = "" }
-            // Bypass refreshGate so an in-flight poll cannot drop the post-send reload.
-            messages = try await session.api.listChatMessages(threadId: threadId)
-            let all = try await session.api.listChatThreads()
-            thread = all.first { $0.id == threadId }
-            failureStreak = 0
-            pollHint = nil
-            status = nil
+            status = "Message confirmed."
+            await load()
         } catch {
-            status = error.localizedDescription
+            if session.chatRetryActor == actor, retryActor == actor {
+                status = "Message status unavailable. Retry information is retained if saved."
+            }
+        }
+    }
+
+    private func checkPendingWrite() async {
+        guard !sendBusy, retryReady, let attempt = pendingWrite,
+              let actor = session.chatRetryActor, actor == retryActor else { return }
+        let useStorage = !session.usesFake
+        sendBusy = true
+        defer { sendBusy = false }
+        do {
+            let committed = try await session.api.chatWriteStatus(threadId: threadId, requestId: attempt.requestId)
+            if committed != nil, useStorage {
+                try SecurePendingChatWritePersistence(actor: actor, thread: threadId).clear(requestId: attempt.requestId)
+            }
+            guard session.chatRetryActor == actor, retryActor == actor else { return }
+            if committed != nil {
+                pendingWrite = nil
+                draft = ""
+                status = "Previous message confirmed."
+                await load()
+            } else {
+                status = "No committed message was confirmed. Retry the exact original message."
+            }
+        } catch {
+            if session.chatRetryActor == actor, retryActor == actor {
+                status = "Unable to check the previous message. Retry information retained."
+            }
+        }
+    }
+
+    private func forgetPendingWrite() {
+        guard !sendBusy, retryReady, let attempt = pendingWrite,
+              let actor = session.chatRetryActor, actor == retryActor else { return }
+        do {
+            if !session.usesFake {
+                try SecurePendingChatWritePersistence(actor: actor, thread: threadId).clear(requestId: attempt.requestId)
+            }
+            pendingWrite = nil
+            status = "Retry information forgotten. This does not cancel any message already sent."
+        } catch {
+            status = "Unable to clear protected retry information."
         }
     }
 
@@ -459,12 +546,13 @@ struct ChatThreadScreen: View {
     }
 
     private func pollOnce(markReadOnChange: Bool, forceMarkRead: Bool) async {
-        guard !refreshGate else { return }
+        guard !refreshGate, let actor = session.chatRetryActor, actor == retryActor else { return }
         refreshGate = true
         defer { refreshGate = false }
 
         do {
             let next = try await session.api.listChatMessages(threadId: threadId)
+            guard !Task.isCancelled, session.chatRetryActor == actor, retryActor == actor else { return }
             let changed = next.map(\.id) != messages.map(\.id)
             if changed {
                 messages = next
@@ -473,6 +561,7 @@ struct ChatThreadScreen: View {
                 try? await session.api.markChatThreadRead(threadId: threadId)
             }
             let all = try await session.api.listChatThreads()
+            guard !Task.isCancelled, session.chatRetryActor == actor, retryActor == actor else { return }
             thread = all.first { $0.id == threadId }
             failureStreak = 0
             pollHint = nil
@@ -480,6 +569,7 @@ struct ChatThreadScreen: View {
                 status = nil
             }
         } catch {
+            guard !Task.isCancelled, session.chatRetryActor == actor, retryActor == actor else { return }
             failureStreak = min(failureStreak + 1, 8)
             let secs = Int(currentPollSeconds().rounded())
             pollHint = "Update delayed — retrying in ~\(secs)s"
