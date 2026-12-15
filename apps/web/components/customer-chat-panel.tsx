@@ -185,22 +185,29 @@ export function CustomerChatPanel({ wahaLinkEnabled = false }: { wahaLinkEnabled
     await openThread(res.data);
   }
 
-  async function onSend(body: string) {
+  async function onSend(body: string, requestId: string): Promise<boolean> {
     const selection = selectionRef.current;
-    if (!selection || selection.id !== selectedId || status.kind !== "ready") return;
+    if (!selection || selection.id !== selectedId || status.kind !== "ready") return false;
     const client = createWebClient();
-    if (!client) return;
+    if (!client) return false;
     setSendBusy(true);
     setError(null);
-    const res = await postChatMessage(client, selection.id, body);
-    setSendBusy(false);
-    if (!res.ok) {
-      if (selectionRef.current === selection) setError(res.error);
-      return;
+    try {
+      const res = await postChatMessage(client, selection.id, body, requestId);
+      if (!res.ok) {
+        if (selectionRef.current === selection) setError(res.error);
+        return false;
+      }
+      const list = await listThreadMessages(client, selection.id);
+      if (list.ok && selectionRef.current === selection) setMessages(list.data);
+      await refreshThreads(status.userId);
+      return true;
+    } catch {
+      if (selectionRef.current === selection) setError("Message status unavailable. Retry the same message to check delivery.");
+      return false;
+    } finally {
+      setSendBusy(false);
     }
-    const list = await listThreadMessages(client, selection.id);
-    if (list.ok && selectionRef.current === selection) setMessages(list.data);
-    await refreshThreads(status.userId);
   }
 
   if (status.kind === "loading") {

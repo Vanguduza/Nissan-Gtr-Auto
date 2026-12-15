@@ -1,18 +1,29 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "4ecd132dfe50b02a4382",
+  "change_id": "a527a2a482ba3d24d871",
   "changed_files": [
+    "apps/web/components/chat-composer.tsx",
+    "apps/web/components/customer-chat-panel.tsx",
+    "apps/web/components/staff-chat-panel.tsx",
+    "apps/web/lib/chat.ts",
     "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
-    "supabase/tests/paynow_partial_balance_smoke.sql"
+    "packages/supabase-client/src/database.types.ts",
+    "scripts/verify-database-baseline.py",
+    "supabase/migrations/20261215050000_gtr_chat_idempotent_write.sql",
+    "supabase/tests/gtr_chat_idempotent_write_smoke.sql",
+    "tests/staff/backend-fixture.mjs",
+    "tests/staff/staff-reconciliation.spec.ts"
   ],
-  "diff_sha256": "4ecd132dfe50b02a4382b145739895cb3a68f1caebe70a62602f6cfb454b9e8a",
+  "diff_sha256": "a527a2a482ba3d24d871731254b654bcd1c0cc6563d714db82b52bd5588e2714",
   "domains": [
     "backend",
-    "documentation"
+    "documentation",
+    "repository",
+    "web"
   ],
-  "intent": "Verify recorded customer payment values against real migrated partial settlement fixture",
-  "recorded_at_utc": "2026-12-14T08:05:38.872781+00:00",
+  "intent": "Idempotent first-party chat writes and retry-safe website composer",
+  "recorded_at_utc": "2026-12-15T04:50:26.509374+00:00",
   "schema_version": 2,
-  "source_parent": "afbf68f23898b48e17dc72db6b10bb4c085c3bbc"
+  "source_parent": "edcbebe507a10df8d52987688f036a722dcbedc3"
 }

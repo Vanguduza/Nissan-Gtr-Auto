@@ -533,3 +533,27 @@ test("staff thread switches isolate drafts and ignore delayed history from anoth
     releasePrevious();
   }
 });
+
+
+test("staff chat retains the same request ID when an accepted write loses its response", async ({ page }) => {
+  await login(page, "admin", "/staff/chat");
+  const inbox = page.locator("#staff-live-thread");
+  await inbox.getByRole("button", { name: /Earlier website parts request/ }).click();
+  await expect(inbox.getByText("Previous verified website enquiry.", { exact: true })).toBeVisible();
+  const composer = inbox.getByRole("textbox", { name: "Message", exact: true });
+  const send = inbox.getByRole("button", { name: "Send", exact: true });
+  const body = "Retry-safe staff response";
+  await composer.fill(body);
+  await send.click();
+  await expect(send).toBeEnabled();
+  await expect(composer).toHaveValue(body);
+  await send.click();
+  await expect(composer).toHaveValue("");
+  await expect(inbox.getByText(body, { exact: true })).toHaveCount(1);
+  const result = await fixtureState(page);
+  const calls = result.calls.filter((call: { name: string }) => call.name === "post_gtr_chat_message");
+  expect(calls).toHaveLength(2);
+  expect(calls[0].args.p_request_id).toMatch(/^[0-9a-f-]{36}$/);
+  expect(calls[1].args).toEqual(calls[0].args);
+  expect(result.chatWrites).toHaveLength(1);
+});

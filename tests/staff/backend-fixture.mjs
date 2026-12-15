@@ -27,7 +27,7 @@ const users = ["admin", "finance", "hr", "warehouse", "customer", "empty"].map((
 }));
 const state = new Map();
 function fresh(user) {
-  return { calls: [], wahaOwner: null, wahaOwnershipVersion: 1, wahaApprovedText: null, wahaReplyQueued: false, wahaUncertaintyReviewed: false, wahaAutomaticHelp: false, wahaReceiptPreference: false, wahaLink: null, biWorkspace:[], biMonitors:[], phone: "+263771000001", address: "1 Synthetic Road", photo: null,
+  return { calls: [], chatWrites: [], wahaOwner: null, wahaOwnershipVersion: 1, wahaApprovedText: null, wahaReplyQueued: false, wahaUncertaintyReviewed: false, wahaAutomaticHelp: false, wahaReceiptPreference: false, wahaLink: null, biWorkspace:[], biMonitors:[], phone: "+263771000001", address: "1 Synthetic Road", photo: null,
     funded: false, carousel: [], product: { stock_item_id: itemId, oem_part_number: "FIXTURE-OEM-1", catalog_title: "Nissan service filter", unit_price: 12.5, currency: "USD", qty_saleable: 5, discount_kind: "none", discount_value: 0, discount_description: null, primary_image_path: null, image_count: 0, pin_featured: false, pin_movers: false, pin_newest: false, pin_sort: 0 },
     schedules: user.name === "empty" ? [] : [{ id: scheduleId, pay_frequency: "monthly", cron_expr: "0 6 25 * *", last_run_at: null, next_run_at: "2026-12-25T06:00:00Z", is_active: true, cash_account_code: "1100", currency: "USD", default_exchange_rate: 1, auto_fund: true }],
   };
@@ -210,8 +210,9 @@ const server = createServer(async (req, res) => {
       id: "80000000-0000-4000-8000-000000000027", thread_id: otherChatThreadId,
       body: "Second customer's conversation.",
     }];
-    return send(messages.filter((row) => requested === "eq." + row.thread_id)
-      .map((row) => ({ ...row, sender_kind: "customer", created_at: "2026-12-11T07:30:00Z" })));
+    return send([...messages.map((row) => ({ ...row, sender_kind: "customer", created_at: "2026-12-11T07:30:00Z" })),
+      ...state.get(user.email).chatWrites.map(({ requestId, ...row }) => row)]
+      .filter((row) => requested === "eq." + row.thread_id));
   }
   if (url.pathname.startsWith("/rest/v1/rpc/")) {
     const fn = url.pathname.split("/").pop();
@@ -220,6 +221,14 @@ const server = createServer(async (req, res) => {
     const s = state.get(user.email);
     s.calls.push({ name: fn, args: body });
     if (fn === "chat_unread_count") return send(0);
+    if (fn === "post_gtr_chat_message") {
+      if (user.name !== "admin" || body.p_thread_id !== linkedThreadId) return send(null);
+      const prior = s.chatWrites.find(row => row.requestId === body.p_request_id);
+      if (prior) return send(prior.body === body.p_body && prior.thread_id === body.p_thread_id ? prior.id : null);
+      s.chatWrites.push({requestId:body.p_request_id,id:"80000000-0000-4000-8000-000000000029",
+        thread_id:body.p_thread_id,body:body.p_body,sender_kind:"staff",sender_user_id:user.id,created_at:"2026-12-15T05:00:00Z"});
+      return send({message:"Synthetic lost response after accepted write"},503);
+    }
     if (fn === "list_gtr_thread_quotation_candidates") {
       if (user.name !== "admin" || body.p_thread_id !== linkedThreadId) return send([]);
       return send([{ id: "c0000000-0000-4000-8000-000000000021", number: "QT-FIXTURE-21", status: "issued", linked: Boolean(s.threadQuoteLinked) }]);

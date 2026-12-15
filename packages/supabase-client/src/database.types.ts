@@ -16093,6 +16093,10 @@ export type Database = {
         Args: { p_body: string; p_thread_id: string }
         Returns: string
       }
+      post_gtr_chat_message: {
+        Args: { p_body: string; p_request_id: string; p_thread_id: string }
+        Returns: string | null
+      }
       post_customer_return_credit_note: {
         Args: { p_invoice_id: string; p_lines: Json }
         Returns: string

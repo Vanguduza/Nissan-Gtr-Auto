@@ -39,6 +39,7 @@ CRITICAL_SMOKES = (
     "customer_garage_identity_smoke.sql",
     "storefront_assistant_quota_smoke.sql",
     "support_cart_authority_smoke.sql",
+    "gtr_chat_idempotent_write_smoke.sql",
     "storefront_growth_smoke.sql",
     "storefront_product_content_smoke.sql",
     "storefront_alert_delivery_smoke.sql",
