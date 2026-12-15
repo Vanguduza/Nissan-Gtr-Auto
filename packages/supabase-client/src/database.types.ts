@@ -12678,6 +12678,10 @@ export type Database = {
         }
         Returns: Database["public"]["Functions"]["list_gtr_waha_support_conversations"]["Returns"]
       }
+      get_gtr_chat_write_status: {
+        Args: { p_request_id: string; p_thread_id: string }
+        Returns: string | null
+      }
       get_gtr_waha_staff_queue_health: {
         Args: Record<PropertyKey, never>
         Returns: {

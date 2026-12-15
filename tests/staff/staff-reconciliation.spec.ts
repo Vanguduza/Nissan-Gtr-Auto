@@ -557,3 +557,33 @@ test("staff chat retains the same request ID when an accepted write loses its re
   expect(calls[1].args).toEqual(calls[0].args);
   expect(result.chatWrites).toHaveLength(1);
 });
+
+test("staff chat recovers an accepted send after reload without resending private text", async ({ page }) => {
+  await login(page, "admin", "/staff/chat");
+  const inbox = page.locator("#staff-live-thread");
+  await inbox.getByRole("button", { name: /Earlier website parts request/ }).click();
+  await expect(inbox.getByText("Previous verified website enquiry.", { exact: true })).toBeVisible();
+  const body = "Private reload recovery fixture";
+  await inbox.getByRole("textbox", { name: "Message", exact: true }).fill(body);
+  await inbox.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(inbox.getByRole("button", { name: "Check previous send" })).toBeEnabled();
+  const saved = await page.evaluate(() => Object.keys(sessionStorage)
+    .filter(key => key.startsWith("gtr.chat.pending.v1:"))
+    .map(key => sessionStorage.getItem(key)));
+  expect(saved).toHaveLength(1);
+  expect(saved[0]).not.toContain(body);
+  await page.reload();
+  await inbox.getByRole("button", { name: /Earlier website parts request/ }).click();
+  await expect(inbox.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("");
+  await inbox.getByRole("textbox", { name: "Message", exact: true }).fill("Different body");
+  await inbox.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(inbox.getByText(/This differs from your previous unconfirmed message/)).toBeVisible();
+  await inbox.getByRole("button", { name: "Check previous send" }).click();
+  await expect(inbox.getByText("Previous message confirmed.", { exact: true })).toBeVisible();
+  await expect(inbox.getByText(body, { exact: true })).toHaveCount(1);
+  const result = await fixtureState(page);
+  expect(result.calls.filter((call: { name: string }) => call.name === "post_gtr_chat_message")).toHaveLength(1);
+  expect(result.calls.filter((call: { name: string }) => call.name === "get_gtr_chat_write_status")).toHaveLength(1);
+  expect(result.chatWrites).toHaveLength(1);
+  expect(await page.evaluate(() => Object.keys(sessionStorage).filter(key => key.startsWith("gtr.chat.pending.v1:")).length)).toBe(0);
+});

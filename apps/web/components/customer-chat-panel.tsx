@@ -11,6 +11,7 @@ import accountStyles from "@/components/account.module.css";
 import {
   chatMessagesInsertChannel,
   fetchChatUnreadCount,
+  getChatWriteStatus,
   listCustomerThreads,
   listThreadMessages,
   markChatThreadRead,
@@ -193,6 +194,8 @@ export function CustomerChatPanel({ wahaLinkEnabled = false }: { wahaLinkEnabled
     setSendBusy(true);
     setError(null);
     try {
+      const { data } = await client.auth.getSession();
+      if (data.session?.user.id !== status.userId || selectionRef.current !== selection) return false;
       const res = await postChatMessage(client, selection.id, body, requestId);
       if (!res.ok) {
         if (selectionRef.current === selection) setError(res.error);
@@ -208,6 +211,24 @@ export function CustomerChatPanel({ wahaLinkEnabled = false }: { wahaLinkEnabled
     } finally {
       setSendBusy(false);
     }
+  }
+
+  async function onCheck(requestId: string): Promise<"sent" | "unknown" | "unavailable"> {
+    const selection = selectionRef.current;
+    if (!selection || selection.id !== selectedId || status.kind !== "ready") return "unavailable";
+    const client = createWebClient();
+    if (!client) return "unavailable";
+    const { data } = await client.auth.getSession();
+    if (data.session?.user.id !== status.userId || selectionRef.current !== selection) return "unavailable";
+    const result = await getChatWriteStatus(client, selection.id, requestId);
+    if (!result.ok) return "unavailable";
+    if (!result.data) return "unknown";
+    if (selectionRef.current === selection) {
+      setError(null);
+      const list = await listThreadMessages(client, selection.id).catch(() => null);
+      if (list?.ok && selectionRef.current === selection) setMessages(list.data);
+    }
+    return "sent";
   }
 
   if (status.kind === "loading") {
@@ -322,10 +343,13 @@ export function CustomerChatPanel({ wahaLinkEnabled = false }: { wahaLinkEnabled
               />
               <div ref={bubblesEnd} />
               <ChatComposer
-                key={selected.id}
+                key={status.userId + ":" + selected.id}
+                actorId={status.userId}
+                threadId={selected.id}
                 disabled={closed}
                 busy={sendBusy}
                 onSend={onSend}
+                onCheck={onCheck}
                 placeholder={
                   closed ? "Thread closed" : "Message the counter…"
                 }

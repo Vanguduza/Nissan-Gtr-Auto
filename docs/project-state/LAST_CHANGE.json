@@ -1,16 +1,31 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "71962b4961866dc053c6",
+  "change_id": "da0ffc2e73dc7cf4df4b",
   "changed_files": [
-    "apps/ios/Tests/GTRCustomerCoreTests/AuthTransportTests.swift"
+    "apps/web/components/chat-composer.tsx",
+    "apps/web/components/chat.module.css",
+    "apps/web/components/customer-chat-panel.tsx",
+    "apps/web/components/staff-chat-panel.tsx",
+    "apps/web/lib/chat-pending.ts",
+    "apps/web/lib/chat.ts",
+    "apps/web/tests/chat-pending.test.ts",
+    "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
+    "packages/supabase-client/src/database.types.ts",
+    "supabase/migrations/20261215053000_gtr_chat_write_status.sql",
+    "supabase/tests/gtr_chat_idempotent_write_smoke.sql",
+    "tests/staff/backend-fixture.mjs",
+    "tests/staff/staff-reconciliation.spec.ts"
   ],
-  "diff_sha256": "71962b4961866dc053c691419352dd731dc18410169d4a4b132d830f67d295dc",
+  "diff_sha256": "da0ffc2e73dc7cf4df4beb58dee0afce3c270ae665bf4a82e6d24765a0fe40e2",
   "domains": [
-    "ios"
+    "backend",
+    "documentation",
+    "repository",
+    "web"
   ],
-  "intent": "Restore MainActor isolation for existing linked WhatsApp transport test",
-  "recorded_at_utc": "2026-12-15T05:11:52.507131+00:00",
+  "intent": "Recover uncertain first-party chat writes by exact sender request after browser reload",
+  "recorded_at_utc": "2026-12-15T05:16:05.919771+00:00",
   "schema_version": 2,
-  "source_parent": "7fb218e995a692d7ae881663219439d728c92ba1"
+  "source_parent": "84ce0ae666ca627ee86a615525d4801cde293cb7"
 }

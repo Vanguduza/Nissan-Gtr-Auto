@@ -14,6 +14,7 @@ import {
   claimChatThread,
   closeChatThread,
   fetchChatUnreadCount,
+  getChatWriteStatus,
   listStaffThreads,
   listThreadMessages,
   markChatThreadRead,
@@ -209,6 +210,8 @@ export function StaffChatPanel({ initialThread }: { initialThread?: string }) {
     setSendBusy(true);
     setError(null);
     try {
+      const { data } = await client.auth.getSession();
+      if (data.session?.user.id !== userId || selectionRef.current !== selection) return false;
       const res = await postChatMessage(client, selection.id, body, requestId);
       if (!res.ok) {
         if (selectionRef.current === selection) setError(res.error);
@@ -224,6 +227,24 @@ export function StaffChatPanel({ initialThread }: { initialThread?: string }) {
     } finally {
       setSendBusy(false);
     }
+  }
+
+  async function onCheck(requestId: string): Promise<"sent" | "unknown" | "unavailable"> {
+    const selection = selectionRef.current;
+    if (!selection || selection.id !== selectedId || !userId) return "unavailable";
+    const client = createWebClient();
+    if (!client) return "unavailable";
+    const { data } = await client.auth.getSession();
+    if (data.session?.user.id !== userId || selectionRef.current !== selection) return "unavailable";
+    const result = await getChatWriteStatus(client, selection.id, requestId);
+    if (!result.ok) return "unavailable";
+    if (!result.data) return "unknown";
+    if (selectionRef.current === selection) {
+      setError(null);
+      const list = await listThreadMessages(client, selection.id).catch(() => null);
+      if (list?.ok && selectionRef.current === selection) setMessages(list.data);
+    }
+    return "sent";
   }
 
   if (!ctx) {
@@ -327,10 +348,13 @@ export function StaffChatPanel({ initialThread }: { initialThread?: string }) {
               />
               <div ref={bubblesEnd} />
               <ChatComposer
-                key={selected.id}
+                key={userId + ":" + selected.id}
+                actorId={userId}
+                threadId={selected.id}
                 disabled={closed}
                 busy={sendBusy}
                 onSend={onSend}
+                onCheck={onCheck}
                 placeholder={
                   closed ? "Thread closed" : "Reply to customer…"
                 }

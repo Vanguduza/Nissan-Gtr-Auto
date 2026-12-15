@@ -280,11 +280,21 @@
 
 .composer {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.45rem;
   padding: 0.65rem 0.75rem;
   border-top: 1px solid rgba(18, 21, 28, 0.1);
   background: #fff;
 }
+
+.retryNotice {
+  flex: 0 0 100%;
+  min-width: 0;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.retryNotice p { margin: 0 0 0.4rem; }
+.retryNotice button { margin: 0 0.5rem 0.3rem 0; }
 
 .composerInput {
   flex: 1;

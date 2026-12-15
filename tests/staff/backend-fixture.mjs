@@ -221,6 +221,11 @@ const server = createServer(async (req, res) => {
     const s = state.get(user.email);
     s.calls.push({ name: fn, args: body });
     if (fn === "chat_unread_count") return send(0);
+    if (fn === "get_gtr_chat_write_status") {
+      if (user.name !== "admin" || body.p_thread_id !== linkedThreadId) return send(null);
+      const prior = s.chatWrites.find(row => row.requestId === body.p_request_id && row.thread_id === body.p_thread_id);
+      return send(prior?.id ?? null);
+    }
     if (fn === "post_gtr_chat_message") {
       if (user.name !== "admin" || body.p_thread_id !== linkedThreadId) return send(null);
       const prior = s.chatWrites.find(row => row.requestId === body.p_request_id);

@@ -140,6 +140,20 @@ export async function postChatMessage(
   return { ok: true, data };
 }
 
+export async function getChatWriteStatus(
+  client: SupabaseClient,
+  threadId: string,
+  requestId: string,
+): Promise<StorefrontResult<string | null>> {
+  const { data, error } = await client.rpc("get_gtr_chat_write_status", {
+    p_thread_id: threadId, p_request_id: requestId,
+  });
+  if (error || (data !== null && typeof data !== "string")) {
+    return { ok: false, error: "Message status unavailable" };
+  }
+  return { ok: true, data };
+}
+
 export async function markChatThreadRead(
   client: SupabaseClient,
   threadId: string,
