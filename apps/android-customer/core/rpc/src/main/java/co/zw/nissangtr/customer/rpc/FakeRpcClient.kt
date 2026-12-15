@@ -801,6 +801,11 @@ class FakeRpcClient : RpcClient {
         return msgId
     }
 
+    override fun currentUserId(): String? = fakeUserId
+
+    override suspend fun chatWriteStatus(threadId: String, requestId: String): String? =
+        chatWriteRequests[requestId]?.takeIf { it.threadId == threadId }?.id
+
     override suspend fun markChatThreadRead(threadId: String) {
         require(chatThreads.any { it.id == threadId }) {
             "thread not found for ${RpcNames.MARK_CHAT_THREAD_READ}"

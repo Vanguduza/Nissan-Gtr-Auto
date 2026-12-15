@@ -196,6 +196,8 @@ interface RpcClient {
     suspend fun startChatThread(input: StartChatThreadInput = StartChatThreadInput()): String
 
     suspend fun postChatMessage(threadId: String, body: String, requestId: String): String
+    suspend fun chatWriteStatus(threadId: String, requestId: String): String?
+    fun currentUserId(): String?
 
     suspend fun markChatThreadRead(threadId: String)
 

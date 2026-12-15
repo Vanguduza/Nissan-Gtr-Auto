@@ -7,6 +7,7 @@ on:
       - 'apps/android-*/**'
       - 'bridges/android/**'
       - 'packages/android-ui/**'
+      - 'packages/android-chat-recovery/**'
       - 'packages/pos-design/**'
       - 'scripts/android*'
       - 'scripts/VerifyAabSigner.java'
@@ -25,6 +26,7 @@ on:
       - 'apps/android-*/**'
       - 'bridges/android/**'
       - 'packages/android-ui/**'
+      - 'packages/android-chat-recovery/**'
       - 'packages/pos-design/**'
       - 'scripts/android*'
       - 'scripts/VerifyAabSigner.java'
@@ -55,10 +57,10 @@ jobs:
         include:
           - app: customer-android
             directory: apps/android-customer
-            tasks: ':core:rpc:testDebugUnitTest :core:rpc:testReleaseUnitTest :core:visual:testDebugUnitTest :feature:catalog:verifyPaparazziDebug :feature:cart:verifyPaparazziDebug :app:testDebugUnitTest :app:assembleDebug'
+            tasks: ':core:rpc:testDebugUnitTest :core:rpc:testReleaseUnitTest :feature:chat:testDebugUnitTest :core:visual:testDebugUnitTest :feature:catalog:verifyPaparazziDebug :feature:cart:verifyPaparazziDebug :app:testDebugUnitTest :app:assembleDebug'
           - app: management-android
             directory: apps/android-management
-            tasks: ':core:rpc:testDebugUnitTest :core:rpc:testReleaseUnitTest :feature:pos-domain:test :feature:pos-data:testDebugUnitTest :feature:pos:testDebugUnitTest :feature:pos-ui:testDebugUnitTest :feature:hr:testDebugUnitTest :feature:fleet:testDebugUnitTest :feature:kiosk:testDebugUnitTest :app:testPhoneDebugUnitTest :app:testTabletDebugUnitTest :app:assemblePhoneDebug :app:assembleTabletDebug'
+            tasks: ':core:rpc:testDebugUnitTest :core:rpc:testReleaseUnitTest :feature:chat:testDebugUnitTest :feature:pos-domain:test :feature:pos-data:testDebugUnitTest :feature:pos:testDebugUnitTest :feature:pos-ui:testDebugUnitTest :feature:hr:testDebugUnitTest :feature:fleet:testDebugUnitTest :feature:kiosk:testDebugUnitTest :app:testPhoneDebugUnitTest :app:testTabletDebugUnitTest :app:assemblePhoneDebug :app:assembleTabletDebug'
           - app: delivery-android
             directory: apps/android-delivery
             tasks: ':core:rpc:testDebugUnitTest :core:rpc:testReleaseUnitTest :maps-nav:testDebugUnitTest :feature:jobs:verifyPaparazziDebug :feature:tracking:testDebugUnitTest :feature:pod:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug'

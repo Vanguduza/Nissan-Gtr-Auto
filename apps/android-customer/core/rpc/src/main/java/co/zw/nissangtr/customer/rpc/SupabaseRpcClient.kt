@@ -661,6 +661,15 @@ class SupabaseRpcClient(
         ).decodeAs<String>()
     }
 
+    override suspend fun chatWriteStatus(threadId: String, requestId: String): String? =
+        client.postgrest.rpc(
+            RpcNames.CHAT_WRITE_STATUS,
+            buildJsonObject {
+                put("p_thread_id", threadId)
+                put("p_request_id", requestId)
+            },
+        ).decodeAs<JsonElement>().jsonPrimitive.contentOrNull?.let { java.util.UUID.fromString(it).toString() }
+
     override suspend fun markChatThreadRead(threadId: String) {
         require(threadId.isNotBlank())
         client.postgrest.rpc(
@@ -1021,7 +1030,7 @@ class SupabaseRpcClient(
     override suspend fun listInvoiceLines(invoiceId: String): List<InvoiceLineSummary> =
         CommerceRpcLive.listInvoiceLines(client, invoiceId)
 
-    fun currentUserId(): String? =
+    override fun currentUserId(): String? =
         auth.currentSessionOrNull()?.user?.id
 
     private suspend fun ensureOpenCartId(): String {

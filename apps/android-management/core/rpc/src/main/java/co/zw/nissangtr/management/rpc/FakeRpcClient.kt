@@ -2028,6 +2028,9 @@ class FakeRpcClient : RpcClient {
         chatUnread[threadId] = 0
     }
 
+    override suspend fun chatWriteStatus(threadId: String, requestId: String): String? =
+        chatWriteRequests[requestId]?.takeIf { it.threadId == threadId }?.id
+
     override suspend fun postChatMessage(threadId: String, body: String, requestId: String): String {
         require(threadId.isNotBlank())
         val trimmed = body.trim()

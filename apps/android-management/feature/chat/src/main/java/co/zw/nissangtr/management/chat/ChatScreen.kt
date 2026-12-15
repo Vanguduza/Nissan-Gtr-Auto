@@ -22,6 +22,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import co.zw.nissangtr.management.rpc.ChatMessageSummary
@@ -42,7 +43,7 @@ fun ChatScreen(
     rpc: RpcClient,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: ChatViewModel = viewModel(factory = ChatViewModel.factory(rpc)),
+    viewModel: ChatViewModel = viewModel(key = "chat:" + rpc.currentUserId(), factory = ChatViewModel.factory(rpc, LocalContext.current)),
 ) {
     val state by viewModel.state.collectAsState()
     val selected = state.threads.find { it.id == state.selectedId }
@@ -122,11 +123,15 @@ fun ChatScreen(
                 draft = state.draft,
                 busy = state.busy,
                 sendBusy = state.sendBusy,
+                retryReady = state.retryReady,
+                hasPendingWrite = state.hasPendingWrite,
                 onDraftChange = viewModel::onDraftChange,
                 onBackToList = viewModel::clearSelection,
                 onClaim = viewModel::claim,
                 onClose = viewModel::close,
                 onSend = viewModel::send,
+                onCheckPending = viewModel::checkPendingWrite,
+                onForgetPending = viewModel::forgetPendingWrite,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -177,11 +182,15 @@ private fun ThreadDetail(
     draft: String,
     busy: Boolean,
     sendBusy: Boolean,
+    retryReady: Boolean,
+    hasPendingWrite: Boolean,
     onDraftChange: (String) -> Unit,
     onBackToList: () -> Unit,
     onClaim: () -> Unit,
     onClose: () -> Unit,
     onSend: () -> Unit,
+    onCheckPending: () -> Unit,
+    onForgetPending: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val closed = thread?.status == "closed"
@@ -247,6 +256,14 @@ private fun ThreadDetail(
             }
         }
 
+        if (hasPendingWrite) {
+            Text("Previous send unconfirmed. Check status or retry the exact original message.",
+                style = MaterialTheme.typography.bodySmall)
+            ShopSecondaryButton(label = "Check previous send", onClick = onCheckPending, enabled = !sendBusy && retryReady)
+            ShopSecondaryButton(label = "Forget retry information", onClick = onForgetPending, enabled = !sendBusy && retryReady)
+            Text("Forgetting does not cancel a message already sent.", style = MaterialTheme.typography.bodySmall)
+        }
+
         OutlinedTextField(
             value = draft,
             onValueChange = onDraftChange,
@@ -258,7 +275,7 @@ private fun ThreadDetail(
         ShopPrimaryButton(
             label = if (sendBusy) "Sending…" else "Send",
             onClick = onSend,
-            enabled = !closed && !sendBusy && draft.isNotBlank(),
+            enabled = !closed && !sendBusy && retryReady && draft.isNotBlank(),
         )
     }
 }

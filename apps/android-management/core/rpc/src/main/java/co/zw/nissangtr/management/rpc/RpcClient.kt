@@ -533,6 +533,7 @@ interface RpcClient {
 
     /** Returns new message id. */
     suspend fun postChatMessage(threadId: String, body: String, requestId: String): String
+    suspend fun chatWriteStatus(threadId: String, requestId: String): String?
 
     /** Unread across inbox, or for one thread when [threadId] set. */
     suspend fun chatUnreadCount(threadId: String? = null): Int

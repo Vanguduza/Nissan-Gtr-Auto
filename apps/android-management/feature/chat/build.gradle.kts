@@ -9,17 +9,24 @@ android {
     compileSdk = 34
     defaultConfig {
         minSdk = 26
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    sourceSets.getByName("main").java.srcDir(rootProject.file("../../packages/android-chat-recovery/src/main/kotlin"))
+    sourceSets.getByName("test").java.srcDir(rootProject.file("../../packages/android-chat-recovery/src/test/kotlin"))
+    sourceSets.getByName("androidTest").java.srcDir(rootProject.file("../../packages/android-chat-recovery/src/androidTest/kotlin"))
     buildFeatures {
         compose = true
     }
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
     implementation(project(":core:rpc"))
     implementation(project(":android-ui"))
     implementation("androidx.core:core-ktx:1.13.1")

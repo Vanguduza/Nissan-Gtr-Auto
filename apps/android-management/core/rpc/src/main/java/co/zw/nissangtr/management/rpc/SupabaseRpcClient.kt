@@ -2053,6 +2053,15 @@ class SupabaseRpcClient(
         ).decodeAs<String>()
     }
 
+    override suspend fun chatWriteStatus(threadId: String, requestId: String): String? =
+        client.postgrest.rpc(
+            RpcNames.CHAT_WRITE_STATUS,
+            buildJsonObject {
+                put("p_thread_id", threadId)
+                put("p_request_id", requestId)
+            },
+        ).decodeAs<JsonElement>().jsonPrimitive.contentOrNull?.let { java.util.UUID.fromString(it).toString() }
+
     override suspend fun chatUnreadCount(threadId: String?): Int {
         return client.postgrest.rpc(
             RpcNames.CHAT_UNREAD_COUNT,
