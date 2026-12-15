@@ -1,35 +1,29 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "2be41a9471cebc4533fe",
+  "change_id": "7c904dc4fcb14775c103",
   "changed_files": [
-    ".github/workflows/hybrid-waha-regression.yml",
-    "apps/web/components/parts-assistant.tsx",
-    "apps/web/lib/support-cart-proposal.ts",
-    "apps/web/tests/support-cart-proposal.test.ts",
+    "apps/web/app/(staff)/staff/chat/page.tsx",
+    "apps/web/components/chat.module.css",
+    "apps/web/components/customer-service-health.tsx",
+    "apps/web/lib/service-health.ts",
+    "apps/web/tests/service-health.test.ts",
     "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
     "packages/supabase-client/src/database.types.ts",
-    "supabase/functions/_shared/customer_service_private_input.ts",
-    "supabase/functions/_shared/customer_service_skills.ts",
-    "supabase/functions/_shared/customer_service_skills_test.ts",
-    "supabase/functions/_shared/waha_support_draft.ts",
-    "supabase/functions/storefront-assistant/handler.ts",
-    "supabase/functions/storefront-assistant/handler_test.ts",
-    "supabase/migrations/20261215082000_gtr_support_cart_proposals.sql",
-    "supabase/tests/support_cart_authority_smoke.sql",
+    "supabase/migrations/20261215082500_gtr_customer_service_health.sql",
+    "supabase/tests/gtr_chat_idempotent_write_smoke.sql",
     "tests/staff/backend-fixture.mjs",
     "tests/staff/staff-reconciliation.spec.ts"
   ],
-  "diff_sha256": "2be41a9471cebc4533fee08e960781a22f33609ac9364418053cc8edae825a44",
+  "diff_sha256": "7c904dc4fcb14775c10312950a35337dd499b1cc8306a516d8647a405088c36c",
   "domains": [
     "backend",
-    "ci",
     "documentation",
     "repository",
     "web"
   ],
-  "intent": "Shared versioned channel skill selection and expiring verified cart proposal confirmation",
-  "recorded_at_utc": "2026-12-15T08:10:01.351483+00:00",
+  "intent": "Staff-scoped service health snapshot and distinct first-party and WhatsApp queue metrics",
+  "recorded_at_utc": "2026-12-15T08:17:01.568867+00:00",
   "schema_version": 2,
-  "source_parent": "04af859b5ec8c32369838de6e54cbd1ea7726797"
+  "source_parent": "215228aaac3c4b14c04da9f95d7939fc1f3a8c5c"
 }

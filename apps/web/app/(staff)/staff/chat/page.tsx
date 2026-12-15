@@ -1,4 +1,5 @@
 import { StaffNav } from "@/components/staff-nav";
+import { CustomerServiceHealth } from "@/components/customer-service-health";
 import { StaffChatPanel } from "@/components/staff-chat-panel";
 import { WahaStaffInbox } from "@/components/waha-staff-inbox";
 import { iconSizeMd, iconStroke, MessageCircle } from "@/components/icons";
@@ -30,6 +31,7 @@ export default async function StaffChatPage({
           </p>
         </header>
         <div className={styles.pageBody}>
+          <CustomerServiceHealth includeWhatsapp={process.env.WAHA_STAFF_INBOX_ENABLED === "true"} />
           <StaffChatPanel key={initialThread ?? ""} initialThread={initialThread} />
           {process.env.WAHA_STAFF_INBOX_ENABLED === "true" && <WahaStaffInbox repliesEnabled={process.env.WAHA_STAFF_REPLIES_ENABLED === "true"} />}
         </div>

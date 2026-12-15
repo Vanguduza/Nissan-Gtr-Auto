@@ -597,3 +597,16 @@ test("staff chat recovers an accepted send after reload without resending privat
   expect(result.chatWrites).toHaveLength(1);
   expect(await page.evaluate(() => Object.keys(sessionStorage).filter(key => key.startsWith("gtr.chat.pending.v1:")).length)).toBe(0);
 });
+
+test("staff service health uses server counts with distinct channels and explicit refresh", async ({ page }) => {
+  await login(page,"admin","/staff/chat");
+  const health=page.getByRole("region",{name:"Customer service health"});
+  await expect(health.getByText("Website and app conversations",{exact:true})).toBeVisible();
+  await expect(health.getByText("Waiting for staff reply",{exact:true})).toBeVisible();
+  await expect(health.locator("dl").first().getByText("3",{exact:true})).toBeVisible();
+  await expect(health.getByText(/not a read-receipt/)).toBeVisible();
+  await health.getByRole("button",{name:"Refresh service metrics"}).click();
+  await expect(health.getByText("Website and app conversations",{exact:true})).toBeVisible();
+  const calls=(await fixtureState(page)).calls.filter((call:{name:string})=>call.name==="get_gtr_customer_service_health");
+  expect(calls.length).toBeGreaterThanOrEqual(2);
+});
