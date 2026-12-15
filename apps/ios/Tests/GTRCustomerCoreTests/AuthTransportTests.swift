@@ -141,6 +141,7 @@ final class AuthTransportTests: XCTestCase {
         XCTAssertEqual(second, first)
     }
 
+    @MainActor
     func testLinkedWhatsAppHistoryUsesCustomerBearerAndBoundedRpc() async throws {
         AuthURLProtocol.handler = { request in
             XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer customer-fixture")
