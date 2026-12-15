@@ -104,7 +104,7 @@ public protocol StorefrontApi: AnyObject {
 
     func startChatThread(_ input: StartChatThreadInput) async throws -> UUID
 
-    func postChatMessage(threadId: UUID, body: String) async throws -> UUID
+    func postChatMessage(threadId: UUID, body: String, requestId: UUID) async throws -> UUID
 
     func markChatThreadRead(threadId: UUID) async throws
 
@@ -289,6 +289,7 @@ public final class FakeStorefrontApi: StorefrontApi {
     private var garage: [GarageVehicle] = []
     private var threads: [ChatThread] = []
     private var messages: [ChatMessage] = []
+    private var chatWriteRequests: [UUID: ChatMessage] = [:]
     private var unreadByThread: [UUID: Int] = [:]
     private var wishlist: [WishlistItem] = []
     private var compare: [CompareItem] = []
@@ -663,13 +664,19 @@ public final class FakeStorefrontApi: StorefrontApi {
         return id
     }
 
-    public func postChatMessage(threadId: UUID, body: String) async throws -> UUID {
+    public func postChatMessage(threadId: UUID, body: String, requestId: UUID) async throws -> UUID {
         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             throw StorefrontError.message("Message body required.")
         }
         guard let idx = threads.firstIndex(where: { $0.id == threadId }) else {
             throw StorefrontError.message("Thread not found.")
+        }
+        if let prior = chatWriteRequests[requestId] {
+            guard prior.threadId == threadId, prior.body == trimmed else {
+                throw StorefrontError.message("Message request conflict.")
+            }
+            return prior.id
         }
         guard threads[idx].status != .closed else {
             throw StorefrontError.message("Thread closed.")
@@ -685,6 +692,7 @@ public final class FakeStorefrontApi: StorefrontApi {
                 createdAt: now
             )
         )
+        chatWriteRequests[requestId] = messages.last
         threads[idx].lastMessageAt = now
         return id
     }

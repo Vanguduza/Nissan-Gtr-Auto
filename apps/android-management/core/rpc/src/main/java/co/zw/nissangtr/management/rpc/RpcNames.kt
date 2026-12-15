@@ -143,7 +143,7 @@ object RpcNames {
     const val CLAIM_CHAT_THREAD = "claim_chat_thread"
     const val CLOSE_CHAT_THREAD = "close_chat_thread"
     const val MARK_CHAT_THREAD_READ = "mark_chat_thread_read"
-    const val POST_CHAT_MESSAGE = "post_chat_message"
+    const val POST_CHAT_MESSAGE = "post_gtr_chat_message"
     const val CHAT_UNREAD_COUNT = "chat_unread_count"
     const val STAFF_WHATSAPP_QUEUE = "get_gtr_waha_staff_queue_health"
 

@@ -648,7 +648,7 @@ class SupabaseRpcClient(
             },
         ).decodeAs<String>()
 
-    override suspend fun postChatMessage(threadId: String, body: String): String {
+    override suspend fun postChatMessage(threadId: String, body: String, requestId: String): String {
         require(threadId.isNotBlank())
         require(body.trim().isNotEmpty()) { "body required" }
         return client.postgrest.rpc(
@@ -656,6 +656,7 @@ class SupabaseRpcClient(
             buildJsonObject {
                 put("p_thread_id", threadId)
                 put("p_body", body.trim())
+                put("p_request_id", requestId)
             },
         ).decodeAs<String>()
     }

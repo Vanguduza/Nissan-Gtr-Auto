@@ -8,6 +8,7 @@ import co.zw.nissangtr.management.rpc.ChatThreadSummary
 import co.zw.nissangtr.management.rpc.RpcClient
 import co.zw.nissangtr.management.rpc.StaffChatFilter
 import co.zw.nissangtr.management.rpc.StaffWhatsAppQueue
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -47,6 +48,8 @@ class ChatViewModel(
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
     private var pollJob: Job? = null
+    private var selectionRevision = 0L
+    private var pendingWrite: Triple<String, String, String>? = null
 
     init {
         refreshThreads()
@@ -54,11 +57,14 @@ class ChatViewModel(
     }
 
     fun onFilterChange(filter: StaffChatFilter) {
+        selectionRevision++
+        pendingWrite = null
         _state.update {
             it.copy(
                 filter = filter,
                 selectedId = null,
                 messages = emptyList(),
+                draft = "",
                 error = null,
             )
         }
@@ -69,12 +75,18 @@ class ChatViewModel(
         _state.update { it.copy(draft = v, error = null) }
 
     fun selectThread(threadId: String) {
+        val revision = ++selectionRevision
+        val changed = _state.value.selectedId != threadId
+        if (changed) pendingWrite = null
         viewModelScope.launch {
-            _state.update { it.copy(selectedId = threadId, error = null, busy = true) }
+            _state.update { it.copy(selectedId = threadId, error = null, busy = true,
+                messages = if (changed) emptyList() else it.messages,
+                draft = if (changed) "" else it.draft) }
             try {
                 val msgs = rpc.listChatMessages(threadId)
                 runCatching { rpc.markChatThreadRead(threadId) }
                 val unread = runCatching { rpc.chatUnreadCount() }.getOrDefault(0)
+                if (selectionRevision != revision) return@launch
                 _state.update {
                     it.copy(
                         busy = false,
@@ -83,6 +95,8 @@ class ChatViewModel(
                     )
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                if (selectionRevision != revision) return@launch
                 _state.update {
                     it.copy(busy = false, error = e.message ?: "open thread failed")
                 }
@@ -91,6 +105,8 @@ class ChatViewModel(
     }
 
     fun clearSelection() {
+        selectionRevision++
+        pendingWrite = null
         _state.update { it.copy(selectedId = null, messages = emptyList(), draft = "") }
     }
 
@@ -169,20 +185,27 @@ class ChatViewModel(
     fun send() {
         val threadId = _state.value.selectedId ?: return
         val body = _state.value.draft.trim()
-        if (body.isEmpty()) return
+        if (body.isEmpty() || _state.value.sendBusy) return
+        val revision = selectionRevision
+        val attempt = pendingWrite?.takeIf { it.first == threadId && it.second == body }
+            ?: Triple(threadId, body, UUID.randomUUID().toString())
+        pendingWrite = attempt
+        _state.update { it.copy(sendBusy = true, error = null) }
         viewModelScope.launch {
-            _state.update { it.copy(sendBusy = true, error = null) }
             try {
-                rpc.postChatMessage(threadId, body)
-                val msgs = rpc.listChatMessages(threadId)
-                _state.update {
-                    it.copy(sendBusy = false, draft = "", messages = msgs, message = "Sent")
+                rpc.postChatMessage(threadId, body, attempt.third)
+                if (selectionRevision == revision) {
+                    pendingWrite = null
+                    _state.update { it.copy(draft = if (it.draft.trim() == body) "" else it.draft, message = "Sent") }
+                    val msgs = rpc.listChatMessages(threadId)
+                    if (selectionRevision == revision) _state.update { it.copy(messages = msgs) }
                 }
                 refreshThreads()
             } catch (e: Exception) {
-                _state.update {
-                    it.copy(sendBusy = false, error = e.message ?: "send failed")
-                }
+                if (e is CancellationException) throw e
+                if (selectionRevision == revision) _state.update { it.copy(error = e.message ?: "send failed") }
+            } finally {
+                _state.update { it.copy(sendBusy = false) }
             }
         }
     }
@@ -193,6 +216,7 @@ class ChatViewModel(
             while (isActive) {
                 delay(POLL_MS)
                 val selected = _state.value.selectedId
+                val revision = selectionRevision
                 try {
                     val threads = rpc.listStaffChatThreads(_state.value.filter)
                     val unread = runCatching { rpc.chatUnreadCount() }.getOrDefault(0)
@@ -208,7 +232,7 @@ class ChatViewModel(
                         it.copy(
                             threads = threads,
                             unread = unread,
-                            messages = messages,
+                            messages = if (selectionRevision == revision) messages else it.messages,
                             currentUserId = rpc.currentUserId(),
                         )
                     }

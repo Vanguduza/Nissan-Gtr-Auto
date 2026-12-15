@@ -164,6 +164,7 @@ class FakeRpcClient : RpcClient {
             createdAt = "2026-07-24T11:00:00Z",
         ),
     )
+    private val chatWriteRequests = mutableMapOf<String, ChatMessageSummary>()
     private val chatMessages = mutableMapOf(
         OPEN_THREAD_ID to mutableListOf(
             ChatMessageSummary(
@@ -2027,12 +2028,16 @@ class FakeRpcClient : RpcClient {
         chatUnread[threadId] = 0
     }
 
-    override suspend fun postChatMessage(threadId: String, body: String): String {
+    override suspend fun postChatMessage(threadId: String, body: String, requestId: String): String {
         require(threadId.isNotBlank())
         val trimmed = body.trim()
         require(trimmed.isNotEmpty()) { "message body required" }
         val idx = chatThreads.indexOfFirst { it.id == threadId }
         require(idx >= 0) { "thread not found" }
+        chatWriteRequests[requestId]?.let { prior ->
+            require(prior.threadId == threadId && prior.body == trimmed) { "request conflict" }
+            return prior.id
+        }
         require(chatThreads[idx].status != "closed") { "thread closed" }
         val id = UUID.randomUUID().toString()
         val now = java.time.Instant.now().toString()
@@ -2047,6 +2052,7 @@ class FakeRpcClient : RpcClient {
                 createdAt = now,
             ),
         )
+        chatWriteRequests[requestId] = list.last()
         chatThreads[idx] = chatThreads[idx].copy(lastMessageAt = now)
         return id
     }

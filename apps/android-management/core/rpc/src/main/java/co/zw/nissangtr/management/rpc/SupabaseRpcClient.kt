@@ -2039,7 +2039,7 @@ class SupabaseRpcClient(
         )
     }
 
-    override suspend fun postChatMessage(threadId: String, body: String): String {
+    override suspend fun postChatMessage(threadId: String, body: String, requestId: String): String {
         require(threadId.isNotBlank())
         val trimmed = body.trim()
         require(trimmed.isNotEmpty()) { "message body required" }
@@ -2048,6 +2048,7 @@ class SupabaseRpcClient(
             buildJsonObject {
                 put("p_thread_id", threadId)
                 put("p_body", trimmed)
+                put("p_request_id", requestId)
             },
         ).decodeAs<String>()
     }

@@ -40,7 +40,7 @@ object RpcNames {
 
     // Live chat — mirrors packages/supabase-client/src/chat.ts CHAT_RPC
     const val START_CHAT_THREAD = "start_chat_thread"
-    const val POST_CHAT_MESSAGE = "post_chat_message"
+    const val POST_CHAT_MESSAGE = "post_gtr_chat_message"
     const val MARK_CHAT_THREAD_READ = "mark_chat_thread_read"
     const val CHAT_UNREAD_COUNT = "chat_unread_count"
     const val GET_MY_WHATSAPP_LINK = "get_my_gtr_waha_customer_link"

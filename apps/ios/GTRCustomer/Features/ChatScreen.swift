@@ -308,6 +308,7 @@ struct ChatThreadScreen: View {
     @State private var status: String?
     @State private var pollHint: String?
     @State private var sendBusy = false
+    @State private var pendingWrite: (thread: UUID, body: String, requestId: UUID)?
     @State private var failureStreak = 0
     /// Serializes poll/load so `.task` sleep + foreground resume cannot overlap.
     @State private var refreshGate = false
@@ -420,12 +421,17 @@ struct ChatThreadScreen: View {
 
     private func send() async {
         let body = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !body.isEmpty else { return }
+        guard !body.isEmpty, !sendBusy else { return }
+        if pendingWrite?.thread != threadId || pendingWrite?.body != body {
+            pendingWrite = (threadId, body, UUID())
+        }
+        guard let attempt = pendingWrite else { return }
         sendBusy = true
         defer { sendBusy = false }
         do {
-            _ = try await session.api.postChatMessage(threadId: threadId, body: body)
-            draft = ""
+            _ = try await session.api.postChatMessage(threadId: threadId, body: body, requestId: attempt.requestId)
+            pendingWrite = nil
+            if draft.trimmingCharacters(in: .whitespacesAndNewlines) == body { draft = "" }
             // Bypass refreshGate so an in-flight poll cannot drop the post-send reload.
             messages = try await session.api.listChatMessages(threadId: threadId)
             let all = try await session.api.listChatThreads()
