@@ -1,10 +1,5 @@
-import {
-  customerGreetingLanguage,
-  customerSupportCopy,
-  localCatalogueQuestion,
-} from "./customer_service_language.ts";
-import { findCustomerAccountSupportRoute } from "./customer_service_account_routes.ts";
-import { interpretCustomerCatalogueQuery } from "./customer_service_catalog_query.ts";
+import { customerSupportCopy } from "./customer_service_language.ts";
+import { selectCustomerServiceSkill } from "./customer_service_skills.ts";
 import { withinDeadline } from "./waha_deadline.ts";
 import type { WahaEvent } from "./waha_event.ts";
 
@@ -14,8 +9,6 @@ export type PublicProductSearch = (
   signal: AbortSignal,
 ) => Promise<unknown>;
 export type PublicProductFollowUp = (signal: AbortSignal) => Promise<unknown>;
-const catalogueLinkFollowUp =
-  /^(?:please )?(?:send|resend|share) (?:me )?the (?:product|part) link(?: again)?[.!?]?$/i;
 
 export type SupportDraft = Readonly<
   {
@@ -53,32 +46,18 @@ export async function prepareWahaSupportDraft(
     text,
   });
   const handoff = customerSupportCopy.en.handoff;
-  if (event.attachment) return result("handoff", handoff);
-  const input = event.text.trim();
-  const greeting = customerGreetingLanguage(input);
-  if (greeting) return result("help", customerSupportCopy[greeting].help);
-  const accountRoute = findCustomerAccountSupportRoute(input);
-  if (accountRoute === "review") return result("handoff", handoff);
-  if (accountRoute) {
-    return result(
-      "handoff",
-      accountRoute.introduction + "\n" + origin + accountRoute.path,
-    );
+  const plan = selectCustomerServiceSkill("whatsapp", event.text, Boolean(event.attachment));
+  if (plan.skill === "help") return result("help", customerSupportCopy[plan.language].help);
+  if (plan.skill === "account_route") {
+    return result("handoff", plan.route.introduction + "\n" + origin + plan.route.path);
   }
-  const request = interpretCustomerCatalogueQuery(event.text);
-  const asksForLink = catalogueLinkFollowUp.test(input);
-  if (!asksForLink && request.kind !== "catalogue") {
-    return result(
-      "handoff",
-      customerSupportCopy[localCatalogueQuestion(input)?.language ?? "en"]
-        .handoff,
-    );
+  if (plan.skill === "review") return result("handoff", customerSupportCopy[plan.language].handoff);
+  // Any new registry skill must be explicitly admitted to this read-only draft boundary.
+  if (plan.skill !== "public_catalogue" && plan.skill !== "catalogue_followup") {
+    return result("handoff", handoff);
   }
-  const copy = customerSupportCopy[
-    request.kind === "catalogue" && !asksForLink
-      ? request.language ?? "en"
-      : "en"
-  ];
+  const asksForLink = plan.skill === "catalogue_followup";
+  const copy = customerSupportCopy[plan.skill === "public_catalogue" ? plan.language : "en"];
   let data: unknown;
   try {
     const signal = AbortSignal.timeout(3000);
@@ -91,8 +70,8 @@ export async function prepareWahaSupportDraft(
           "Which part would you like the link for? Please send the name or part number.",
         );
       }
-    } else if (request.kind === "catalogue") {
-      data = await withinDeadline(search(request.query, 5, signal), signal);
+    } else if (plan.skill === "public_catalogue") {
+      data = await withinDeadline(search(plan.query, 5, signal), signal);
     }
   } catch {
     return result("handoff", copy.handoff, [], "lookup_unavailable");

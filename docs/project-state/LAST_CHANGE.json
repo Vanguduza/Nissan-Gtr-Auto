@@ -1,16 +1,35 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "54c090a8d6476302f362",
+  "change_id": "2be41a9471cebc4533fe",
   "changed_files": [
-    "apps/android-management/feature/chat/build.gradle.kts"
+    ".github/workflows/hybrid-waha-regression.yml",
+    "apps/web/components/parts-assistant.tsx",
+    "apps/web/lib/support-cart-proposal.ts",
+    "apps/web/tests/support-cart-proposal.test.ts",
+    "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
+    "packages/supabase-client/src/database.types.ts",
+    "supabase/functions/_shared/customer_service_private_input.ts",
+    "supabase/functions/_shared/customer_service_skills.ts",
+    "supabase/functions/_shared/customer_service_skills_test.ts",
+    "supabase/functions/_shared/waha_support_draft.ts",
+    "supabase/functions/storefront-assistant/handler.ts",
+    "supabase/functions/storefront-assistant/handler_test.ts",
+    "supabase/migrations/20261215082000_gtr_support_cart_proposals.sql",
+    "supabase/tests/support_cart_authority_smoke.sql",
+    "tests/staff/backend-fixture.mjs",
+    "tests/staff/staff-reconciliation.spec.ts"
   ],
-  "diff_sha256": "54c090a8d6476302f362fba15f16081cac28fe247fcf807984893c33efe54532",
+  "diff_sha256": "2be41a9471cebc4533fee08e960781a22f33609ac9364418053cc8edae825a44",
   "domains": [
-    "management-android"
+    "backend",
+    "ci",
+    "documentation",
+    "repository",
+    "web"
   ],
-  "intent": "Align management chat compile SDK with existing PowerSync API 36 dependency for actual emulator qualification",
-  "recorded_at_utc": "2026-12-15T08:00:30.590627+00:00",
+  "intent": "Shared versioned channel skill selection and expiring verified cart proposal confirmation",
+  "recorded_at_utc": "2026-12-15T08:10:01.351483+00:00",
   "schema_version": 2,
-  "source_parent": "772f0fc417ba2ae81227b2e010bd4f0e27d2eb9c"
+  "source_parent": "04af859b5ec8c32369838de6e54cbd1ea7726797"
 }

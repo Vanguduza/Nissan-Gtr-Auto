@@ -12,6 +12,13 @@ DECLARE
   cart uuid;
   action uuid:=gen_random_uuid();
   line uuid;
+  proposal jsonb;
+  proposal_id uuid;
+  drift_id uuid;
+  core_drift_id uuid;
+  expired_id uuid;
+  confirm_result jsonb;
+
   quote uuid;
   pdf_data jsonb;
   outcome jsonb;
@@ -51,10 +58,67 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub',owner_id::text,true);
   PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',owner_id)::text,true);
   cart:=public.create_customer_cart(warehouse,'USD','immediate',1);
-  line:=public.add_gtr_support_cart_product(cart,product,action);
-  IF line IS NULL OR public.add_gtr_support_cart_product(cart,product,action) IS DISTINCT FROM line
-      OR (SELECT qty_base FROM public.pos_cart_lines WHERE id=line AND cart_id=cart) IS DISTINCT FROM 1::numeric
+  IF has_function_privilege('anon','public.prepare_gtr_support_cart_proposal(uuid,uuid,uuid)','EXECUTE')
+    OR has_function_privilege('service_role','public.confirm_gtr_support_cart_proposal(uuid)','EXECUTE')
+    OR has_function_privilege('authenticated','public.add_gtr_support_cart_product(uuid,uuid,uuid)','EXECUTE')
+    OR has_table_privilege('authenticated','private.gtr_support_cart_proposals','SELECT')
+    OR NOT has_function_privilege('authenticated','public.prepare_gtr_support_cart_proposal(uuid,uuid,uuid)','EXECUTE')
+    OR NOT has_function_privilege('authenticated','public.confirm_gtr_support_cart_proposal(uuid)','EXECUTE')
+  THEN RAISE EXCEPTION 'Incorrect proposal grants'; END IF;
+  proposal:=public.prepare_gtr_support_cart_proposal(cart,product,action);
+  proposal_id:=(proposal->>'proposal_id')::uuid;
+  IF proposal_id IS NULL OR proposal IS DISTINCT FROM public.prepare_gtr_support_cart_proposal(cart,product,action)
+    OR (proposal->>'quantity')::integer IS DISTINCT FROM 1
+    OR (proposal->>'unit_price')::numeric IS DISTINCT FROM 20
+    OR (proposal->>'subtotal')::numeric IS DISTINCT FROM 20
+    OR proposal->>'currency' IS DISTINCT FROM 'USD'
+    OR (proposal->>'expires_at')::timestamptz<=clock_timestamp()
+    OR EXISTS (SELECT 1 FROM public.pos_cart_lines WHERE cart_id=cart)
+  THEN RAISE EXCEPTION 'Proposal preparation changed cart or did not bind authoritative terms'; END IF;
+  PERFORM set_config('request.jwt.claim.sub',peer_id::text,true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',peer_id)::text,true);
+  IF public.confirm_gtr_support_cart_proposal(proposal_id) IS NOT NULL
+  THEN RAISE EXCEPTION 'Peer confirmed proposal'; END IF;
+  PERFORM set_config('request.jwt.claim.sub',owner_id::text,true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',owner_id)::text,true);
+  confirm_result:=public.confirm_gtr_support_cart_proposal(proposal_id);
+  line:=(confirm_result->>'line_id')::uuid;
+  IF line IS NULL OR confirm_result->>'status' IS DISTINCT FROM 'confirmed'
+    OR public.confirm_gtr_support_cart_proposal(proposal_id) IS DISTINCT FROM confirm_result
+    OR (SELECT qty_base FROM public.pos_cart_lines WHERE id=line AND cart_id=cart) IS DISTINCT FROM 1::numeric
+    OR (SELECT count(*) FROM public.pos_cart_lines WHERE cart_id=cart)<>1
   THEN RAISE EXCEPTION 'Owned support action failed or re-added the item'; END IF;
+
+  -- Expiry cannot create another line. Exact confirmation replay is still a receipt.
+  expired_id:=(public.prepare_gtr_support_cart_proposal(cart,product,gen_random_uuid())->>'proposal_id')::uuid;
+  UPDATE private.gtr_support_cart_proposals SET created_at=clock_timestamp()-interval '10 minutes',
+    expires_at=clock_timestamp()-interval '5 minutes' WHERE id=expired_id;
+  IF expired_id IS NULL OR public.confirm_gtr_support_cart_proposal(expired_id) IS DISTINCT FROM '{"status":"refresh_required"}'::jsonb
+    OR (SELECT count(*) FROM public.pos_cart_lines WHERE cart_id=cart)<>1
+  THEN RAISE EXCEPTION 'Expired proposal mutated cart'; END IF;
+  drift_id:=(public.prepare_gtr_support_cart_proposal(cart,product,gen_random_uuid())->>'proposal_id')::uuid;
+  UPDATE public.price_list_items SET unit_price=21,core_charge=2 WHERE price_list_id=retail AND stock_item_id=product;
+  IF drift_id IS NULL OR public.confirm_gtr_support_cart_proposal(drift_id) IS DISTINCT FROM '{"status":"refresh_required"}'::jsonb
+    OR (SELECT count(*) FROM public.pos_cart_lines WHERE cart_id=cart)<>1
+    OR EXISTS(SELECT 1 FROM private.gtr_customer_support_cart_actions WHERE actor=owner_id AND request_id=drift_id)
+  THEN RAISE EXCEPTION 'Changed price proposal was not rolled back'; END IF;
+  UPDATE public.price_list_items SET unit_price=20,core_charge=0 WHERE price_list_id=retail AND stock_item_id=product;
+  IF public.confirm_gtr_support_cart_proposal(drift_id) IS DISTINCT FROM '{"status":"refresh_required"}'::jsonb
+  THEN RAISE EXCEPTION 'Invalidated proposal was revived'; END IF;
+  core_drift_id:=(public.prepare_gtr_support_cart_proposal(cart,product,gen_random_uuid())->>'proposal_id')::uuid;
+  UPDATE public.price_list_items SET core_charge=2 WHERE price_list_id=retail AND stock_item_id=product;
+  IF core_drift_id IS NULL OR public.confirm_gtr_support_cart_proposal(core_drift_id) IS DISTINCT FROM '{"status":"refresh_required"}'::jsonb
+    OR (SELECT count(*) FROM public.pos_cart_lines WHERE cart_id=cart)<>1
+    OR EXISTS(SELECT 1 FROM private.gtr_customer_support_cart_actions WHERE actor=owner_id AND request_id=core_drift_id)
+  THEN RAISE EXCEPTION 'Changed core charge was not rolled back'; END IF;
+  UPDATE public.price_list_items SET core_charge=0 WHERE price_list_id=retail AND stock_item_id=product;
+  UPDATE private.gtr_support_cart_proposals SET created_at=clock_timestamp()-interval '10 minutes',
+    expires_at=clock_timestamp()-interval '5 minutes' WHERE id=proposal_id;
+  IF public.confirm_gtr_support_cart_proposal(proposal_id) IS DISTINCT FROM confirm_result
+    OR (SELECT count(*) FROM public.pos_cart_lines WHERE cart_id=cart)<>1
+  THEN RAISE EXCEPTION 'Committed proposal receipt lost after expiry'; END IF;
+
+  RAISE NOTICE 'proposal confirmation binds owner, price, expiry and idempotency';
 
   BEGIN
     PERFORM public.create_pos_quotation_from_cart(cart,validity,NULL);
@@ -66,7 +130,7 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub',peer_id::text,true);
   PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',peer_id)::text,true);
   BEGIN
-    PERFORM public.add_gtr_support_cart_product(cart,product,action);
+    PERFORM public.prepare_gtr_support_cart_proposal(cart,product,action);
     RAISE EXCEPTION 'smoke fail: peer support cart action was accepted';
   EXCEPTION WHEN OTHERS THEN
     IF SQLERRM LIKE 'smoke fail:%' THEN RAISE; END IF;

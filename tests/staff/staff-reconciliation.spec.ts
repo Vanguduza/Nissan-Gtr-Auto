@@ -285,16 +285,26 @@ test("signed-in website support opens an exact order with a verified status", as
   await expect(matches.getByText("Fitment needs confirmation")).toBeVisible();
   await expect(matches.getByText("Assistant candidate title")).toHaveCount(0);
   await matches.getByRole("button", { name: "Add Live Nissan oil filter to cart" }).click();
+  await expect(matches.getByText("Item subtotal: USD 12.50")).toBeVisible();
+  await expect(matches.getByText(/Stock is not reserved/)).toBeVisible();
+  const prepared = await fixtureState(page, "customer");
+  expect(prepared.calls.filter((call: { name: string }) => call.name === "confirm_gtr_support_cart_proposal")).toHaveLength(0);
+  await matches.getByRole("button", { name: "Confirm add to cart" }).click();
   await expect(matches.getByRole("status")).toContainText("Added to cart.");
   await expect(matches.getByRole("link", { name: "View cart" })).toHaveAttribute("href", "/cart");
-  const request = (await fixtureState(page, "customer")).calls.find(
-    (call: { name: string }) => call.name === "add_gtr_support_cart_product",
+  const state = await fixtureState(page, "customer");
+  const request = state.calls.find(
+    (call: { name: string }) => call.name === "prepare_gtr_support_cart_proposal",
   );
   expect(request.args).toMatchObject({
     p_cart_id: "30000000-0000-4000-8000-000000000001",
     p_product_id: "50000000-0000-4000-8000-000000000001",
   });
   expect(request.args.p_request_id).toMatch(/^[0-9a-f-]{36}$/);
+  const confirmation = state.calls.filter((call: { name: string }) => call.name === "confirm_gtr_support_cart_proposal");
+  expect(confirmation).toHaveLength(1);
+  expect(confirmation[0].args).toEqual({p_proposal_id:request.args.p_request_id});
+  expect(state.calls.filter((call: { name: string }) => call.name === "add_gtr_support_cart_product")).toHaveLength(0);
 });
 
 test("POS staff downloads the exact issued quotation without recording dispatch", async ({ page }) => {

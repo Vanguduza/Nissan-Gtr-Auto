@@ -6,56 +6,91 @@ import {createWebClient} from "@/lib/supabase";
 import {loadPublicProduct} from "@/lib/public-storefront";
 import {ensureOpenCart,formatMoney} from "@/lib/customer-storefront";
 import type {CatalogProduct} from "@/lib/catalog-product";
+import {parseSupportCartProposal,parseSupportCartConfirmation,type SupportCartProposal} from "@/lib/support-cart-proposal";
 import styles from "@/app/(storefront)/parts-assistant/assistant.module.css";
 type Match={id:string;name:string;category:string|null;fitment?:"VERIFIED_FIT"|"FITMENT_UNRESOLVED"};
 type DisplayMatch = Match & { liveProduct?: CatalogProduct; checkedAt?: string };
 
 function AddSupportProduct({ item }: { item: CatalogProduct }) {
  const pending = useRef(false);
- const requestId = useRef<string | undefined>(undefined);
- const [busy, setBusy] = useState(false);
- const [added, setAdded] = useState(false);
- const [error, setError] = useState(false);
+ const request = useRef<{actor:string;cart:string;id:string}|undefined>(undefined);
+ const [proposal,setProposal] = useState<{actor:string;value:SupportCartProposal}>();
+ const [busy,setBusy] = useState(false);
+ const [added,setAdded] = useState(false);
+ const [error,setError] = useState("");
 
- async function add() {
-  if (pending.current || added) return;
-  const client = createWebClient();
-  if (!client) {
-   setError(true);
-   return;
-  }
-  pending.current = true;
-  setBusy(true);
-  setError(false);
-  try {
-   const { data } = await client.auth.getSession();
-   if (!data.session) throw Error("Customer session unavailable");
-   const cart = await ensureOpenCart(client);
-   if (!cart.ok) throw Error("Cart unavailable");
-   requestId.current ??= crypto.randomUUID();
-   const result = await client.rpc("add_gtr_support_cart_product", {
-    p_cart_id: cart.data.id, p_product_id: item.id, p_request_id: requestId.current,
+ async function prepare() {
+  if (pending.current || added || proposal) return;
+  const client=createWebClient();
+  if(!client){setError("Sign in to prepare this item.");return;}
+  pending.current=true;setBusy(true);setError("");
+  try{
+   const {data}=await client.auth.getSession();
+   const actor=data.session?.user.id;
+   if(!actor)throw Error("Customer session unavailable");
+   const cart=await ensureOpenCart(client);
+   if(!cart.ok)throw Error("Cart unavailable");
+   const {data:current}=await client.auth.getSession();
+   if(current.session?.user.id!==actor)throw Error("Customer session changed");
+   if(request.current?.actor!==actor||request.current?.cart!==cart.data.id){
+    request.current={actor,cart:cart.data.id,id:crypto.randomUUID()};
+   }
+   const result=await client.rpc("prepare_gtr_support_cart_proposal",{
+    p_cart_id:cart.data.id,p_product_id:item.id,p_request_id:request.current.id,
    });
-   if (result.error || !result.data) throw Error("Stock or cart unavailable");
-   setAdded(true);
-   window.dispatchEvent(new Event("gtr:cart-changed"));
-  } catch {
-   setError(true);
-  } finally {
-   pending.current = false;
-   setBusy(false);
-  }
+   if(result.error)throw Error("Proposal unavailable");
+   const value=parseSupportCartProposal(result.data,cart.data.id,item.id);
+   if(!value||Date.parse(value.expires_at)<=Date.now()){
+    request.current=undefined;
+    setError("A current proposal is unavailable. Check stock or prepare again.");
+    return;
+   }
+   setProposal({actor,value});
+  }catch{setError("Unable to prepare a current cart proposal. Try again.");}
+  finally{pending.current=false;setBusy(false);}
  }
 
- if (added) return <p role="status">Added to cart. <Link href="/cart">View cart</Link></p>;
- return (
-  <>
-   <button type="button" disabled={busy} onClick={() => void add()}>
-    {busy ? "Adding…" : "Add " + item.name + " to cart"}
-   </button>
-   {error && <p role="alert">The item could not be added. Check current availability and your cart.</p>}
-  </>
- );
+ async function confirm(){
+  if(pending.current||added||!proposal)return;
+  const client=createWebClient();
+  if(!client){setError("Sign in to confirm this item.");return;}
+  pending.current=true;setBusy(true);setError("");
+  try{
+   const {data}=await client.auth.getSession();
+   if(data.session?.user.id!==proposal.actor)throw Error("Customer session changed");
+   // Do not create a fresh request on network failure: the original proposal
+   // may already have been committed and can be checked by the same ID.
+   const result=await client.rpc("confirm_gtr_support_cart_proposal",{p_proposal_id:proposal.value.proposal_id});
+   if(result.error)throw Error("Confirmation unavailable");
+   const outcome=parseSupportCartConfirmation(result.data);
+   if(outcome?.status==="refresh_required"){
+    setProposal(undefined);request.current=undefined;
+    setError("The proposal expired or stock/pricing changed. Prepare a new proposal before confirming.");
+    return;
+   }
+   if(outcome?.status!=="confirmed")throw Error("Confirmation unavailable");
+   setAdded(true);setProposal(undefined);request.current=undefined;
+   window.dispatchEvent(new Event("gtr:cart-changed"));
+  }catch{setError("Confirmation could not be verified. Check your cart or retry this same proposal.");}
+  finally{pending.current=false;setBusy(false);}
+ }
+ if(added)return <p role="status">Added to cart. <Link href="/cart">View cart</Link></p>;
+ return <>
+  {proposal?(
+   <div aria-label="Cart proposal">
+    <p>Review one {proposal.value.title} before adding it to your cart.</p>
+    <div>Unit price: {formatMoney(proposal.value.unit_price,proposal.value.currency)}</div>
+    {proposal.value.core_charge>0&&<div>Core charge: {formatMoney(proposal.value.core_charge,proposal.value.currency)}</div>}
+    <div>Item subtotal: {formatMoney(proposal.value.subtotal,proposal.value.currency)}</div>
+    <small>Valid until <time dateTime={proposal.value.expires_at}>{new Date(proposal.value.expires_at).toLocaleTimeString("en-ZW",{hour:"2-digit",minute:"2-digit",timeZone:"Africa/Harare"})} Harare time</time>. Stock is not reserved. Checkout calculates the final total.</small>
+    <div><button type="button" disabled={busy} onClick={()=>void confirm()}>{busy?"Checking…":"Confirm add to cart"}</button></div>
+    <p><Link href="/cart">Check your cart</Link> if a previous confirmation was interrupted.</p>
+   </div>
+  ):(
+   <button type="button" disabled={busy} onClick={()=>void prepare()}>{busy?"Preparing…":"Add "+item.name+" to cart"}</button>
+  )}
+  {error&&<p role="alert">{error}</p>}
+ </>;
 }
 
 function ProductMatches({ matches }: { matches: DisplayMatch[] }) {

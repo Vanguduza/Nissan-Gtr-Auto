@@ -194,3 +194,16 @@ Deno.test("payment lookup preserves ownership and rejects invalid or exceptional
  }
  assert(s.calls.every(c=>c==="/auth/v1/user"||c==="/rest/v1/rpc/get_customer_order"));
 }));
+
+Deno.test("unclassified private references and mixed multiline input bypass quota, retail and AI",()=>fixture(async s=>{
+ const queries=[ID,"0771234567","Find brake pads for my account","refund status","oil filter\nprivate note"];
+ for(const query of queries){
+  const response=await handle(request({query,consent:true,image:"/9j/AAAA"}));
+  assertEquals(await response.json(),{matches:[],accountSupport:"staff"});
+  const suggest=await handle(new Request("http://fixture.invalid/storefront-assistant?mode=suggest",{
+   method:"POST",body:JSON.stringify({query}),
+  }));
+  assertEquals(await suggest.json(),{matches:[]});
+ }
+ assertEquals(s.calls,Array(queries.length).fill("/auth/v1/user"));
+}));

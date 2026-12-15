@@ -72,7 +72,7 @@ jobs:
       - name: Test native worker scheduler
         run: python3 -B scripts/tests/test_native_worker_scheduler.py
       - name: Test shared storefront catalogue retrieval
-        run: deno test --allow-env --frozen --config supabase/functions/deno.json supabase/functions/storefront-assistant/handler_test.ts supabase/functions/storefront-assistant/retrieval_test.ts supabase/functions/storefront-assistant/retail_meili_test.ts supabase/functions/catalog-live-r2/fitment_evidence_test.ts
+        run: deno test --allow-env --frozen --config supabase/functions/deno.json supabase/functions/_shared/customer_service_skills_test.ts supabase/functions/storefront-assistant/handler_test.ts supabase/functions/storefront-assistant/retrieval_test.ts supabase/functions/storefront-assistant/retail_meili_test.ts supabase/functions/catalog-live-r2/fitment_evidence_test.ts
       - name: Verify resumable storefront embedding index
         run: deno test --allow-env --frozen --config supabase/functions/deno.json supabase/functions/storefront-assistant/indexer_test.ts supabase/functions/storefront-assistant/scheduler_test.ts
       - name: Verify EPC fitment HTTP contract with a simulated object store

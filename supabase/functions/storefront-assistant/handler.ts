@@ -1,10 +1,8 @@
-import { containsPrivateSupportInput } from "../_shared/customer_service_private_input.ts";
-import { findCustomerAccountSupportRoute } from "../_shared/customer_service_account_routes.ts";
+import { selectCustomerServiceSkill } from "../_shared/customer_service_skills.ts";
 import { userClient,serviceClient,corsHeaders,jsonResponse,isPendingSignup } from "../_shared/auth_edge.ts";
 import { runAi } from "../_shared/ai_provider.ts";
 import { candidateIndexes,parseInput } from "./contract.ts";
 import { mergeRetail,publicRetailRows,retrieveRetail,retrievalTerms,semanticRows } from "./retrieval.ts";
-import { interpretCustomerCatalogueQuery } from "../_shared/customer_service_catalog_query.ts";
 import { validateFitment } from "./fitment.ts";
 import { readOwnedOrderStatus, readOwnedPaymentSummary } from "./order-status.ts";
 async function readBounded(req:Request){
@@ -22,12 +20,11 @@ export async function handle(req:Request):Promise<Response>{
    if(typeof q!=="string"||q.trim().length<2||q.length>120)return jsonResponse(req,{matches:[]});
    const requested=(raw as {limit?:unknown})?.limit;
    const limit=typeof requested==="number"&&Number.isInteger(requested)?Math.min(Math.max(requested,1),60):12;
-   if(findCustomerAccountSupportRoute(q))return jsonResponse(req,{matches:[]});
-   const enquiry=interpretCustomerCatalogueQuery(q);
-   if(enquiry.kind==="review_required")return jsonResponse(req,{matches:[]});
-   const matches=enquiry.kind==="catalogue"
-    ?mergeRetail([await publicRetailRows(enquiry.query,limit)],limit)
-    :await retrieveRetail(retrievalTerms(q,null),limit);
+   const plan=selectCustomerServiceSkill("public_suggest",q);
+   if(plan.skill!=="public_catalogue")return jsonResponse(req,{matches:[]});
+   const matches=plan.strategy==="exact_terms"
+    ?mergeRetail([await publicRetailRows(plan.query,limit)],limit)
+    :await retrieveRetail(retrievalTerms(plan.query,null),limit);
    return jsonResponse(req,{matches:matches.map(p=>({id:p.stock_item_id,name:p.title,category:p.category}))});
   }
   const token=req.headers.get("Authorization")?.match(/^Bearer (\S+)$/i)?.[1];
@@ -38,17 +35,19 @@ export async function handle(req:Request):Promise<Response>{
   let raw:unknown;try{raw=await readBounded(req)}catch{return jsonResponse(req,{error:"Invalid or oversized request"},400);}
   const input=parseInput(raw);
   if(!input)return jsonResponse(req,{error:"Enter a request and consent to AI processing"},400);
-  const support=findCustomerAccountSupportRoute(input.query);
-  if(support){
-   if(support==="review")return jsonResponse(req,{matches:[],accountSupport:"staff"});
-   if(support.intent==="return_request")return jsonResponse(req,{matches:[],accountSupport:"returns"});
-   if(support.intent==="quotation_request")return jsonResponse(req,{matches:[],accountSupport:"quotation"});
-   if(support.intent==="quotation_access")return jsonResponse(req,{matches:[],accountSupport:"quotation_account"});
-   const order=support.intent==="order_status"?await readOwnedOrderStatus(input.query,token).catch(()=>null):null;
-   const payment=support.intent==="payment_or_receipt"?await readOwnedPaymentSummary(input.query,token).catch(()=>null):null;
+  const plan=selectCustomerServiceSkill("website_assistant",input.query,Boolean(input.image));
+  if(plan.skill==="account_route"){
+   if(plan.route.intent==="return_request")return jsonResponse(req,{matches:[],accountSupport:"returns"});
+   if(plan.route.intent==="quotation_request")return jsonResponse(req,{matches:[],accountSupport:"quotation"});
+   if(plan.route.intent==="quotation_access")return jsonResponse(req,{matches:[],accountSupport:"quotation_account"});
+   return jsonResponse(req,{matches:[],accountSupport:"staff"});
+  }
+  if(plan.skill==="owned_order"||plan.skill==="owned_payment"){
+   const order=plan.skill==="owned_order"?await readOwnedOrderStatus(input.query,token).catch(()=>null):null;
+   const payment=plan.skill==="owned_payment"?await readOwnedPaymentSummary(input.query,token).catch(()=>null):null;
    return jsonResponse(req,{matches:[],accountSupport:"orders",...(order?{order}: {}),...(payment?{payment}:{})});
   }
-  if(containsPrivateSupportInput(input.query))return jsonResponse(req,{matches:[],accountSupport:"staff"});
+  if(plan.skill!=="model_discovery")return jsonResponse(req,{matches:[],accountSupport:"staff"});
   const quota=await serviceClient().rpc("reserve_storefront_assistant_usage",{p_user_id:user.id});
   if(quota.error)return jsonResponse(req,{error:"Assistant unavailable"},503);
   if(quota.data!==true)return jsonResponse(req,{error:"Daily assistant usage limit reached"},429);

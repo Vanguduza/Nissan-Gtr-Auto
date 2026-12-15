@@ -12774,6 +12774,14 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: { ready: number; overdue: number; uncertain: number; reviewed_uncertain: number }[]
       }
+      prepare_gtr_support_cart_proposal: {
+        Args: { p_cart_id: string; p_product_id: string; p_request_id: string }
+        Returns: Json
+      }
+      confirm_gtr_support_cart_proposal: {
+        Args: { p_proposal_id: string }
+        Returns: Json
+      }
       add_gtr_support_cart_product: {
         Args: { p_cart_id: string; p_product_id: string; p_request_id: string }
         Returns: string | null

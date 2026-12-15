@@ -255,10 +255,19 @@ const server = createServer(async (req, res) => {
       status: "issued", currency: "USD", total: 42, line_count: 1,
       valid_until: "2026-12-19", created_at: "2026-12-12T08:00:00Z",
     }] : []);
-    if (fn === "add_gtr_support_cart_product") {
+    if (fn === "prepare_gtr_support_cart_proposal") {
       if (user.name !== "customer" || body.p_cart_id !== runId || body.p_product_id !== itemId ||
         typeof body.p_request_id !== "string") return send(null);
-      return send(lineId);
+      s.supportCartProposal = {
+        proposal_id: body.p_request_id, cart_id: runId, product_id: itemId, title: "Live Nissan oil filter",
+        quantity: 1, currency: "USD", unit_price: 12.5, core_charge: 0, subtotal: 12.5,
+        expires_at: new Date(Date.now() + 300000).toISOString(),
+      };
+      return send(s.supportCartProposal);
+    }
+    if (fn === "confirm_gtr_support_cart_proposal") {
+      if (user.name !== "customer" || body.p_proposal_id !== s.supportCartProposal?.proposal_id) return send(null);
+      return send({status:"confirmed",line_id:lineId});
     }
     if (fn === "list_public_storefront_products" && body.p_id === itemId) {
       return send([{ stock_item_id: itemId, title: "Live Nissan oil filter", category: "Filters",
