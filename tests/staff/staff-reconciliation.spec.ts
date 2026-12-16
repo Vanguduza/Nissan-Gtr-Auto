@@ -253,6 +253,28 @@ test('BI private workspace, schedules, scenario and conversation restore',async(
  await page.getByRole('button',{name:'Close data explorer',exact:true}).click();await page.getByRole('button',{name:'Run specialist analysis',exact:true}).click();await page.getByLabel('Your question').fill('What should we review first?');await page.getByRole('button',{name:'Ask specialist',exact:true}).click();await expect(page.getByText('Check the source records.',{exact:true})).toBeVisible();await page.getByRole('button',{name:'Open saved conversations',exact:true}).click();await page.getByLabel('Save name',{exact:true}).fill('Management review');await page.getByRole('button',{name:'Save new conversation',exact:true}).click();await expect(page.getByRole('button',{name:'Load Management review',exact:true})).toBeVisible();await page.getByRole('button',{name:'Clear conversation',exact:true}).click();await page.getByRole('button',{name:'Load Management review',exact:true}).click();await expect(page.getByText('Saved historical conversation. Ask again to refresh any figures.',{exact:true})).toBeVisible();await page.getByLabel('Your question').fill('What information is missing?');await page.getByRole('button',{name:'Ask specialist',exact:true}).click();await expect.poll(async()=>{const s=await fixtureState(page);return s.biWorkspace.find((x:{title:string})=>x.title==='Management review')?.payload.turns.length;}).toBe(2);await page.setViewportSize({width:390,height:844});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);await screenshot(page,info,'persistent-bi-mobile');
 });
 
+test("customer return survives lost response and page reload without duplicate submission",async({page})=>{
+ await login(page,"customer","/account");
+ await page.goto("/account/returns");
+ await page.getByLabel("Posted invoice").selectOption("60000000-0000-4000-8000-000000000001");
+ await page.getByRole("checkbox",{name:"Fixture return part"}).check();
+ await expect(page.getByLabel("Return qty")).toHaveValue("1");
+ await page.getByRole("button",{name:"Submit return request"}).click();
+ await expect(page.getByText("Submission could not be confirmed. Check the previous request before trying again.")).toBeVisible();
+ await page.reload();
+ await expect(page.getByRole("button",{name:"Check previous return request"})).toBeVisible();
+ await page.getByRole("button",{name:"Check previous return request"}).click();
+ await expect(page.getByText(/Previous return request .* confirmed/)).toBeVisible();
+ const history=page.getByRole("region",{name:"Your return and warranty cases"});
+ await expect(history.getByText("Requested — awaiting staff review",{exact:true})).toBeVisible();
+ await expect(history.getByText("90000000-0000-4000-8000-000000000099",{exact:true})).toBeVisible();
+ await history.getByRole("button",{name:"Warranty claims"}).click();
+ await expect(history.getByText("Open — awaiting review",{exact:true})).toBeVisible();
+ const state=await fixtureState(page,"customer");
+ expect(state.returnWrites.filter((row:{id:string|null})=>row.id)).toHaveLength(1);
+ expect(state.calls.filter((call:{name:string})=>call.name==="submit_gtr_customer_return")).toHaveLength(1);
+});
+
 test("customer service reports exact case and delivery status without approving a claim", async ({ page }) => {
   await login(page,"customer","/account");
   await page.goto("/parts-assistant");

@@ -27,7 +27,7 @@ const users = ["admin", "finance", "hr", "warehouse", "customer", "empty"].map((
 }));
 const state = new Map();
 function fresh(user) {
-  return { calls: [], chatWrites: [], wahaOwner: null, wahaOwnershipVersion: 1, wahaApprovedText: null, wahaReplyQueued: false, wahaUncertaintyReviewed: false, wahaAutomaticHelp: false, wahaReceiptPreference: false, wahaLink: null, biWorkspace:[], biMonitors:[], phone: "+263771000001", address: "1 Synthetic Road", photo: null,
+  return { calls: [], chatWrites: [], returnWrites: [], wahaOwner: null, wahaOwnershipVersion: 1, wahaApprovedText: null, wahaReplyQueued: false, wahaUncertaintyReviewed: false, wahaAutomaticHelp: false, wahaReceiptPreference: false, wahaLink: null, biWorkspace:[], biMonitors:[], phone: "+263771000001", address: "1 Synthetic Road", photo: null,
     funded: false, carousel: [], product: { stock_item_id: itemId, oem_part_number: "FIXTURE-OEM-1", catalog_title: "Nissan service filter", unit_price: 12.5, currency: "USD", qty_saleable: 5, discount_kind: "none", discount_value: 0, discount_description: null, primary_image_path: null, image_count: 0, pin_featured: false, pin_movers: false, pin_newest: false, pin_sort: 0 },
     schedules: user.name === "empty" ? [] : [{ id: scheduleId, pay_frequency: "monthly", cron_expr: "0 6 25 * *", last_run_at: null, next_run_at: "2026-12-25T06:00:00Z", is_active: true, cash_account_code: "1100", currency: "USD", default_exchange_rate: 1, auto_fund: true }],
   };
@@ -229,6 +229,26 @@ const server = createServer(async (req, res) => {
     if (!user) return send({ message: "authentication required" }, 401);
     const s = state.get(user.email);
     s.calls.push({ name: fn, args: body });
+    if (fn === "list_gtr_customer_cases") {
+      if(user.name!=="customer")return send([]);
+      if(body.p_kind==="warranty")return send([{id:scheduleId,kind:"warranty",status:"open",updated_at:"2026-12-16T08:00:00Z",invoice_id:journalId}]);
+      return send(s.returnWrites.filter(r=>r.id).map(r=>({id:r.id,kind:"return",status:"requested",updated_at:"2026-12-16T08:00:00Z",invoice_id:journalId})));
+    }
+    if (fn === "submit_gtr_customer_return") {
+      if(user.name!=="customer"||body.p_invoice_id!==journalId||JSON.stringify(body.p_lines)!==JSON.stringify([{sales_invoice_line_id:lineId,qty:1}]))return send(null);
+      const prior=s.returnWrites.find(r=>r.requestId===body.p_request_id);
+      if(prior)return send(prior.id??null);
+      s.returnWrites.push({requestId:body.p_request_id,id:"90000000-0000-4000-8000-000000000099"});
+      return send({message:"Synthetic lost response after return accepted"},503);
+    }
+    if (fn === "get_gtr_customer_return_write_status")return send(user.name==="customer"?s.returnWrites.find(r=>r.requestId===body.p_request_id)?.id??null:null);
+    if (fn === "abandon_gtr_customer_return_write"){
+      if(user.name!=="customer")return send(null);
+      const prior=s.returnWrites.find(r=>r.requestId===body.p_request_id);
+      if(prior?.id)return send({status:"confirmed",case_id:prior.id});
+      if(!prior)s.returnWrites.push({requestId:body.p_request_id,id:null});
+      return send({status:"abandoned"});
+    }
     if (fn === "chat_unread_count") return send(0);
     if (fn === "get_gtr_chat_write_status") {
       if (user.name !== "admin" || body.p_thread_id !== linkedThreadId) return send(null);
@@ -463,6 +483,8 @@ const server = createServer(async (req, res) => {
     const table = url.pathname.split("/").pop();
     if (!user) return send([], 200);
     const s = state.get(user.email);
+    if (table === "sales_invoices" && user.name==="customer") return send([{id:journalId,doc_type:"invoice",document_number:"INV-CASE-FIXTURE",status:"posted",currency:"USD",total:25,created_at:"2026-12-15T08:00:00Z"}]);
+    if (table === "sales_invoice_lines" && user.name==="customer") return send([{id:lineId,invoice_id:journalId,stock_item_id:itemId,uom_id:"90000000-0000-4000-8000-000000000002",qty:2,qty_base:4,qty_fulfilled:2,unit_price:12.5,is_core_charge:false,issues_stock:true,stock_items:{description:"Fixture return part"}}]);
     if (table === "profiles") return send({ id: user.id, is_staff: user.name !== "customer", must_change_password: false });
     if (table === "staff_roles") return send(user.roles.map((role) => ({ role })));
     if (table === "payroll_runs") return send(user.name === "empty" ? [] : [{ id: runId, document_number: "PAY-FIXTURE-1", period_start: "2026-10-01", period_end: "2026-10-31", currency: "USD", total_net: 80, status: "submitted" }]);

@@ -12678,6 +12678,22 @@ export type Database = {
         }
         Returns: Database["public"]["Functions"]["list_gtr_waha_support_conversations"]["Returns"]
       }
+      submit_gtr_customer_return: {
+        Args: { p_invoice_id: string; p_lines: Json; p_request_id: string }
+        Returns: string | null
+      }
+      abandon_gtr_customer_return_write: {
+        Args: { p_request_id: string }
+        Returns: Json
+      }
+      get_gtr_customer_return_write_status: {
+        Args: { p_request_id: string }
+        Returns: string | null
+      }
+      list_gtr_customer_cases: {
+        Args: { p_kind: string; p_before_at?: string; p_before_id?: string; p_limit?: number }
+        Returns: { id: string; kind: string; status: string; updated_at: string; invoice_id: string }[]
+      }
       get_gtr_customer_case_status: {
         Args: { p_case_id: string; p_case_kind: string }
         Returns: Json

@@ -1472,9 +1472,11 @@ export async function requestCustomerReturn(
   client: SupabaseClient,
   invoiceId: string,
   lines: { sales_invoice_line_id: string; qty: number }[],
+  requestId: string,
 ): Promise<StorefrontResult<string>> {
-  const { data, error } = await storefrontRpc(client, "request_customer_return", {
+  const { data, error } = await storefrontRpc(client, "submit_gtr_customer_return", {
     p_invoice_id: invoiceId,
+    p_request_id: requestId,
     p_lines: lines.map(({sales_invoice_line_id,qty})=>({sales_invoice_line_id,qty})),
   });
   if (error) return { ok: false, error: error.message };

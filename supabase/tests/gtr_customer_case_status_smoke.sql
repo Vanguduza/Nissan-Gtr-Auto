@@ -15,6 +15,9 @@ DECLARE
  invoice uuid;
  source_line uuid;
  request_id uuid;
+ retry_id uuid:=gen_random_uuid();
+ abandoned_id uuid:=gen_random_uuid();
+ requested_lines jsonb;
  claim_id uuid;
  projection jsonb;
 BEGIN
@@ -55,7 +58,23 @@ BEGIN
  PERFORM set_config('request.jwt.claim.sub',owner_id::text,true);
  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',owner_id)::text,true);
  SET LOCAL ROLE authenticated;
- request_id:=public.request_customer_return(invoice,jsonb_build_array(jsonb_build_object('sales_invoice_line_id',source_line,'qty',1)));
+ requested_lines:=jsonb_build_array(jsonb_build_object('sales_invoice_line_id',source_line,'qty',1));
+ request_id:=public.submit_gtr_customer_return(invoice,requested_lines,retry_id);
+ IF request_id IS NULL OR public.submit_gtr_customer_return(invoice,requested_lines,retry_id) IS DISTINCT FROM request_id
+ OR public.get_gtr_customer_return_write_status(retry_id) IS DISTINCT FROM request_id
+ OR public.submit_gtr_customer_return(invoice,jsonb_build_array(jsonb_build_object('sales_invoice_line_id',source_line,'qty',2)),retry_id) IS NOT NULL
+ OR public.submit_gtr_customer_return(invoice,requested_lines||requested_lines,gen_random_uuid()) IS NOT NULL
+ THEN RAISE EXCEPTION 'return request idempotency or payload binding failed'; END IF;
+ IF public.abandon_gtr_customer_return_write(retry_id) IS DISTINCT FROM jsonb_build_object('status','confirmed','case_id',request_id)
+ OR public.abandon_gtr_customer_return_write(abandoned_id) IS DISTINCT FROM '{"status":"abandoned"}'::jsonb
+ OR public.abandon_gtr_customer_return_write(abandoned_id) IS DISTINCT FROM '{"status":"abandoned"}'::jsonb
+ OR public.submit_gtr_customer_return(invoice,requested_lines,abandoned_id) IS NOT NULL
+ THEN RAISE EXCEPTION 'return abandonment failed to fence late write or preserve committed receipt'; END IF;
+ IF (SELECT count(*) FROM public.list_gtr_customer_cases('return'))<>1
+ OR NOT EXISTS(SELECT 1 FROM public.list_gtr_customer_cases('return') WHERE id=request_id AND invoice_id=invoice AND status='requested')
+ OR NOT EXISTS(SELECT 1 FROM public.list_gtr_customer_cases('warranty') WHERE id=claim_id AND invoice_id=invoice AND status='open')
+ OR EXISTS(SELECT 1 FROM public.list_gtr_customer_cases('return',now(),NULL,25))
+ THEN RAISE EXCEPTION 'case history projection or cursor failed'; END IF;
  projection:=public.get_gtr_customer_case_status(request_id,'return');
  IF projection->>'status' IS DISTINCT FROM 'requested' OR projection->>'id' IS DISTINCT FROM request_id::text
  OR (SELECT count(*) FROM jsonb_object_keys(projection))<>4
@@ -73,6 +92,9 @@ BEGIN
  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',peer_id)::text,true);
  SET LOCAL ROLE authenticated;
  IF public.get_gtr_customer_case_status(request_id,'return') IS NOT NULL OR public.get_gtr_customer_case_status(claim_id,'warranty') IS NOT NULL
+ OR public.get_gtr_customer_return_write_status(retry_id) IS NOT NULL
+ OR EXISTS(SELECT 1 FROM public.list_gtr_customer_cases('return'))
+ OR EXISTS(SELECT 1 FROM public.list_gtr_customer_cases('warranty'))
  THEN RAISE EXCEPTION 'peer case exposed'; END IF;
  RESET ROLE;
  PERFORM set_config('request.jwt.claim.sub',admin_id::text,true);
