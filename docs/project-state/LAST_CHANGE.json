@@ -1,29 +1,18 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "f3761e969211b088c085",
+  "change_id": "3fd9c61582477ef58f0d",
   "changed_files": [
-    "apps/web/components/customer-case-history.tsx",
-    "apps/web/components/returns-panel.tsx",
-    "apps/web/lib/customer-return-recovery.ts",
-    "apps/web/lib/customer-storefront.ts",
-    "apps/web/tests/customer-return-recovery.test.ts",
     "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
-    "packages/supabase-client/src/database.types.ts",
-    "supabase/migrations/20261216161000_gtr_customer_return_recovery.sql",
-    "supabase/tests/gtr_customer_case_status_smoke.sql",
-    "tests/staff/backend-fixture.mjs",
-    "tests/staff/staff-reconciliation.spec.ts"
+    "supabase/migrations/20261216161000_gtr_customer_return_recovery.sql"
   ],
-  "diff_sha256": "f3761e969211b088c085e2fa86f690e9155eea87adc245f0022b9a0ab1519530",
+  "diff_sha256": "3fd9c61582477ef58f0d372f82824319d9e8488a50c9f3a0487620df05d671cc",
   "domains": [
     "backend",
-    "documentation",
-    "repository",
-    "web"
+    "documentation"
   ],
-  "intent": "Add owner case history and exact idempotent return submission recovery with abandon fencing",
-  "recorded_at_utc": "2026-12-16T16:08:38.997957+00:00",
+  "intent": "Fix ambiguous PLpgSQL actor variable verified against disposable recovery fixture",
+  "recorded_at_utc": "2026-12-16T16:11:23.846687+00:00",
   "schema_version": 2,
-  "source_parent": "fb70d20199375b4ccf449ce258cdd44e90b30ea1"
+  "source_parent": "a74418eed3003d96690f62bdffcddf6fcc7cc469"
 }
