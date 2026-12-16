@@ -46,3 +46,17 @@ Deno.test("unknown account references, ambiguous intents and private input do no
   assertEquals(selectCustomerServiceSkill("public_suggest", "15208-65F0E").skill, "public_catalogue");
   assertEquals(selectCustomerServiceSkill("website_assistant", "15208-65F0E").skill, "model_discovery");
 });
+
+Deno.test("case and delivery specialist reads remain website-only",()=>{
+ for(const [query,skill] of [
+  ["Return status 00000000-0000-4000-8000-000000000101","owned_case"],
+  ["Warranty claim status 00000000-0000-4000-8000-000000000101","owned_case"],
+  ["Track my delivery 00000000-0000-4000-8000-000000000101","owned_delivery"],
+  ["Submit a warranty claim","account_route"],
+ ] as const){
+  assertEquals(selectCustomerServiceSkill("website_assistant",query).skill,skill);
+  assertEquals(selectCustomerServiceSkill("whatsapp",query).skill,"account_route");
+  assertEquals(selectCustomerServiceSkill("public_suggest",query).skill,"review");
+ }
+ assertEquals(selectCustomerServiceSkill("website_assistant","Return status and check my payment").skill,"review");
+});

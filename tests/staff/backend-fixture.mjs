@@ -151,6 +151,15 @@ const server = createServer(async (req, res) => {
   if (url.pathname === "/functions/v1/storefront-assistant") {
     if (user?.name !== "customer") return send({ error: "authentication required" }, 401);
     if (body.query === "I want to return this part") return send({ matches: [], accountSupport: "returns" });
+    if (typeof body.query === "string" && body.query.startsWith("Track my delivery ")) {
+      return send({matches:[],accountSupport:"orders",...(body.query==="Track my delivery "+journalId?{delivery:{id:journalId,mode:"dispatch",status:"Dispatched",checkedAt:"2026-12-16T08:00:00Z"}}:{})});
+    }
+    if (typeof body.query === "string" && (body.query.startsWith("Return status ") || body.query.startsWith("Warranty claim status "))) {
+      const warranty=body.query.startsWith("Warranty claim status ");
+      return send({matches:[],accountSupport:warranty?"warranty":"returns",...(body.query===(warranty?"Warranty claim status ":"Return status ")+journalId?{caseStatus:{id:journalId,kind:warranty?"warranty":"return",status:warranty?"Open — awaiting review":"Requested — awaiting staff review",updatedAt:"2026-12-15T08:00:00Z",checkedAt:"2026-12-16T08:00:00Z"}}:{})});
+    }
+    if (body.query === "Submit a warranty claim") return send({matches:[],accountSupport:"warranty"});
+
     if (body.query === "Please prepare a quote for two bearings") return send({ matches: [], accountSupport: "quotation" });
     if (body.query === "Can I download my quotation?") return send({ matches: [], accountSupport: "quotation_account" });
     if (body.query === "Find a Nissan oil filter") {

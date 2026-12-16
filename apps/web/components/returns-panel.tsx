@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
   formatMoney,
   listInvoiceLines,
   listOwnInvoices,
-  requestReturnCreditNote,
+  requestCustomerReturn,
   requireSession,
   type InvoiceLineRow,
   type InvoiceRow,
@@ -26,12 +26,22 @@ type LinePick = {
   selected: boolean;
 };
 
+// Fulfilled quantity is stored in base units; the return RPC expects the
+// original invoice UOM. The server remains authoritative on reservations.
+function fulfilledInvoiceQty(line: InvoiceLineRow): number {
+  const qty=Number(line.qty), base=Number(line.qty_base), fulfilled=Number(line.qty_fulfilled);
+  if(![qty,base,fulfilled].every(Number.isFinite)||qty<=0||base<=0||fulfilled<=0)return 0;
+  return Math.floor(Math.min(qty,fulfilled*qty/base)*1000+1e-8)/1000;
+}
+
 export function ReturnsPanel() {
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const [invoiceId, setInvoiceId] = useState("");
   const [invoiceCurrency, setInvoiceCurrency] = useState<"USD" | "ZIG">("USD");
   const [picks, setPicks] = useState<LinePick[]>([]);
   const [busy, setBusy] = useState(false);
+  const submission = useRef(false);
+  const invoiceRevision = useRef(0);
   const [message, setMessage] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -62,6 +72,7 @@ export function ReturnsPanel() {
   }, [refresh]);
 
   async function onSelectInvoice(id: string) {
+    const revision = ++invoiceRevision.current;
     setInvoiceId(id);
     setPicks([]);
     setMessage(null);
@@ -73,16 +84,17 @@ export function ReturnsPanel() {
     const client = createWebClient();
     if (!client) return;
     const lines = await listInvoiceLines(client, id);
+    if (invoiceRevision.current !== revision) return;
     if (!lines.ok) {
       setMessage(lines.error);
       return;
     }
     setPicks(
       lines.data
-        .filter((l) => !l.is_core_charge)
+        .filter((l) => !l.is_core_charge && l.issues_stock && fulfilledInvoiceQty(l)>0)
         .map((line) => ({
           line,
-          qty: String(line.qty),
+          qty: String(fulfilledInvoiceQty(line)),
           selected: false,
         })),
     );
@@ -90,49 +102,26 @@ export function ReturnsPanel() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    setBusy(true);
-    setMessage(null);
-    const client = createWebClient();
-    if (!client) {
-      setMessage("Supabase is not configured.");
-      setBusy(false);
-      return;
+    if(submission.current)return;
+    const selected=picks.filter(p=>p.selected);
+    if(!invoiceId||!selected.length){setMessage("Select an invoice and at least one fulfilled line.");return;}
+    if(selected.some(p=>!Number.isFinite(Number(p.qty))||Number(p.qty)<=0||Number(p.qty)>fulfilledInvoiceQty(p.line))){
+      setMessage("Enter a positive quantity no greater than the fulfilled quantity.");return;
     }
-
-    const selected = picks.filter((p) => p.selected);
-    if (!invoiceId || selected.length === 0) {
-      setMessage("Select an invoice and at least one line to return.");
-      setBusy(false);
-      return;
-    }
-
-    const payload = selected.map((p) => {
-      const qty = Number(p.qty);
-      return {
-        stock_item_id: p.line.stock_item_id,
-        uom_id: p.line.uom_id,
-        qty,
-      };
-    });
-
-    if (payload.some((l) => !(l.qty > 0))) {
-      setMessage("Return quantities must be greater than zero.");
-      setBusy(false);
-      return;
-    }
-
-    const result = await requestReturnCreditNote(client, invoiceId, payload);
-    setBusy(false);
-    if (!result.ok) {
-      setMessage(result.error);
-      return;
-    }
-    setMessage(
-      `Credit note ${result.data} posted. Stock routed to Quarantine (no direct exchange).`,
-    );
-    setInvoiceId("");
-    setPicks([]);
-    await refresh();
+    const client=createWebClient();
+    if(!client){setMessage("Return service unavailable.");return;}
+    submission.current=true;
+    setBusy(true);setMessage(null);
+    try{
+      const result=await requestCustomerReturn(client,invoiceId,selected.map(p=>({sales_invoice_line_id:p.line.id,qty:Number(p.qty)})));
+      if(!result.ok){setMessage(result.error);return;}
+      setMessage("Return request "+result.data+" submitted for staff review. No credit note, refund or stock movement has been confirmed.");
+      invoiceRevision.current++;
+      setInvoiceId("");setPicks([]);
+      await refresh();
+    }catch{
+      setMessage("Return request status could not be confirmed. Contact support before submitting again.");
+    }finally{submission.current=false;setBusy(false);}
   }
 
   if (status.kind === "loading") {
@@ -198,10 +187,9 @@ export function ReturnsPanel() {
 
         {picks.length > 0 ? (
           <fieldset className={styles.fieldset}>
-            <legend className={styles.legend}>2 · Lines to quarantine</legend>
+            <legend className={styles.legend}>2 · Fulfilled invoice lines</legend>
             <p className={styles.muted} style={{ marginBottom: "0.75rem" }}>
-              Returned SKUs go to Quarantine only — never exchanged into saleable
-              stock.
+              Staff review and physical receipt are required before stock is routed to Quarantine.
             </p>
             <ul className={styles.list}>
               {picks.map((p, idx) => {
@@ -225,7 +213,7 @@ export function ReturnsPanel() {
                       <strong>{name}</strong>
                     </label>
                     <p className={styles.muted}>
-                      Invoiced qty {p.line.qty} ·{" "}
+                      Fulfilled qty {fulfilledInvoiceQty(p.line)} (invoice units) ·{" "}
                       {formatMoney(Number(p.line.unit_price), invoiceCurrency)}
                     </p>
                     {p.selected ? (
@@ -259,7 +247,7 @@ export function ReturnsPanel() {
             className={styles.btn}
             disabled={busy || !invoiceId || !picks.some((p) => p.selected)}
           >
-            {busy ? "Submitting…" : "Request return (credit note)"}
+            {busy ? "Submitting…" : "Submit return request"}
           </button>
         </div>
       </form>

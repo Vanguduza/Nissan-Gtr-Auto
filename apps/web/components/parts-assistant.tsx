@@ -140,9 +140,11 @@ async function photoData(file:File){
 export function PartsAssistant({initialQuery="",inline=false}:{initialQuery?:string;inline?:boolean}){
  const [order,setOrder]=useState<{id:string;status:string}>();
  const [payment,setPayment]=useState<{id:string;currency:"USD"|"ZIG";total:number;paid:number;balance:number;checkedAt:string}>();
- const [accountSupport,setAccountSupport]=useState<"staff"|"orders"|"returns"|"quotation"|"quotation_account">();
+ const [delivery,setDelivery]=useState<{id:string;mode:"dispatch"|"immediate";status:string;checkedAt:string}>();
+ const [caseStatus,setCaseStatus]=useState<{id:string;kind:"return"|"warranty";status:string;updatedAt:string;checkedAt:string}>();
+ const [accountSupport,setAccountSupport]=useState<"staff"|"orders"|"returns"|"warranty"|"quotation"|"quotation_account">();
  const [query,setQuery]=useState(initialQuery);const [image,setImage]=useState<string>();const [consent,setConsent]=useState(false);const [busy,setBusy]=useState(false);const [processing,setProcessing]=useState(false);const [matches,setMatches]=useState<DisplayMatch[]|null>(null);const [message,setMessage]=useState("");const [login,setLogin]=useState(false);
- async function submit(e:React.FormEvent){e.preventDefault();if(busy||processing||!consent||(!query.trim()&&!image))return;setBusy(true);setMessage("");setMatches(null);setAccountSupport(undefined);setOrder(undefined);setPayment(undefined);setLogin(false);
+ async function submit(e:React.FormEvent){e.preventDefault();if(busy||processing||!consent||(!query.trim()&&!image))return;setBusy(true);setMessage("");setMatches(null);setAccountSupport(undefined);setCaseStatus(undefined);setDelivery(undefined);setOrder(undefined);setPayment(undefined);setLogin(false);
  try{const c=createWebClient();if(!c)throw new Error("Assistant unavailable");const {data}=await c.auth.getSession();if(!data.session){setLogin(true);return;}
  const vehicle=loadCustomerVehicle();
  const context=[vehicle?.model,vehicle?.generation,vehicle?.engine].filter(Boolean).join(" ");
@@ -150,7 +152,7 @@ export function PartsAssistant({initialQuery="",inline=false}:{initialQuery?:str
  const r=await c.functions.invoke("storefront-assistant",{body:{query:contextualQuery,consent:true,...(vehicle?.vehicleMasterId?{vehicleId:vehicle.vehicleMasterId}:{}),...(image?{image}:{})}});
  if(r.error)throw new Error("Assistant unavailable or daily usage limit reached. Try normal search or contact the counter.");
  const support=r.data?.accountSupport;
- if(support==="staff"||support==="orders"||support==="returns"||support==="quotation"||support==="quotation_account"){
+ if(support==="staff"||support==="orders"||support==="returns"||support==="warranty"||support==="quotation"||support==="quotation_account"){
   const current=r.data?.order;
   if(support==="orders"&&typeof current?.id==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(current.id)&&typeof current.status==="string"){
    setOrder({id:current.id,status:current.status});
@@ -161,6 +163,19 @@ export function PartsAssistant({initialQuery="",inline=false}:{initialQuery?:str
     [financial.total,financial.paid,financial.balance].every(v=>typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=Number.MAX_SAFE_INTEGER/100)&&
     typeof financial.checkedAt==="string"&&Number.isFinite(Date.parse(financial.checkedAt))){
    setPayment({id:financial.id,currency:financial.currency,total:financial.total,paid:financial.paid,balance:financial.balance,checkedAt:financial.checkedAt});
+  }
+  const d=r.data?.delivery;
+  if(support==="orders"&&typeof d?.id==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(d.id)&&
+    (d.mode==="dispatch"||d.mode==="immediate")&&typeof d.status==="string"&&d.status.length<=80&&
+    typeof d.checkedAt==="string"&&Number.isFinite(Date.parse(d.checkedAt))){
+   setDelivery({id:d.id,mode:d.mode,status:d.status,checkedAt:d.checkedAt});
+  }
+  const c=r.data?.caseStatus;
+  if((support==="returns"||support==="warranty")&&c?.kind===(support==="returns"?"return":"warranty")&&
+    typeof c.id==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(c.id)&&
+    typeof c.status==="string"&&c.status.length<=80&&typeof c.updatedAt==="string"&&Number.isFinite(Date.parse(c.updatedAt))&&
+    typeof c.checkedAt==="string"&&Number.isFinite(Date.parse(c.checkedAt))){
+   setCaseStatus({id:c.id,kind:c.kind,status:c.status,updatedAt:c.updatedAt,checkedAt:c.checkedAt});
   }
   setAccountSupport(support);setImage(undefined);return;
  }
@@ -185,10 +200,14 @@ export function PartsAssistant({initialQuery="",inline=false}:{initialQuery?:str
  {login&&<p role="status"><Link href="/login?next=%2Fparts-assistant">Sign in</Link> to use the assistant.</p>}
  {accountSupport==="orders"&&<p role="status">{payment
   ? <><strong>Recorded payment: {payment.currency} {payment.paid.toFixed(2)}.</strong> Recorded total: {payment.currency} {payment.total.toFixed(2)}. Recorded balance: {payment.currency} {payment.balance.toFixed(2)}. Checked <time dateTime={payment.checkedAt}>{new Date(payment.checkedAt).toLocaleString()}</time>. <Link href={"/account/orders/"+payment.id}>Open this order</Link> for payment details and receipts.</>
+  : delivery
+   ? <><strong>Recorded {delivery.mode==="dispatch"?"delivery":"collection"} status: {delivery.status}.</strong> Checked <time dateTime={delivery.checkedAt}>{new Date(delivery.checkedAt).toLocaleString()}</time>. This is not live tracking or an arrival estimate. <Link href={"/account/orders/"+delivery.id}>Open this order</Link></>
   : order
    ? <><strong>{order.status}.</strong> <Link href={"/account/orders/"+order.id}>Open this order</Link></>
    : <><Link href="/account/orders">Open your orders</Link> to check payment, receipts and delivery.</>}</p>}
+ {caseStatus&&<div role="status"><strong>{caseStatus.kind==="return"?"Return request":"Warranty claim"}: {caseStatus.status}.</strong> Last updated <time dateTime={caseStatus.updatedAt}>{new Date(caseStatus.updatedAt).toLocaleString()}</time>. Checked <time dateTime={caseStatus.checkedAt}>{new Date(caseStatus.checkedAt).toLocaleString()}</time>.</div>}
  {accountSupport==="returns"&&<p role="status"><Link href="/account/returns">Open returns</Link> to submit a request against your invoice for review.</p>}
+ {accountSupport==="warranty"&&<p role="status"><Link href="/account/chat?kind=support&subject=Warranty%20enquiry">Ask our support team about your warranty</Link>. Have your invoice and part details ready. Coverage is subject to review.</p>}
  {accountSupport==="quotation"&&<p role="status"><Link href="/account/chat?kind=parts&subject=Quotation%20request">Ask the parts counter for a quotation</Link>. Include the parts and quantities you need.</p>}
  {accountSupport==="quotation_account"&&<p role="status"><Link href="/account/quotations">Open your quotations</Link> to download PDFs shared with your account.</p>}
  {accountSupport==="staff"&&<p role="status"><Link href="/contact">Contact our team</Link> with your request.</p>}

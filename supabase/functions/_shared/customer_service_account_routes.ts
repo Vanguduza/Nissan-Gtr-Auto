@@ -1,9 +1,33 @@
 /** Account workflows that must resolve customer identity in the destination. */
 const accountSupportRoutes = [
   {
+    intent: "return_status",
+    matches: /\b(?:return (?:request |case )?status|status of (?:my |the )?return|track (?:my |the )?return|check (?:my |the )?return (?:request|case))\b/iu,
+    path: "/account/returns",
+    introduction: "Sign in to check your return request. Our team confirms receipt and any approved refund.",
+  },
+  {
+    intent: "warranty_status",
+    matches: /\b(?:warranty (?:claim |case )?status|status of (?:my |the )?warranty|track (?:my |the )?warranty|check (?:my |the )?warranty claim)\b/iu,
+    path: "/account/chat?kind=support&subject=Warranty%20enquiry",
+    introduction: "Sign in to check your warranty claim with our support team.",
+  },
+  {
+    intent: "warranty_request",
+    matches: /\b(?:(?:request|start|make|submit|open) (?:a |an |my )?warranty claim|claim (?:under )?(?:my |the )?warranty|is (?:this|the|my) (?:part|item|product) under warranty|warranty coverage)\b/iu,
+    path: "/account/chat?kind=support&subject=Warranty%20enquiry",
+    introduction: "Sign in to ask our support team to review your warranty. Have your invoice and part details ready. Coverage is not confirmed until review.",
+  },
+  {
+    intent: "delivery_status",
+    matches: /\b(?:my (?:delivery|parcel|shipment)|track (?:my |an? )?(?:delivery|parcel|shipment)|where(?: is|'s) (?:my |the )(?:delivery|parcel|shipment)|delivery status)\b/iu,
+    path: "/account/orders",
+    introduction: "Sign in to check the recorded delivery status of your order.",
+  },
+  {
     intent: "order_status",
     matches:
-      /\b(?:my (?:order|delivery|parcel|shipment)|track (?:my |an? )?(?:order|delivery|parcel)|where(?: is|'s) (?:my |the )(?:order|delivery|parcel))\b/iu,
+      /\b(?:my order|track (?:my |an? )?order|where(?: is|'s) (?:my |the )order)\b/iu,
     path: "/account/orders",
     introduction: "Sign in to check your order and delivery status.",
   },

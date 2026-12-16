@@ -73,3 +73,16 @@ export async function readOwnedPaymentSummary(query: string, token: string) {
   return { id: reference, currency: document.currency, total, paid, balance,
     checkedAt: new Date().toISOString() };
 }
+
+// A delivery-specific view of the same owner-scoped order record. A recorded
+// order state is not a live location, carrier ETA or proof of delivery.
+export async function readOwnedDeliveryStatus(query:string,token:string){
+ const owned=await readOwnedOrder(query,token);
+ if(!owned||owned.document.doc_type!=="invoice")return null;
+ const {reference,document}=owned;
+ const mode=document.fulfillment_mode;
+ if(mode!=="dispatch"&&mode!=="immediate")return null;
+ const state=document.status;
+ if(typeof state!=="string"||!Object.hasOwn(orderStatuses,state))return null;
+ return {id:reference,mode,status:orderStatuses[state],checkedAt:new Date().toISOString()};
+}

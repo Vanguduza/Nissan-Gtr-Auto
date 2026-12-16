@@ -12678,6 +12678,10 @@ export type Database = {
         }
         Returns: Database["public"]["Functions"]["list_gtr_waha_support_conversations"]["Returns"]
       }
+      get_gtr_customer_case_status: {
+        Args: { p_case_id: string; p_case_kind: string }
+        Returns: Json
+      }
       get_gtr_customer_service_health: {
         Args: { p_include_whatsapp?: boolean }
         Returns: Json

@@ -4,7 +4,8 @@ import { runAi } from "../_shared/ai_provider.ts";
 import { candidateIndexes,parseInput } from "./contract.ts";
 import { mergeRetail,publicRetailRows,retrieveRetail,retrievalTerms,semanticRows } from "./retrieval.ts";
 import { validateFitment } from "./fitment.ts";
-import { readOwnedOrderStatus, readOwnedPaymentSummary } from "./order-status.ts";
+import { readOwnedOrderStatus, readOwnedPaymentSummary, readOwnedDeliveryStatus } from "./order-status.ts";
+import { readOwnedCaseStatus } from "./case-status.ts";
 async function readBounded(req:Request){
  if(!req.body)throw new Error("missing body");
  const reader=req.body.getReader();const decoder=new TextDecoder();let size=0,text="";
@@ -36,11 +37,21 @@ export async function handle(req:Request):Promise<Response>{
   const input=parseInput(raw);
   if(!input)return jsonResponse(req,{error:"Enter a request and consent to AI processing"},400);
   const plan=selectCustomerServiceSkill("website_assistant",input.query,Boolean(input.image));
+  if(plan.skill==="owned_case"){
+   const kind=plan.route.intent==="return_status"?"return":"warranty";
+   const status=await readOwnedCaseStatus(input.query,kind,token).catch(()=>null);
+   return jsonResponse(req,{matches:[],accountSupport:kind==="return"?"returns":"warranty",...(status?{caseStatus:status}:{})});
+  }
   if(plan.skill==="account_route"){
+   if(plan.route.intent==="warranty_request")return jsonResponse(req,{matches:[],accountSupport:"warranty"});
    if(plan.route.intent==="return_request")return jsonResponse(req,{matches:[],accountSupport:"returns"});
    if(plan.route.intent==="quotation_request")return jsonResponse(req,{matches:[],accountSupport:"quotation"});
    if(plan.route.intent==="quotation_access")return jsonResponse(req,{matches:[],accountSupport:"quotation_account"});
    return jsonResponse(req,{matches:[],accountSupport:"staff"});
+  }
+  if(plan.skill==="owned_delivery"){
+   const delivery=await readOwnedDeliveryStatus(input.query,token).catch(()=>null);
+   return jsonResponse(req,{matches:[],accountSupport:"orders",...(delivery?{delivery}:{})});
   }
   if(plan.skill==="owned_order"||plan.skill==="owned_payment"){
    const order=plan.skill==="owned_order"?await readOwnedOrderStatus(input.query,token).catch(()=>null):null;

@@ -19,6 +19,8 @@ export const CUSTOMER_SERVICE_SKILLS = {
   catalogue_followup: { revision: 1, evidence: "verified_contact_latest_public_product", authority: "bound_context_read" },
   account_route: { revision: 1, evidence: "fixed_account_destination", authority: "route_only" },
   owned_order: { revision: 1, evidence: "customer_order_rpc", authority: "customer_jwt_read" },
+  owned_delivery: { revision: 1, evidence: "customer_order_rpc", authority: "customer_jwt_read" },
+  owned_case: { revision: 1, evidence: "customer_case_status_rpc", authority: "customer_jwt_read" },
   owned_payment: { revision: 1, evidence: "customer_order_rpc", authority: "customer_jwt_read" },
   model_discovery: { revision: 1, evidence: "live_public_candidate_projection", authority: "consented_quota_read" },
   review: { revision: 1, evidence: "staff_review", authority: "none" },
@@ -28,7 +30,7 @@ export type CustomerServicePlan =
   | { skill: "help" | "review"; language: CustomerSupportLanguage }
   | { skill: "public_catalogue"; query: string; language: CustomerSupportLanguage; strategy: "exact_terms" | "free_text" }
   | { skill: "catalogue_followup" | "model_discovery" }
-  | { skill: "account_route" | "owned_order" | "owned_payment"; route: AccountRoute };
+  | { skill: "account_route" | "owned_order" | "owned_payment" | "owned_case" | "owned_delivery"; route: AccountRoute };
 
 const followUp = /^(?:please )?(?:send|resend|share) (?:me )?the (?:product|part) link(?: again)?[.!?]?$/i;
 
@@ -51,6 +53,8 @@ export function selectCustomerServiceSkill(
   if (route) {
     if (channel === "public_suggest") return review;
     if (channel === "website_assistant") {
+      if (route.intent === "return_status" || route.intent === "warranty_status") return { skill: "owned_case", route };
+      if (route.intent === "delivery_status") return { skill: "owned_delivery", route };
       if (route.intent === "order_status") return { skill: "owned_order", route };
       if (route.intent === "payment_or_receipt") return { skill: "owned_payment", route };
     }

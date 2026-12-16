@@ -253,6 +253,32 @@ test('BI private workspace, schedules, scenario and conversation restore',async(
  await page.getByRole('button',{name:'Close data explorer',exact:true}).click();await page.getByRole('button',{name:'Run specialist analysis',exact:true}).click();await page.getByLabel('Your question').fill('What should we review first?');await page.getByRole('button',{name:'Ask specialist',exact:true}).click();await expect(page.getByText('Check the source records.',{exact:true})).toBeVisible();await page.getByRole('button',{name:'Open saved conversations',exact:true}).click();await page.getByLabel('Save name',{exact:true}).fill('Management review');await page.getByRole('button',{name:'Save new conversation',exact:true}).click();await expect(page.getByRole('button',{name:'Load Management review',exact:true})).toBeVisible();await page.getByRole('button',{name:'Clear conversation',exact:true}).click();await page.getByRole('button',{name:'Load Management review',exact:true}).click();await expect(page.getByText('Saved historical conversation. Ask again to refresh any figures.',{exact:true})).toBeVisible();await page.getByLabel('Your question').fill('What information is missing?');await page.getByRole('button',{name:'Ask specialist',exact:true}).click();await expect.poll(async()=>{const s=await fixtureState(page);return s.biWorkspace.find((x:{title:string})=>x.title==='Management review')?.payload.turns.length;}).toBe(2);await page.setViewportSize({width:390,height:844});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);await screenshot(page,info,'persistent-bi-mobile');
 });
 
+test("customer service reports exact case and delivery status without approving a claim", async ({ page }) => {
+  await login(page,"customer","/account");
+  await page.goto("/parts-assistant");
+  const id="60000000-0000-4000-8000-000000000001";
+  const other="60000000-0000-4000-8000-000000000002";
+  await page.getByRole("checkbox").check();
+  const ask=async(query:string)=>{
+    await page.getByLabel("Describe the part").fill(query);
+    await page.getByRole("button",{name:"Find possible matches"}).click();
+  };
+  await ask("Track my delivery "+id);
+  await expect(page.getByText("Recorded delivery status: Dispatched.",{exact:true})).toBeVisible();
+  await expect(page.getByText(/not live tracking or an arrival estimate/)).toBeVisible();
+  await ask("Return status "+id);
+  await expect(page.getByText("Return request: Requested — awaiting staff review.",{exact:true})).toBeVisible();
+  await expect(page.getByRole("link",{name:"Open returns"})).toHaveAttribute("href","/account/returns");
+  await ask("Warranty claim status "+id);
+  await expect(page.getByText("Warranty claim: Open — awaiting review.",{exact:true})).toBeVisible();
+  await expect(page.getByRole("link",{name:"Ask our support team about your warranty"})).toHaveAttribute("href","/account/chat?kind=support&subject=Warranty%20enquiry");
+  await ask("Warranty claim status "+other);
+  await expect(page.getByRole("link",{name:"Ask our support team about your warranty"})).toBeVisible();
+  await expect(page.getByText("Warranty claim: Open — awaiting review.",{exact:true})).toHaveCount(0);
+  await ask("Submit a warranty claim");
+  await expect(page.getByText(/Coverage is subject to review/)).toBeVisible();
+});
+
 test("signed-in website support opens an exact order with a verified status", async ({ page }) => {
   await login(page, "customer", "/account");
   await page.goto("/parts-assistant");

@@ -4,7 +4,7 @@ import { handle } from "./handler.ts";
 const ID="00000000-0000-4000-8000-000000000101", OTHER="00000000-0000-4000-8000-000000000102";
 const env={SUPABASE_URL:"http://127.0.0.1:54321",SUPABASE_ANON_KEY:"fixture-anon",SUPABASE_SERVICE_ROLE_KEY:"fixture-runtime",GEMINI_API_KEY:"fixture-ai",GEMINI_MODEL:"fixture-model",MEILI_HOST:"",MEILI_SEARCH_KEY:"",MEILI_MASTER_KEY:"",CATALOG_SEARCH_BACKEND:"fts"};
 const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{"content-type":"application/json"}});
-type State={queries:string[];auth:boolean;quota:boolean;provider:boolean;calls:string[];image:boolean;semantic:boolean;paymentRequired:boolean;fitment?:string;fitmentComplete?:boolean;orderProjection?:Record<string,unknown>};
+type State={queries:string[];auth:boolean;quota:boolean;provider:boolean;calls:string[];image:boolean;semantic:boolean;paymentRequired:boolean;fitment?:string;fitmentComplete?:boolean;orderProjection?:Record<string,unknown>;caseProjection?:Record<string,unknown>};
 async function fixture(fn:(s:State)=>Promise<void>){
  const old=new Map(Object.keys(env).map(k=>[k,Deno.env.get(k)]));
  for(const [k,v] of Object.entries(env))Deno.env.set(k,v);
@@ -15,6 +15,13 @@ async function fixture(fn:(s:State)=>Promise<void>){
   state.calls.push(url.pathname);
   if(url.origin===env.SUPABASE_URL){
    if(url.pathname==="/auth/v1/user")return state.auth?json({id:ID,aud:"authenticated",role:"authenticated",email:"fixture@example.invalid",email_confirmed_at:"2026-12-10T00:00:00Z",app_metadata:{},user_metadata:{},created_at:"2026-12-10T00:00:00Z"}):json({message:"invalid token"},401);
+   if(url.pathname.endsWith("/get_gtr_customer_case_status")){
+    assertEquals(req.headers.get("apikey"),env.SUPABASE_ANON_KEY);
+    assertEquals(req.headers.get("Authorization"),"Bearer fixture-customer");
+    const {p_case_id,p_case_kind}=await req.json();
+    if(p_case_id!==ID)return json(null);
+    return json({id:ID,kind:p_case_kind,status:p_case_kind==="return"?"requested":"open",updated_at:"2026-12-15T08:00:00Z",notes:"PRIVATE-FIXTURE",...state.caseProjection});
+   }
    if(url.pathname.endsWith("/get_customer_order")){
     assertEquals(req.headers.get("apikey"),env.SUPABASE_ANON_KEY);
     assertEquals(req.headers.get("Authorization"),"Bearer fixture-customer");
@@ -206,4 +213,39 @@ Deno.test("unclassified private references and mixed multiline input bypass quot
   assertEquals(await suggest.json(),{matches:[]});
  }
  assertEquals(s.calls,Array(queries.length).fill("/auth/v1/user"));
+}));
+
+Deno.test("exact case status is owner-scoped, minimal, and never invokes models",()=>fixture(async s=>{
+ for(const [query,kind,accountSupport,status] of [
+  ["Return status ","return","returns","Requested — awaiting staff review"],
+  ["Warranty claim status ","warranty","warranty","Open — awaiting review"],
+ ]){
+  const body=await (await handle(request({query:query+ID,consent:true}))).json();
+  assertEquals(body,{matches:[],accountSupport,caseStatus:{id:ID,kind,status,updatedAt:"2026-12-15T08:00:00Z",checkedAt:body.caseStatus.checkedAt}});
+  assert(Number.isFinite(Date.parse(body.caseStatus.checkedAt)));
+  assertEquals(await (await handle(request({query:query+OTHER,consent:true}))).json(),{matches:[],accountSupport});
+  assertEquals(await (await handle(request({query:query+ID+" "+OTHER,consent:true}))).json(),{matches:[],accountSupport});
+ }
+ for(const projection of [{id:OTHER},{kind:"warranty"},{status:"unknown"},{updated_at:"bad"}]){
+  s.caseProjection=projection;
+  assertEquals(await (await handle(request({query:"Return status "+ID,consent:true}))).json(),{matches:[],accountSupport:"returns"});
+ }
+ assertEquals(await (await handle(request({query:"Submit a warranty claim",consent:true}))).json(),{matches:[],accountSupport:"warranty"});
+ assert(s.calls.every(c=>c==="/auth/v1/user"||c==="/rest/v1/rpc/get_gtr_customer_case_status"));
+}));
+Deno.test("delivery status uses exact owned order and recorded fulfillment mode only",()=>fixture(async s=>{
+ s.orderProjection={fulfillment_mode:"dispatch",active_delivery_job_id:OTHER,tracking_token:"PRIVATE-FIXTURE"};
+ const body=await (await handle(request({query:"Track my delivery "+ID,consent:true}))).json();
+ assertEquals(body,{matches:[],accountSupport:"orders",delivery:{id:ID,mode:"dispatch",status:"Dispatched",checkedAt:body.delivery.checkedAt}});
+ assert(Number.isFinite(Date.parse(body.delivery.checkedAt)));
+ s.orderProjection={fulfillment_mode:"immediate",status:"ready_for_collection"};
+ const collection=await (await handle(request({query:"Delivery status "+ID,consent:true}))).json();
+ assertEquals(collection.delivery.mode,"immediate");
+ assertEquals(collection.delivery.status,"Ready for collection");
+ for(const projection of [{fulfillment_mode:"unknown"},{fulfillment_mode:"dispatch",doc_type:"quotation"}]){
+  s.orderProjection=projection;
+  assertEquals(await (await handle(request({query:"Track my delivery "+ID,consent:true}))).json(),{matches:[],accountSupport:"orders"});
+ }
+ assertEquals(await (await handle(request({query:"Track my delivery "+OTHER,consent:true}))).json(),{matches:[],accountSupport:"orders"});
+ assert(s.calls.every(c=>c==="/auth/v1/user"||c==="/rest/v1/rpc/get_customer_order"));
 }));
