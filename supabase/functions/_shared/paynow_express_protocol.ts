@@ -21,6 +21,7 @@ export type MobileExpressRequest = {
   method: MobileMethod;
   phone: string;
   additionalinfo?: string;
+  merchanttrace?: string;
 };
 
 function secureHttps(value: string): boolean {
@@ -55,6 +56,7 @@ export async function encodeMobileExpressRequest(
   if (!secureHttps(input.returnurl) || !secureHttps(input.resulturl)) {
     throw new Error("Secure merchant URLs are required");
   }
+  if (input.merchanttrace !== undefined && !/^[a-f0-9]{32}$/.test(input.merchanttrace)) throw new Error("Invalid merchant trace");
   const fields: [string, string][] = [["id", input.integrationId], [
     "reference",
     input.reference,
@@ -68,8 +70,9 @@ export async function encodeMobileExpressRequest(
     ["authemail", input.authemail],
     ["method", input.method],
     ["phone", input.phone],
-    ["status", "Message"],
   );
+  if (input.merchanttrace) fields.push(["merchanttrace", input.merchanttrace]);
+  fields.push(["status", "Message"]);
   fields.push([
     "hash",
     await paynowHashFromValues(fields.map(([, v]) => v), integrationKey),
@@ -114,7 +117,7 @@ export async function parseMobileExpressResponse(
     if (
       status !== "ok" ||
       !(await verifyPaynowMessageHash(raw, integrationKey)).ok ||
-      !fields.pollurl || !fields.instructions?.trim()
+      !fields.pollurl || !fields.instructions?.trim() || fields.instructions.length > 1000
     ) return { kind: "uncertain" };
     const poll = new URL(fields.pollurl);
     if (

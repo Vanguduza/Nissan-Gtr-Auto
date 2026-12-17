@@ -66,10 +66,10 @@ async function contipaySignature(body:string){
 type Call={name:string,body:Record<string,unknown>,authorization:string|null};
 type Fixture={calls:Call[],providerCalls:string[],lastInitiateFields:Record<string,string>|null,pollStatus:string,pollRef:string,pollAmount:string,pollFail:boolean,providerFail:boolean,providerRejected:boolean,badHash:boolean,dbAmount:number,settlementCurrency:"USD"|"ZIG"|null,settlementAmount:number|null,session:Record<string,unknown>|null;guest:boolean};
 async function withFixture(test:(f:Fixture)=>Promise<void>){
-  const restore=new Map([...Object.keys(env),"PAYNOW_RELAY_BASE_URL","PAYNOW_RELAY_SECRET"].map(k=>[k,Deno.env.get(k)]));
+  const extraKeys=["PAYNOW_RELAY_BASE_URL","PAYNOW_RELAY_SECRET","PAYNOW_MOBILE_EXPRESS_USD_ENABLED","PAYNOW_MOBILE_EXPRESS_ZIG_ENABLED","PAYNOW_MOBILE_EXPRESS_RELAY_ENABLED"];
+  const restore=new Map([...Object.keys(env),...extraKeys].map(k=>[k,Deno.env.get(k)]));
   for(const [k,v] of Object.entries(env))Deno.env.set(k,v);
-  Deno.env.delete("PAYNOW_RELAY_BASE_URL");
-  Deno.env.delete("PAYNOW_RELAY_SECRET");
+  for(const k of extraKeys)Deno.env.delete(k);
   const realFetch=globalThis.fetch;
   const f:Fixture={calls:[],providerCalls:[],lastInitiateFields:null,pollStatus:"Paid",pollRef:REF,pollAmount:"40.00",pollFail:false,providerFail:false,providerRejected:false,badHash:false,dbAmount:40,settlementCurrency:null,settlementAmount:null,session:null,guest:false};
   globalThis.fetch=async (input:RequestInfo|URL,init?:RequestInit)=>{
@@ -148,6 +148,21 @@ async function withFixture(test:(f:Fixture)=>Promise<void>){
       if(f.providerFail)return new Response("status=Error&error=fixture", {status:503});
       if(f.providerRejected)return new Response("status=Error&error=fixture", {status:200});
       const raw=await paynowForm({Status:"Ok",BrowserUrl:"https://www.paynow.co.zw/Payment/ConfirmPayment/fixture",PollUrl:POLL},zig?ZIG_KEY:KEY);
+      return new Response(f.badHash?raw.replace("Status=Ok","Status=Bad"):raw);
+    }
+    if(url.href==="https://www.paynow.co.zw/interface/remotetransaction" || url.href===`${RELAY_BASE}/interface/remotetransaction`){
+      assertEquals(req.method,"POST");const p=new URLSearchParams(await req.text());
+      f.lastInitiateFields=Object.fromEntries(p.entries());
+      const signature=p.get("hash");p.delete("hash");
+      const zig=f.settlementCurrency==="ZIG";
+      assertEquals(signature,await paynowSignature([...p.values()],zig?ZIG_KEY:KEY));
+      assertEquals(p.get("id"),zig?Deno.env.get("PAYNOW_ZIG_INTEGRATION_ID"):Deno.env.get("PAYNOW_USD_INTEGRATION_ID"));
+      assertEquals(p.get("reference"),REF);assertEquals(p.get("amount"),(f.settlementAmount??40).toFixed(2));
+      assertEquals(p.get("resulturl"),env.SUPABASE_PUBLIC_URL+"/functions/v1/paynow-webhook");
+      assertEquals(p.get("merchanttrace"),FIXTURE.replace(/-/g,""));
+      if(f.providerFail)return new Response("Status=Error&Error=fixture", {status:503});
+      if(f.providerRejected)return new Response("Status=Error&Error=Insufficient+balance", {status:200});
+      const raw=await paynowForm({Status:"Ok",PollUrl:POLL,Instructions:"Dial *151# or approve USSD prompt on handset"},zig?ZIG_KEY:KEY);
       return new Response(f.badHash?raw.replace("Status=Ok","Status=Bad"):raw);
     }
     if(url.href===POLL || url.href===`${RELAY_BASE}/Interface/CheckPayment/?guid=fixture`){
@@ -456,4 +471,102 @@ Deno.test("foreign Paynow pollurl is still rejected with 409 even when egress re
   assertEquals(res.status,409);
   assertEquals(f.providerCalls.length,0);
   assertEquals(f.calls.filter(c=>c.name==="mark_paynow_settled").length,0);
+}));
+
+const expressRequest=(overrides:Record<string,unknown>={})=>new Request("http://fixture.invalid/initiate",{
+  method:"POST",
+  headers:{Authorization:BEARER,"Content-Type":"application/json"},
+  body:JSON.stringify({
+    commerce_order_id:FIXTURE,
+    checkout_mode:"mobile_express",
+    method:"ecocash",
+    external_ref:REF,
+    amount:40,
+    authemail:"buyer@example.co.zw",
+    phone:"0771234567",
+    return_url:"https://nissangtrauto.co.zw/checkout/return",
+    ...overrides,
+  }),
+});
+
+Deno.test("Paynow Mobile Express fails closed without creating a session when currency or relay flag is disabled",()=>withFixture(async f=>{
+  Deno.env.set("PAYNOW_USD_INTEGRATION_ID","12345");
+  const offRes=await paynowStart(expressRequest());
+  assertEquals(offRes.status,503);
+  assertEquals(f.session,null);
+  assertEquals(f.providerCalls.length,0);
+
+  Deno.env.set("PAYNOW_MOBILE_EXPRESS_USD_ENABLED","1");
+  Deno.env.set("PAYNOW_RELAY_BASE_URL",RELAY_BASE);
+  Deno.env.set("PAYNOW_RELAY_SECRET",RELAY_SECRET);
+  const relayOffRes=await paynowStart(expressRequest());
+  assertEquals(relayOffRes.status,503);
+  assertEquals(f.session,null);
+  assertEquals(f.providerCalls.length,0);
+
+  assertEquals((await paynowStart(expressRequest({method:"visa"}))).status,400);
+  assertEquals((await paynowStart(expressRequest({phone:"+263771234567"}))).status,400);
+  assertEquals((await paynowStart(expressRequest({authemail:""}))).status,400);
+  const badGuest=new Request("http://fixture.invalid/initiate",{
+    method:"POST",
+    headers:{Authorization:"Bearer "+ANON,Origin:"https://www.nissangtrauto.co.zw","Content-Type":"application/json"},
+    body:JSON.stringify({guest_request_id:FIXTURE,guest_token:"a".repeat(64),checkout_mode:"mobile_express"}),
+  });
+  assertEquals((await paynowStart(badGuest)).status,400);
+}));
+
+Deno.test("Paynow Mobile Express initiates without redirect, reuses instructions on retry, blocks cross-mode retry and settles via reconcile poll",()=>withFixture(async f=>{
+  Deno.env.set("PAYNOW_USD_INTEGRATION_ID","12345");
+  Deno.env.set("PAYNOW_MOBILE_EXPRESS_USD_ENABLED","1");
+  Deno.env.set("PAYNOW_RELAY_BASE_URL",RELAY_BASE);
+  Deno.env.set("PAYNOW_RELAY_SECRET",RELAY_SECRET);
+  Deno.env.set("PAYNOW_MOBILE_EXPRESS_RELAY_ENABLED","1");
+
+  const first=await paynowStart(expressRequest());
+  const firstBody=await first.json();
+  assertEquals(first.status,200,JSON.stringify(firstBody));
+  assertEquals(firstBody.checkout_mode,"mobile_express");
+  assertEquals(firstBody.checkout_url,null);
+  assertEquals(firstBody.instructions,"Dial *151# or approve USSD prompt on handset");
+  assertEquals("poll_url" in firstBody,false);
+  assertEquals(f.session?.checkout_mode,"mobile_express");
+  assertEquals(f.session?.merchant_trace,FIXTURE.replace(/-/g,""));
+  assertEquals(f.providerCalls,["10.78.0.2/interface/remotetransaction"]);
+
+  const retry=await paynowStart(expressRequest());
+  const retryBody=await retry.json();
+  assertEquals(retry.status,200);
+  assertEquals(retryBody.reused,true);
+  assertEquals(retryBody.instructions,"Dial *151# or approve USSD prompt on handset");
+  assertEquals(f.providerCalls.length,1);
+
+  // Switching an active mobile_express session to hosted checkout is refused (409)
+  assertEquals((await paynowStart(startRequest())).status,409);
+
+  // Worker polling settles the mobile_express session cleanly without checkout_url
+  const recRes=await paynowHook(hookRequest(JSON.stringify({reconcile:true}),{"x-worker-secret":env.WORKER_SHARED_SECRET}));
+  assertEquals(recRes.status,200);
+  assertEquals((await recRes.json()).resolved,1);
+  assertEquals(f.session?.state,"terminal");
+  assertEquals(f.calls.filter(c=>c.name==="mark_paynow_settled" && c.body.p_success===true).length,1);
+}));
+
+Deno.test("Paynow Mobile Express explicit rejection fails intent (422) and ambiguous transport quarantines session (502)",()=>withFixture(async f=>{
+  Deno.env.set("PAYNOW_ZIG_INTEGRATION_ID","67890");
+  Deno.env.set("PAYNOW_MOBILE_EXPRESS_ZIG_ENABLED","1");
+  f.settlementCurrency="ZIG";f.settlementAmount=1080;
+
+  f.providerRejected=true;
+  const rejected=await paynowStart(expressRequest({method:"onemoney"}));
+  assertEquals(rejected.status,422);
+  assertEquals(f.session?.state,"terminal");
+  assertEquals(f.calls.filter(c=>c.name==="mark_paynow_settled").map(c=>c.body.p_success),[false]);
+
+  f.providerRejected=false;f.providerFail=true;f.session=null;f.calls=[];
+  const uncertain=await paynowStart(expressRequest({method:"onemoney"}));
+  assertEquals(uncertain.status,502);
+  assertEquals((f.session as Record<string,unknown>|null)?.state,"uncertain");
+  assertEquals(f.calls.filter(c=>c.name==="mark_paynow_settled").length,0);
+  f.providerFail=false;
+  assertEquals((await paynowStart(expressRequest({method:"onemoney"}))).status,409);
 }));

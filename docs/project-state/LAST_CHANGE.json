@@ -1,19 +1,24 @@
 {
-  "actor": "ubuntu",
-  "branch_at_record": "feature/paynow-express-protocol-20261211",
-  "change_id": "6d38f0a90c314546d835",
+  "actor": "agy-tapiwa",
+  "branch_at_record": "feature/paynow-express-session-lifecycle-20261211",
+  "change_id": "9a06121c7f7f875faa94",
   "changed_files": [
-    ".github/workflows/payment-security.yml",
+    "scripts/verify-database-baseline.py",
+    "supabase/functions/_shared/payment_provider_simulation_test.ts",
     "supabase/functions/_shared/paynow_express_protocol.ts",
-    "supabase/functions/_shared/paynow_express_protocol_test.ts"
+    "supabase/functions/_shared/paynow_express_protocol_test.ts",
+    "supabase/functions/_shared/paynow_express_transport.ts",
+    "supabase/functions/paynow-initiate/handler.ts",
+    "supabase/migrations/20261211185128_paynow_mobile_express_sessions.sql",
+    "supabase/tests/paynow_mobile_express_sessions_smoke.sql"
   ],
-  "diff_sha256": "6d38f0a90c314546d83582b8c428677c0e9a95a1482a148de15d423d1fc6ae52",
+  "diff_sha256": "9a06121c7f7f875faa944b6d163b627990fa79726bfd82200807085e93cca5eb",
   "domains": [
     "backend",
-    "ci"
+    "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-11T18:27:15.515274+00:00",
+  "recorded_at_utc": "2026-12-17T09:56:19.425767+00:00",
   "schema_version": 2,
-  "source_parent": "cecc7b7457cbfef6957e500bbbaac71e4493d7e0"
+  "source_parent": "8b90e249c56c8aadc23f7cd3a47079800ba33ab4"
 }

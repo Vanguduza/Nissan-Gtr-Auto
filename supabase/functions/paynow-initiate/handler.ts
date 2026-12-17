@@ -20,6 +20,15 @@ import {
   stubCheckoutUrl,
 } from "../_shared/payment_edge.ts";
 import { PAYNOW_CURRENCIES, paynowMerchant, paynowSettlement } from "../_shared/paynow_currency.ts";
+import {
+  encodeMobileExpressRequest,
+  type MobileMethod,
+} from "../_shared/paynow_express_protocol.ts";
+import {
+  mobileExpressTransport,
+  type MobileTransport,
+  sendMobileExpress,
+} from "../_shared/paynow_express_transport.ts";
 
 function runtimeClient(){return createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});}
 
@@ -48,6 +57,9 @@ export async function handle(req: Request): Promise<Response> {
 
     const body = await req.json();
     const guestRequested=!!body && typeof body==="object" && ("guest_request_id" in body || "guest_token" in body);
+    if (guestRequested && body?.checkout_mode !== undefined && body.checkout_mode !== "hosted") {
+      return jsonResponse({error:"Guest payment supports hosted checkout only"},400,cors);
+    }
     let guestIntent:string|null=null;
     let guestClient:ReturnType<typeof runtimeClient>|null=null;
     if(guestRequested){
@@ -88,11 +100,45 @@ export async function handle(req: Request): Promise<Response> {
       authemail,
       authphone,
       authname,
+      phone,
+      checkout_mode = "hosted",
     } = body ?? {};
     const customerOrderRef = commerce_order_id ?? sales_invoice_id ?? null;
 
+    if (checkout_mode !== "hosted" && checkout_mode !== "mobile_express") {
+      return jsonResponse({ error: "Unsupported Paynow checkout_mode" }, 400, cors);
+    }
+    const isMobileExpress = checkout_mode === "mobile_express";
+    const expressPhone = typeof (phone ?? authphone) === "string"
+      ? String(phone ?? authphone).trim()
+      : "";
+    const expressEmail = typeof authemail === "string" ? authemail.trim() : "";
+
     if (!method) {
       return jsonResponse({ error: "method required" }, 400, cors);
+    }
+    if (isMobileExpress) {
+      if (method !== "ecocash" && method !== "onemoney") {
+        return jsonResponse(
+          { error: "Mobile Express Checkout supports ecocash or onemoney only" },
+          400,
+          cors,
+        );
+      }
+      if (!/^0\d{9}$/.test(expressPhone)) {
+        return jsonResponse(
+          { error: "Local mobile number (07XXXXXXXX) required for Mobile Express Checkout" },
+          400,
+          cors,
+        );
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(expressEmail)) {
+        return jsonResponse(
+          { error: "Payer authemail required for Mobile Express Checkout" },
+          400,
+          cors,
+        );
+      }
     }
     if (!guestIntent && !customerOrderRef && !pos_commerce_order_id && !pos_split_leg_id && (!external_ref || !amount)) {
       return jsonResponse(
@@ -227,29 +273,74 @@ export async function handle(req: Request): Promise<Response> {
     const merchant = paynowMerchant(settlement.currency);
     if (!merchant) return jsonResponse({ error: "Paynow unavailable for selected settlement currency" }, 503, cors);
 
+    let expressTransport: MobileTransport | null = null;
+    if (isMobileExpress) {
+      if (!/^\d+$/.test(merchant.integrationId)) {
+        return jsonResponse(
+          { error: "Paynow merchant configuration invalid for Mobile Express Checkout" },
+          503,
+          cors,
+        );
+      }
+      try {
+        expressTransport = mobileExpressTransport(settlement.currency);
+      } catch {
+        return jsonResponse(
+          { error: "Paynow Mobile Express relay configuration unavailable" },
+          503,
+          cors,
+        );
+      }
+      if (!expressTransport) {
+        return jsonResponse(
+          { error: "Paynow Mobile Express Checkout unavailable for selected settlement currency" },
+          503,
+          cors,
+        );
+      }
+    }
+
     const browserReturn =
       typeof return_url === "string" && return_url.trim()
         ? return_url.trim()
         : null;
     if (!browserReturn) {
       return jsonResponse(
-        { error: "return_url required for Paynow hosted checkout" },
+        { error: "return_url required for Paynow checkout" },
         400,
         cors,
       );
     }
 
+    const merchantTrace = isMobileExpress
+      ? intentId.replace(/-/g, "").toLowerCase()
+      : null;
+    if (isMobileExpress && (!merchantTrace || !/^[a-f0-9]{32}$/.test(merchantTrace))) {
+      return jsonResponse({ error: "Invalid payment intent trace for Mobile Express Checkout" }, 409, cors);
+    }
+
     const admin = guestClient??createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
     const {data: claim, error: claimError} = await admin.from("paynow_provider_sessions").upsert({
-      intent_id: intentId, state:"initiating", currency:settlement.currency, amount:settlement.amount,
+      intent_id: intentId,
+      state:"initiating",
+      checkout_mode: isMobileExpress ? "mobile_express" : "hosted",
+      ...(merchantTrace ? { merchant_trace: merchantTrace } : {}),
+      currency:settlement.currency,
+      amount:settlement.amount,
     }, {onConflict:"intent_id",ignoreDuplicates:true}).select("intent_id").maybeSingle();
     if (claimError) return jsonResponse({error:"Payment session storage unavailable"},503,cors);
     if (!claim) {
       const {data: existing,error: existingError} = await admin.from("paynow_provider_sessions")
-        .select("state,checkout_url,currency,amount").eq("intent_id",intentId).maybeSingle();
-      if (!existingError && existing?.state === "ready" && existing.currency === settlement.currency &&
-          formatMoney2(existing.amount) === formatMoney2(settlement.amount) && existing.checkout_url) {
-        return jsonResponse({intent_id:intentId,status:"pending",checkout_url:existing.checkout_url,stub:false,reused:true},200,cors);
+        .select("state,checkout_mode,checkout_url,mobile_instructions,currency,amount").eq("intent_id",intentId).maybeSingle();
+      const existingMode = existing?.checkout_mode ?? "hosted";
+      if (!existingError && existing?.state === "ready" && existingMode === (isMobileExpress ? "mobile_express" : "hosted") &&
+          existing.currency === settlement.currency && formatMoney2(existing.amount) === formatMoney2(settlement.amount)) {
+        if (!isMobileExpress && existing.checkout_url) {
+          return jsonResponse({intent_id:intentId,status:"pending",checkout_mode:"hosted",checkout_url:existing.checkout_url,stub:false,reused:true},200,cors);
+        }
+        if (isMobileExpress && existing.mobile_instructions) {
+          return jsonResponse({intent_id:intentId,status:"pending",checkout_mode:"mobile_express",checkout_url:null,instructions:existing.mobile_instructions,stub:false,reused:true},200,cors);
+        }
       }
       return jsonResponse({error:"Existing payment session requires reconciliation; do not start another payment",intent_id:intentId},409,cors);
     }
@@ -257,6 +348,63 @@ export async function handle(req: Request): Promise<Response> {
     const resultUrl = defaultWebhookUrl("paynow-webhook");
 
     try {
+      if (isMobileExpress) {
+        const expressBody = await encodeMobileExpressRequest(
+          {
+            integrationId: merchant.integrationId,
+            reference: intent.external_ref,
+            amount: formatMoney2(settlement.amount),
+            additionalinfo:
+              typeof additionalinfo === "string" && additionalinfo.trim()
+                ? additionalinfo.trim()
+                : `Invoice payment ${intent.external_ref}`,
+            returnurl: browserReturn,
+            resulturl: resultUrl,
+            authemail: expressEmail,
+            method: method as MobileMethod,
+            phone: expressPhone,
+            merchanttrace: merchantTrace!,
+          },
+          merchant.integrationKey,
+        );
+        const expressResult = await sendMobileExpress(
+          expressTransport!,
+          expressBody,
+          merchant.integrationKey,
+        );
+        if (expressResult.kind === "rejected") {
+          throw new PaynowInitiationRejected("Paynow rejected mobile Express initiation");
+        }
+        if (expressResult.kind !== "accepted") {
+          throw new Error("Paynow mobile Express initiation uncertain");
+        }
+        const trimmedInstructions = expressResult.instructions.trim();
+        const {data: saved, error: stored} = await admin.from("paynow_provider_sessions").update({
+          state: "ready",
+          checkout_url: null,
+          poll_url: expressResult.pollurl,
+          mobile_instructions: trimmedInstructions,
+          updated_at: new Date().toISOString(),
+        }).eq("intent_id", intentId).eq("state", "initiating").select("intent_id").maybeSingle();
+        if (stored || !saved) throw new Error("Could not persist mobile Express provider session");
+        return jsonResponse(
+          {
+            intent_id: data,
+            status: "pending",
+            checkout_mode: "mobile_express",
+            checkout_url: null,
+            instructions: trimmedInstructions,
+            // poll_url stays server-side only (webhook poll confirm).
+            return_url: browserReturn,
+            cancel_url: typeof cancel_url === "string" ? cancel_url : null,
+            result_url: resultUrl,
+            stub: false,
+          },
+          200,
+          cors,
+        );
+      }
+
       const initiated = await initiatePaynowTransaction({
         ...merchant,
         reference: intent.external_ref,
