@@ -362,6 +362,34 @@ func validateCustomerCases(_ rows: [CustomerCaseSummary], kind: CustomerCaseKind
     return rows
 }
 
+public struct CustomerReturnLineRequest: Sendable, Equatable {
+    public let salesInvoiceLineId: UUID
+    public let qty: Double
+
+    public init(salesInvoiceLineId: UUID, qty: Double) {
+        self.salesInvoiceLineId = salesInvoiceLineId
+        self.qty = qty
+    }
+}
+
+public enum CustomerReturnAbandonResult: Sendable, Equatable {
+    case abandoned
+    case confirmed(caseId: UUID)
+}
+
+func validateCustomerReturnLines(_ lines: [CustomerReturnLineRequest]) throws -> [CustomerReturnLineRequest] {
+    guard (1...50).contains(lines.count),
+          Set(lines.map(\.salesInvoiceLineId)).count == lines.count,
+          lines.allSatisfy({ line in
+              line.qty.isFinite && line.qty > 0 && line.qty <= 1_000_000_000 &&
+                  abs((line.qty * 1000).rounded() - line.qty * 1000) < 1e-6
+          })
+    else {
+        throw StorefrontError.message("Invalid return lines")
+    }
+    return lines
+}
+
 // MARK: - Live chat (matches packages/shared chat types)
 
 /// Matches `chat_thread_kind`.

@@ -1,5 +1,6 @@
 package co.zw.nissangtr.customer.rpc
 
+import java.math.BigDecimal
 import java.time.OffsetDateTime
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -53,4 +54,48 @@ internal fun validateCustomerCases(
             it.statusLabel() != null && runCatching { OffsetDateTime.parse(it.updatedAt) }.isSuccess
     }) { "Case history response unavailable" }
     return rows
+}
+
+data class CustomerReturnLineRequest(
+    val salesInvoiceLineId: String,
+    val qty: Double,
+)
+
+sealed class CustomerReturnAbandonResult {
+    data object Abandoned : CustomerReturnAbandonResult()
+    data class Confirmed(val caseId: String) : CustomerReturnAbandonResult()
+}
+
+internal fun validateCustomerReturnLines(
+    lines: List<CustomerReturnLineRequest>,
+): List<CustomerReturnLineRequest> {
+    require(lines.size in 1..50) { "Return lines must contain between 1 and 50 items" }
+    val normalizedIds = lines.map { line ->
+        val id = line.salesInvoiceLineId.trim()
+        require(caseUuid.matches(id)) { "Invalid invoice line identifier" }
+        require(line.qty.isFinite() && line.qty > 0.0 && line.qty <= 1_000_000_000.0) {
+            "Return quantity must be positive and bounded"
+        }
+        val scale = BigDecimal.valueOf(line.qty).stripTrailingZeros().scale()
+        require(scale <= 3) { "Return quantity supports at most 3 decimal places" }
+        id.lowercase()
+    }
+    require(normalizedIds.distinct().size == normalizedIds.size) { "Duplicate invoice lines are not allowed" }
+    return lines
+}
+
+internal fun parseCustomerReturnAbandonResult(
+    status: String?,
+    caseId: String?,
+): CustomerReturnAbandonResult = when (status) {
+    "abandoned" -> {
+        require(caseId == null) { "Unexpected case identifier for abandoned return" }
+        CustomerReturnAbandonResult.Abandoned
+    }
+    "confirmed" -> {
+        val id = caseId?.trim()
+        require(id != null && caseUuid.matches(id)) { "Confirmed return status requires valid case identifier" }
+        CustomerReturnAbandonResult.Confirmed(id.lowercase())
+    }
+    else -> throw IllegalArgumentException("Unexpected return abandon status")
 }

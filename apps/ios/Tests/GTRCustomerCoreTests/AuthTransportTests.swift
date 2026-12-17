@@ -377,4 +377,84 @@ final class AuthTransportTests: XCTestCase {
         XCTAssertEqual(refreshes, 1)
         XCTAssertEqual(failures, 1)
     }
+
+    @MainActor
+    func testCustomerReturnSubmissionAndRecoveryUseCustomerBearerAndFailClosed() async throws {
+        let actor = UUID()
+        let payload = try JSONSerialization.data(withJSONObject: ["sub": actor.uuidString])
+        let encoded = payload.base64EncodedString().replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+        let token = "fixture.\(encoded).signature"
+        let invoiceId = UUID()
+        let lineId = UUID()
+        let requestId = UUID()
+        let confirmedReturnId = UUID()
+
+        XCTAssertThrowsError(try validateCustomerReturnLines([]))
+        XCTAssertThrowsError(try validateCustomerReturnLines([
+            CustomerReturnLineRequest(salesInvoiceLineId: lineId, qty: 1),
+            CustomerReturnLineRequest(salesInvoiceLineId: lineId, qty: 2),
+        ]))
+        XCTAssertThrowsError(try validateCustomerReturnLines([
+            CustomerReturnLineRequest(salesInvoiceLineId: lineId, qty: 1.1234),
+        ]))
+        XCTAssertThrowsError(try validateCustomerReturnLines([
+            CustomerReturnLineRequest(salesInvoiceLineId: lineId, qty: 0),
+        ]))
+
+        var calls = 0
+        AuthURLProtocol.handler = { request in
+            calls += 1
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer \(token)")
+            let bytes = try AuthURLProtocol.bodyData(from: request)
+            let body = try XCTUnwrap(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+            switch request.url?.path {
+            case "/rest/v1/rpc/submit_gtr_customer_return":
+                XCTAssertEqual(body["p_invoice_id"] as? String, invoiceId.uuidString.lowercased())
+                XCTAssertEqual(body["p_request_id"] as? String, requestId.uuidString.lowercased())
+                let lines = try XCTUnwrap(body["p_lines"] as? [[String: Any]])
+                XCTAssertEqual(lines.count, 1)
+                XCTAssertEqual(lines.first?["sales_invoice_line_id"] as? String, lineId.uuidString.lowercased())
+                XCTAssertEqual(lines.first?["qty"] as? Double, 1.25)
+                return (200, Data(#""\#(confirmedReturnId.uuidString.lowercased())""#.utf8))
+            case "/rest/v1/rpc/get_gtr_customer_return_write_status":
+                XCTAssertEqual(body["p_request_id"] as? String, requestId.uuidString.lowercased())
+                if calls == 2 {
+                    return (200, Data(#""\#(confirmedReturnId.uuidString.lowercased())""#.utf8))
+                }
+                return (200, Data("null".utf8))
+            case "/rest/v1/rpc/abandon_gtr_customer_return_write":
+                XCTAssertEqual(body["p_request_id"] as? String, requestId.uuidString.lowercased())
+                if calls == 4 {
+                    return (200, Data(#"{"status":"abandoned"}"#.utf8))
+                }
+                return (200, Data(#"{"status":"confirmed","case_id":"\#(confirmedReturnId.uuidString.lowercased())"}"#.utf8))
+            default:
+                throw URLError(.badURL)
+            }
+        }
+
+        let client = try PostgrestClient(
+            supabaseURL: "https://example.test",
+            anonKey: "anon",
+            accessToken: token,
+            session: session()
+        )
+        let api = LiveStorefrontApi(client: client)
+        let submitted = try await api.submitCustomerReturn(
+            invoiceId: invoiceId,
+            lines: [CustomerReturnLineRequest(salesInvoiceLineId: lineId, qty: 1.25)],
+            requestId: requestId
+        )
+        XCTAssertEqual(submitted, confirmedReturnId)
+        let found = try await api.getCustomerReturnWriteStatus(requestId: requestId)
+        XCTAssertEqual(found, confirmedReturnId)
+        let missing = try await api.getCustomerReturnWriteStatus(requestId: requestId)
+        XCTAssertNil(missing)
+        let abandoned = try await api.abandonCustomerReturnWrite(requestId: requestId)
+        XCTAssertEqual(abandoned, .abandoned)
+        let alreadyConfirmed = try await api.abandonCustomerReturnWrite(requestId: requestId)
+        XCTAssertEqual(alreadyConfirmed, .confirmed(caseId: confirmedReturnId))
+        XCTAssertEqual(calls, 5)
+    }
 }

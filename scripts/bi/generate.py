@@ -71,7 +71,8 @@ add('attendance','Recorded workforce attendance events','hr',['hr','business'],'
 add('workforce','Current workforce status','hr',['hr','business'],'employees (status only)','Current workforce register; not historical headcount or individual assessment.', 'public.employees e',{'status':'e.status::text'},{'employees':C('Registered employees')},snapshot=True)
 add('fleet','Current fleet status and assignment','fleet',['fleet','business'],'fleet_vehicles (status and assignment flag)','Current statuses and assignment flags; does not establish maintenance due dates, usage, cost or guaranteed dispatch availability.', 'public.fleet_vehicles v',{'status':'v.status::text','assignment':"CASE WHEN v.assigned_driver_user_id IS NULL THEN 'Unassigned' ELSE 'Assigned' END"},{'vehicles':C('Registered vehicles'),'nonretired_unassigned':C('Non-retired unassigned vehicles',"CASE WHEN v.status<>'retired' AND v.assigned_driver_user_id IS NULL THEN 1 ELSE 0 END")},snapshot=True)
 
-quotation_attribution = '--quotation-attribution' in sys.argv
+cross_module = '--cross-module-intelligence' in sys.argv
+quotation_attribution = '--quotation-attribution' in sys.argv or cross_module
 customer_quotations = '--customer-quotations' in sys.argv or quotation_attribution
 extended = '--extended' in sys.argv or customer_quotations
 if extended:
@@ -138,6 +139,65 @@ if quotation_attribution:
     quotes['metrics']['conversation_linked_quotations'] = C(
         'Quotations linked to a parts conversation','CASE WHEN thread.id IS NULL THEN 0 ELSE 1 END')
     quotes['note'] += ' Conversation attribution requires an explicit staff link to the same customer.'
+
+if cross_module:
+    OUT=ROOT/'supabase/migrations/20261217121500_bi_cross_module_intelligence.sql'
+    add('warehouse_replenishment_demand','Warehouse stock vs demand and replenishment','stock',['stock','procurement','business','operations'],
+        'stock_items + saleable stock_levels + 30d physical sales + open approved/submitted purchase_order_lines',
+        'Current saleable stock compared against trailing 30-day physical invoiced units and open non-blanket approved/submitted POs. Quantities remain in base stock units and open PO lines remain in order units; review before ordering.',
+        """public.stock_items s
+        LEFT JOIN public.uoms u ON u.id=s.base_uom_id
+        LEFT JOIN (
+            SELECT l.stock_item_id, sum(l.quantity) saleable_qty
+            FROM public.stock_levels l
+            JOIN public.warehouses w ON w.id=l.warehouse_id
+            WHERE w.is_active AND NOT w.is_quarantine
+            GROUP BY l.stock_item_id
+        ) lvl ON lvl.stock_item_id=s.id
+        LEFT JOIN (
+            SELECT sil.stock_item_id, sum(sil.qty_base) sold_30d
+            FROM public.sales_invoice_lines sil
+            JOIN public.sales_invoices si ON si.id=sil.invoice_id
+            WHERE si.status='posted' AND si.doc_type='invoice'
+              AND NOT sil.is_core_charge AND sil.issues_stock
+              AND si.posted_at>=now()-interval '30 days'
+            GROUP BY sil.stock_item_id
+        ) dem ON dem.stock_item_id=s.id
+        LEFT JOIN (
+            SELECT pol.stock_item_id, sum(greatest(pol.qty_ordered-pol.qty_received,0)) incoming_qty
+            FROM public.purchase_order_lines pol
+            JOIN public.purchase_orders po ON po.id=pol.purchase_order_id
+            WHERE NOT po.is_blanket AND po.status IN ('approved','submitted') AND pol.qty_ordered>pol.qty_received
+            GROUP BY pol.stock_item_id
+        ) inc ON inc.stock_item_id=s.id""",
+        {'oem':'s.oem_part_number','uom':"coalesce(u.code,'Unknown unit')",
+         'availability':"CASE WHEN coalesce(lvl.saleable_qty,0)<=0 THEN 'Out of stock' WHEN s.reorder_point IS NOT NULL AND coalesce(lvl.saleable_qty,0)<=s.reorder_point THEN 'Below reorder point' ELSE 'Above reorder point' END",
+         'incoming_coverage':"CASE WHEN s.reorder_point IS NULL THEN 'No reorder point' WHEN coalesce(lvl.saleable_qty,0)+coalesce(inc.incoming_qty,0)<=s.reorder_point THEN 'Replenishment gap' ELSE 'Covered by stock and open POs' END"},
+        {'items':C('Registered items'),
+         'shortfall_items':C('Items at or below reorder point without sufficient incoming',"CASE WHEN s.reorder_point IS NOT NULL AND coalesce(lvl.saleable_qty,0)+coalesce(inc.incoming_qty,0)<=s.reorder_point THEN 1 ELSE 0 END"),
+         'saleable_units':Q('Saleable base units','coalesce(lvl.saleable_qty,0)'),
+         'incoming_units':Q('Open non-blanket PO units','coalesce(inc.incoming_qty,0)'),
+         'recent_30d_units':Q('Last 30d physical invoiced units','coalesce(dem.sold_30d,0)')},
+        snapshot=True)
+    add('finance_logistics_settlement','Delivery fulfillment and invoice settlement reconciliation','finance',['finance','logistics','business','operations'],
+        'delivery_jobs + delivery_notes + posted sales_invoices',
+        'Delivery jobs created during the selected window joined to originating posted invoices and current recorded paid balances. Currency totals remain separate and COD/dispatch collection follows posted ledger receipts.',
+        """public.delivery_jobs j
+        JOIN public.delivery_notes dn ON dn.id=j.delivery_note_id
+        JOIN public.sales_invoices i ON i.id=dn.sales_invoice_id
+        LEFT JOIN public.warehouses w ON w.id=dn.warehouse_id""",
+        {'currency':'i.currency::text','warehouse':"coalesce(w.code,'Unassigned')",
+         'delivery_status':'j.status::text',
+         'payment_method':"coalesce(i.delivery_payment_method::text,'Standard')",
+         'settlement_state':"CASE WHEN i.amount_paid>=i.total THEN 'Fully paid' WHEN i.amount_paid>0 THEN 'Partially paid' ELSE 'Unpaid' END",
+         **date_dims(local('j.created_at'))},
+        {'jobs':C('Delivery jobs'),
+         'settled_jobs':C('Delivery jobs on fully paid invoices',"CASE WHEN i.amount_paid>=i.total THEN 1 ELSE 0 END"),
+         'unpaid_completed_jobs':C('Completed deliveries with unpaid invoice balance',"CASE WHEN j.status='completed' AND i.total>i.amount_paid THEN 1 ELSE 0 END"),
+         'invoice_total':M('Linked invoice total','i.total'),
+         'collected_amount':M('Recorded paid amount','least(i.amount_paid,i.total)'),
+         'outstanding_balance':M('Remaining unpaid balance','greatest(i.total-i.amount_paid,0)')},
+        f"i.status='posted' AND i.doc_type='invoice' AND {window('j.created_at')}")
 
 def q(s): return "'"+s.replace("'","''")+"'"
 def obj(fields): return 'jsonb_build_object('+', '.join(q(k)+', ('+v+')' for k,v in fields.items())+')'

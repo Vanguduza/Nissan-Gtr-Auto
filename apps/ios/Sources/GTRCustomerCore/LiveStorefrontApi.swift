@@ -21,6 +21,9 @@ public final class LiveStorefrontApi: StorefrontApi {
         public static let checkoutCustomerCart = "checkout_customer_cart"
         public static let getCustomerOrder = "get_customer_order"
         public static let listCustomerCases = "list_gtr_customer_cases"
+        public static let submitCustomerReturn = "submit_gtr_customer_return"
+        public static let customerReturnWriteStatus = "get_gtr_customer_return_write_status"
+        public static let abandonCustomerReturnWrite = "abandon_gtr_customer_return_write"
         public static let upsertGarage = "upsert_customer_garage_vehicle"
         public static let deleteGarage = "delete_customer_garage_vehicle"
         public static let createContipayIntent = "create_customer_contipay_intent"
@@ -303,6 +306,72 @@ public final class LiveStorefrontApi: StorefrontApi {
         let rows: [CustomerCaseSummary] = try await client.rpcDecode(RpcName.listCustomerCases, body: body)
         guard currentUserId() == actor else { throw StorefrontError.notAuthenticated }
         return try validateCustomerCases(rows, kind: kind, limit: limit)
+    }
+
+    private struct CustomerReturnAbandonDTO: Decodable {
+        let status: String
+        let caseId: UUID?
+
+        enum CodingKeys: String, CodingKey {
+            case status
+            case caseId = "case_id"
+        }
+    }
+
+    public func submitCustomerReturn(
+        invoiceId: UUID,
+        lines: [CustomerReturnLineRequest],
+        requestId: UUID
+    ) async throws -> UUID {
+        let validated = try validateCustomerReturnLines(lines)
+        guard let actor = currentUserId() else { throw StorefrontError.notAuthenticated }
+        let payloadLines: [[String: Any]] = validated.map { line in
+            [
+                "sales_invoice_line_id": JSONValue.uuid(line.salesInvoiceLineId),
+                "qty": (line.qty * 1000).rounded() / 1000,
+            ]
+        }
+        let body: [String: Any] = [
+            "p_invoice_id": JSONValue.uuid(invoiceId),
+            "p_lines": payloadLines,
+            "p_request_id": JSONValue.uuid(requestId),
+        ]
+        let data = try await client.rpc(RpcName.submitCustomerReturn, body: body)
+        guard currentUserId() == actor else { throw StorefrontError.notAuthenticated }
+        guard let returnId = try JSONDecoder().decode(UUID?.self, from: data) else {
+            throw StorefrontError.message("Return submission could not be confirmed")
+        }
+        return returnId
+    }
+
+    public func getCustomerReturnWriteStatus(requestId: UUID) async throws -> UUID? {
+        guard let actor = currentUserId() else { throw StorefrontError.notAuthenticated }
+        let data = try await client.rpc(
+            RpcName.customerReturnWriteStatus,
+            body: ["p_request_id": JSONValue.uuid(requestId)]
+        )
+        guard currentUserId() == actor else { throw StorefrontError.notAuthenticated }
+        return try JSONDecoder().decode(UUID?.self, from: data)
+    }
+
+    public func abandonCustomerReturnWrite(requestId: UUID) async throws -> CustomerReturnAbandonResult {
+        guard let actor = currentUserId() else { throw StorefrontError.notAuthenticated }
+        let data = try await client.rpc(
+            RpcName.abandonCustomerReturnWrite,
+            body: ["p_request_id": JSONValue.uuid(requestId)]
+        )
+        guard currentUserId() == actor else { throw StorefrontError.notAuthenticated }
+        guard let dto = try JSONDecoder().decode(CustomerReturnAbandonDTO?.self, from: data) else {
+            throw StorefrontError.message("Return recovery unavailable")
+        }
+        switch (dto.status, dto.caseId) {
+        case ("abandoned", nil):
+            return .abandoned
+        case ("confirmed", let caseId?):
+            return .confirmed(caseId: caseId)
+        default:
+            throw StorefrontError.message("Return recovery unavailable")
+        }
     }
 
     public func listOrders() async throws -> [CustomerOrder] {

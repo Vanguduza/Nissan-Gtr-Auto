@@ -62,6 +62,12 @@ public protocol StorefrontApi: AnyObject {
 
     func listCustomerCases(kind: CustomerCaseKind, before: CustomerCaseSummary?, limit: Int) async throws -> [CustomerCaseSummary]
 
+    func submitCustomerReturn(invoiceId: UUID, lines: [CustomerReturnLineRequest], requestId: UUID) async throws -> UUID
+
+    func getCustomerReturnWriteStatus(requestId: UUID) async throws -> UUID?
+
+    func abandonCustomerReturnWrite(requestId: UUID) async throws -> CustomerReturnAbandonResult
+
     func getOrder(invoiceId: UUID) async throws -> CustomerOrder
 
     func listGarage() async throws -> [GarageVehicle]
@@ -259,6 +265,18 @@ public protocol StorefrontApi: AnyObject {
 public extension StorefrontApi {
     func listCustomerCases(kind: CustomerCaseKind, before: CustomerCaseSummary?, limit: Int) async throws -> [CustomerCaseSummary] {
         throw StorefrontError.message("Case history unavailable")
+    }
+
+    func submitCustomerReturn(invoiceId: UUID, lines: [CustomerReturnLineRequest], requestId: UUID) async throws -> UUID {
+        throw StorefrontError.message("Return submission unavailable")
+    }
+
+    func getCustomerReturnWriteStatus(requestId: UUID) async throws -> UUID? {
+        throw StorefrontError.message("Return status check unavailable")
+    }
+
+    func abandonCustomerReturnWrite(requestId: UUID) async throws -> CustomerReturnAbandonResult {
+        throw StorefrontError.message("Return recovery unavailable")
     }
 
     func listSharedQuotations() async throws -> [SharedCustomerQuotation] { [] }

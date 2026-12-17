@@ -33,7 +33,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import java.io.File
 import java.util.UUID
 
@@ -432,6 +434,66 @@ class SupabaseRpcClient(
         ).decodeList<CustomerCaseSummary>()
         check(currentUserId() == actor) { "Account changed" }
         return validateCustomerCases(rows, kind, limit)
+    }
+
+    override suspend fun submitCustomerReturn(
+        invoiceId: String,
+        lines: List<CustomerReturnLineRequest>,
+        requestId: String,
+    ): String {
+        val invoiceUuid = UUID.fromString(invoiceId.trim()).toString()
+        val requestUuid = UUID.fromString(requestId.trim()).toString()
+        val validated = validateCustomerReturnLines(lines)
+        val actor = currentUserId() ?: error("Sign in to submit return")
+        val elem = client.postgrest.rpc(
+            RpcNames.SUBMIT_CUSTOMER_RETURN,
+            buildJsonObject {
+                put("p_invoice_id", invoiceUuid)
+                putJsonArray("p_lines") {
+                    for (line in validated) {
+                        add(
+                            buildJsonObject {
+                                put("sales_invoice_line_id", line.salesInvoiceLineId.trim().lowercase())
+                                put("qty", line.qty)
+                            },
+                        )
+                    }
+                }
+                put("p_request_id", requestUuid)
+            },
+        ).decodeAs<JsonElement>()
+        check(currentUserId() == actor) { "Account changed" }
+        val returnedId = elem.takeUnless { it is JsonNull }?.jsonPrimitive?.contentOrNull
+            ?: error("Return submission could not be confirmed")
+        return UUID.fromString(returnedId).toString()
+    }
+
+    override suspend fun getCustomerReturnWriteStatus(requestId: String): String? {
+        val requestUuid = UUID.fromString(requestId.trim()).toString()
+        val actor = currentUserId() ?: error("Sign in to check return status")
+        val elem = client.postgrest.rpc(
+            RpcNames.CUSTOMER_RETURN_WRITE_STATUS,
+            buildJsonObject { put("p_request_id", requestUuid) },
+        ).decodeAs<JsonElement>()
+        check(currentUserId() == actor) { "Account changed" }
+        return elem.takeUnless { it is JsonNull }?.jsonPrimitive?.contentOrNull?.let {
+            UUID.fromString(it).toString()
+        }
+    }
+
+    override suspend fun abandonCustomerReturnWrite(requestId: String): CustomerReturnAbandonResult {
+        val requestUuid = UUID.fromString(requestId.trim()).toString()
+        val actor = currentUserId() ?: error("Sign in to recover return request")
+        val elem = client.postgrest.rpc(
+            RpcNames.ABANDON_CUSTOMER_RETURN_WRITE,
+            buildJsonObject { put("p_request_id", requestUuid) },
+        ).decodeAs<JsonElement>()
+        check(currentUserId() == actor) { "Account changed" }
+        if (elem is JsonNull) error("Return recovery failed")
+        val obj = elem.jsonObject
+        val status = obj["status"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.contentOrNull
+        val caseId = obj["case_id"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.contentOrNull
+        return parseCustomerReturnAbandonResult(status, caseId)
     }
 
     override suspend fun listOwnInvoices(): List<InvoiceSummary> =

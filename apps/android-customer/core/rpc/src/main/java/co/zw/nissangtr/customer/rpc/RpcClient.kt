@@ -150,6 +150,18 @@ interface RpcClient {
         limit: Int = 25,
     ): List<CustomerCaseSummary> = throw UnsupportedOperationException("Case history unavailable")
 
+    suspend fun submitCustomerReturn(
+        invoiceId: String,
+        lines: List<CustomerReturnLineRequest>,
+        requestId: String,
+    ): String = throw UnsupportedOperationException("Return submission unavailable")
+
+    suspend fun getCustomerReturnWriteStatus(requestId: String): String? =
+        throw UnsupportedOperationException("Return status check unavailable")
+
+    suspend fun abandonCustomerReturnWrite(requestId: String): CustomerReturnAbandonResult =
+        throw UnsupportedOperationException("Return recovery unavailable")
+
 
     suspend fun createCustomerContipayIntent(
         salesInvoiceId: String,

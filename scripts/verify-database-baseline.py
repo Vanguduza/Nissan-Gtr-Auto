@@ -57,6 +57,7 @@ CRITICAL_SMOKES = (
     "staff_self_service_reconciliation_smoke.sql",
     "staff_payroll_reconciliation_smoke.sql",
     "staff_overview_merchandising_reconciliation_smoke.sql",
+    "gtr_staff_exceptional_approvals_smoke.sql",
 )
 
 

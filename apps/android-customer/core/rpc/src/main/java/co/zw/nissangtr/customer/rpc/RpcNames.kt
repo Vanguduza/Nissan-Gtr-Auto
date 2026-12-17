@@ -28,6 +28,9 @@ object RpcNames {
     const val CHECKOUT_CUSTOMER_CART_V2 = "checkout_customer_cart_v2"
     const val GET_CUSTOMER_ORDER = "get_customer_order"
     const val LIST_CUSTOMER_CASES = "list_gtr_customer_cases"
+    const val SUBMIT_CUSTOMER_RETURN = "submit_gtr_customer_return"
+    const val CUSTOMER_RETURN_WRITE_STATUS = "get_gtr_customer_return_write_status"
+    const val ABANDON_CUSTOMER_RETURN_WRITE = "abandon_gtr_customer_return_write"
 
     /** Official daily ZiG rate (ZiG per 1 USD) — mirrors web `fetchZigExchangeRate`. */
     const val GET_ZIG_EXCHANGE_RATE = "get_zig_exchange_rate"

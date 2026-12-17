@@ -4,7 +4,7 @@ import { handle } from "./handler.ts";
 const ID="00000000-0000-4000-8000-000000000101", OTHER="00000000-0000-4000-8000-000000000102";
 const env={SUPABASE_URL:"http://127.0.0.1:54321",SUPABASE_ANON_KEY:"fixture-anon",SUPABASE_SERVICE_ROLE_KEY:"fixture-runtime",GEMINI_API_KEY:"fixture-ai",GEMINI_MODEL:"fixture-model",MEILI_HOST:"",MEILI_SEARCH_KEY:"",MEILI_MASTER_KEY:"",CATALOG_SEARCH_BACKEND:"fts"};
 const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{"content-type":"application/json"}});
-type State={queries:string[];auth:boolean;quota:boolean;provider:boolean;calls:string[];image:boolean;semantic:boolean;paymentRequired:boolean;fitment?:string;fitmentComplete?:boolean;orderProjection?:Record<string,unknown>;caseProjection?:Record<string,unknown>};
+type State={queries:string[];auth:boolean;quota:boolean;provider:boolean;calls:string[];image:boolean;semantic:boolean;paymentRequired:boolean;fitment?:string;fitmentComplete?:boolean;orderProjection?:Record<string,unknown>;caseProjection?:Record<string,unknown>;productProjection?:Record<string,unknown>[]};
 async function fixture(fn:(s:State)=>Promise<void>){
  const old=new Map(Object.keys(env).map(k=>[k,Deno.env.get(k)]));
  for(const [k,v] of Object.entries(env))Deno.env.set(k,v);
@@ -45,7 +45,7 @@ async function fixture(fn:(s:State)=>Promise<void>){
    });
    assertEquals(req.headers.get("apikey"),env.SUPABASE_SERVICE_ROLE_KEY);
    if(url.pathname.endsWith("/reserve_storefront_assistant_usage")){assertEquals((await req.json()).p_user_id,ID);return json(state.quota);}
-   if(url.pathname.endsWith("/resolve_storefront_search_products")){const args=await req.json();assert(Array.isArray(args.p_ids));return json([{stock_item_id:ID,title:"Nissan oil filter",category:"Filters",qty_saleable:2}]);}
+   if(url.pathname.endsWith("/resolve_storefront_search_products")){const args=await req.json();assert(Array.isArray(args.p_ids));return json(state.productProjection??[{stock_item_id:ID,title:"Nissan oil filter",category:"Filters",qty_saleable:2}]);}
    if(url.pathname.endsWith("/search_storefront_embeddings"))return json(state.semantic?[{stock_item_id:ID,similarity:.85},{stock_item_id:OTHER,similarity:.7}]:[]);
    if(url.pathname==="/rest/v1/stock_items")return json([{id:ID,oem_part_number:"PRIVATE-FIXTURE"}]);
    if(url.pathname.endsWith("/get_ai_runtime_configuration"))return json({provider:"gemini",model:"fixture-model",api_key:"fixture-ai"});
@@ -248,4 +248,29 @@ Deno.test("delivery status uses exact owned order and recorded fulfillment mode 
  }
  assertEquals(await (await handle(request({query:"Track my delivery "+OTHER,consent:true}))).json(),{matches:[],accountSupport:"orders"});
  assert(s.calls.every(c=>c==="/auth/v1/user"||c==="/rest/v1/rpc/get_customer_order"));
+}));
+
+Deno.test("assistant enriches discovery cards with approved promotions and same-currency comparison",()=>fixture(async s=>{
+ s.productProjection=[
+  {stock_item_id:ID,title:"Nissan oil filter",category:"Filters",qty_saleable:2,reorder_point:3,unit_price:25,currency:"USD",discount_kind:"percent",discount_value:20,discount_description:"Filter promo"},
+  {stock_item_id:OTHER,title:"OEM oil filter",category:"Filters",qty_saleable:8,reorder_point:3,unit_price:18,currency:"USD"},
+ ];
+ const res=await handle(request({query:"oil filter",consent:true}));
+ assertEquals(res.status,200);
+ const body=await res.json();
+ assertEquals(body.matches,[
+  {id:ID,name:"Nissan oil filter",category:"Filters",pricing:{unitPrice:25,effectivePrice:20,currency:"USD",promotion:{kind:"percent",value:20,effectivePrice:20,currency:"USD",savings:5,label:"Filter promo"}},stockStatus:"low_stock",availableQty:2},
+  {id:OTHER,name:"OEM oil filter",category:"Filters",pricing:{unitPrice:18,effectivePrice:18,currency:"USD"},stockStatus:"in_stock",availableQty:8},
+ ]);
+ assertEquals(body.comparison,{currency:"USD",candidateCount:2,lowestEffectivePrice:18,highestEffectivePrice:20,lowestPriceId:OTHER,inStockCount:1,lowStockCount:1,verifiedFitCount:0,promotedCount:1});
+}));
+
+Deno.test("assistant suppresses comparison across mixed currencies",()=>fixture(async s=>{
+ s.productProjection=[
+  {stock_item_id:ID,title:"Nissan oil filter",category:"Filters",qty_saleable:5,unit_price:20,currency:"USD"},
+  {stock_item_id:OTHER,title:"Local oil filter",category:"Filters",qty_saleable:4,unit_price:500,currency:"ZWG"},
+ ];
+ const body=await (await handle(request({query:"oil filter",consent:true}))).json();
+ assertEquals(body.matches.length,2);
+ assertEquals(body.comparison,undefined);
 }));
