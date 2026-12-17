@@ -174,9 +174,14 @@ def apply_provision(args: argparse.Namespace) -> dict:
 
     try:
         subprocess.run(
-            ["mkfs.ext4", "-q", "-F", "-m", "0", str(backing_path)],
+            ["mkfs.ext4", "-q", "-F", "-E", "nodiscard", "-m", "0", str(backing_path)],
             check=True, capture_output=True, text=True, timeout=60,
         )
+        allocated = existing_allocated_bytes(backing_path)
+        if allocated < args.backing_bytes:
+            raise RuntimeError(
+                f"Backing file became sparse after mkfs.ext4 ({allocated} < {args.backing_bytes} bytes)"
+            )
         subprocess.run(
             ["mount", "-t", "ext4", "-o", "loop,nodev,nosuid,noexec",
              str(backing_path), str(mount_path)],
@@ -222,7 +227,7 @@ def main() -> int:
     args = parser.parse_args()
     try:
         result = apply_provision(args) if args.apply else plan(args)
-    except (ValueError, PermissionError, OSError, subprocess.SubprocessError) as error:
+    except (ValueError, PermissionError, RuntimeError, OSError, subprocess.SubprocessError) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2, sort_keys=True))
     return 0 if result["ok"] else 1

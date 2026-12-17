@@ -54,6 +54,11 @@ jobs:
         run: node --test powersync/credential-issuer/issuer.test.mjs
       - name: Verify native Edge worker schedule contracts
         run: python3 scripts/tests/test_native_worker_scheduler.py -v
+      - name: Verify single-disk cutover and live qualification gate helpers
+        run: |
+          python3 -B scripts/tests/test_apply_self_hosted_backend_cutover.py -v
+          python3 -B scripts/tests/test_production_cutover_preflight.py -v
+          python3 -B scripts/tests/test_verify_live_qualification_evidence.py -v
       - name: Verify source and environment controls
         run: pnpm test:provenance
 

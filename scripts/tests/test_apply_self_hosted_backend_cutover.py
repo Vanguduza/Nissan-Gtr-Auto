@@ -168,6 +168,103 @@ class ApplySelfHostedBackendCutoverTests(TestCase):
             with self.assertRaisesRegex(ValueError, "--confirm-production-cutover"):
                 cutover.apply_cutover(unconfirmed)
 
+    def test_deploy_edge_bundles_prepends_node_shim_for_aws_sdk_slugs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            bundle_dir = tmp_path / "bundles"
+            bundle_dir.mkdir()
+            target_dir = tmp_path / "functions"
+            target_dir.mkdir()
+
+            r2_body = b'console.log("catalog-live-r2");'
+            offline_body = cutover.NODE_GLOBAL_SHIM_PREFIX + b'console.log("already-shimmed");'
+            other_body = b'console.log("paynow-initiate");'
+            (bundle_dir / "catalog-live-r2.js").write_bytes(r2_body)
+            (bundle_dir / "catalog-offline-release.js").write_bytes(offline_body)
+            (bundle_dir / "paynow-initiate.js").write_bytes(other_body)
+
+            manifest = {
+                "status": "PASS_COMPILE_ONLY",
+                "function_count": 3,
+                "compiled": 3,
+                "within_source_limit": 3,
+                "results": [
+                    {
+                        "slug": "catalog-live-r2",
+                        "compiled": True,
+                        "within_source_limit": True,
+                        "bytes": len(r2_body),
+                        "sha256": hashlib.sha256(r2_body).hexdigest(),
+                    },
+                    {
+                        "slug": "catalog-offline-release",
+                        "compiled": True,
+                        "within_source_limit": True,
+                        "bytes": len(offline_body),
+                        "sha256": hashlib.sha256(offline_body).hexdigest(),
+                    },
+                    {
+                        "slug": "paynow-initiate",
+                        "compiled": True,
+                        "within_source_limit": True,
+                        "bytes": len(other_body),
+                        "sha256": hashlib.sha256(other_body).hexdigest(),
+                    },
+                ],
+            }
+            (bundle_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+            deployed = cutover.deploy_edge_bundles(bundle_dir, target_dir)
+            by_slug = {row["slug"]: row for row in deployed}
+
+            self.assertTrue(by_slug["catalog-live-r2"]["node_global_shim"])
+            self.assertTrue(by_slug["catalog-offline-release"]["node_global_shim"])
+            self.assertFalse(by_slug["paynow-initiate"]["node_global_shim"])
+
+            r2_deployed = (target_dir / "catalog-live-r2/index.ts").read_bytes()
+            self.assertTrue(r2_deployed.startswith(cutover.NODE_GLOBAL_SHIM_PREFIX))
+            self.assertEqual(r2_deployed, cutover.NODE_GLOBAL_SHIM_PREFIX + r2_body)
+            self.assertEqual(by_slug["catalog-live-r2"]["bytes"], len(r2_body))
+            self.assertEqual(by_slug["catalog-live-r2"]["deployed_bytes"], len(r2_deployed))
+
+            # Idempotent when shim is already present in bundle bytes.
+            offline_deployed = (target_dir / "catalog-offline-release/index.ts").read_bytes()
+            self.assertEqual(offline_deployed, offline_body)
+            self.assertEqual(offline_deployed.count(b"__gtr_node_buffer"), 2)
+
+            self.assertEqual((target_dir / "paynow-initiate/index.ts").read_bytes(), other_body)
+
+    def test_check_main_router_no_verify_jwt_and_dump_user_parser(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            functions_dir = Path(tmp) / "functions"
+            (functions_dir / "main").mkdir(parents=True)
+
+            # Without main/index.ts or NO_VERIFY_JWT -> no error
+            self.assertEqual(cutover.check_main_router_no_verify_jwt(functions_dir), [])
+            main_index = functions_dir / "main/index.ts"
+            main_index.write_text("Deno.serve(() => new Response('ok'));\n", encoding="utf-8")
+            self.assertEqual(cutover.check_main_router_no_verify_jwt(functions_dir), [])
+
+            main_index.write_text(
+                "const NO_VERIFY_JWT = new Set(['paynow-webhook', 'waha-webhook', 'process-waha-support-drafts']);\n",
+                encoding="utf-8",
+            )
+            found = cutover.check_main_router_no_verify_jwt(functions_dir)
+            self.assertEqual(found, ["paynow-webhook", "process-waha-support-drafts", "waha-webhook"])
+
+            main_index.write_text(
+                "const NO_VERIFY_JWT = new Set(['paynow-webhook', 'waha-webhook']);\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "process-waha-support-drafts"):
+                cutover.check_main_router_no_verify_jwt(functions_dir)
+
+        parsed_default = cutover.build_parser().parse_args(["--dry-run"])
+        self.assertEqual(parsed_default.db_user, "postgres")
+        self.assertEqual(parsed_default.dump_user, "supabase_admin")
+        parsed_override = cutover.build_parser().parse_args(["--dry-run", "--dump-user", "postgres"])
+        self.assertEqual(parsed_override.dump_user, "postgres")
+
 
 if __name__ == "__main__":
     main()
