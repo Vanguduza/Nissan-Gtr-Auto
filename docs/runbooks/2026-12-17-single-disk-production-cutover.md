@@ -44,6 +44,19 @@ done
 
 Never replay the fresh-install baseline (`20260723000000_*`) onto `gtr_prod` or reset production.
 
+### Recommended Turnkey Cutover Command
+
+1. **Non-root dry-run verification** (runs preflight checks, compiles all 36 Edge bundles, and previews the execution plan without modifying the host):
+   ```bash
+   python3 scripts/apply_self_hosted_backend_cutover.py --dry-run --live
+   ```
+2. **Root production cutover execution** (after `main` is pushed and pulled locally; dumps `gtr_prod`, restores and rehearses pending forward migrations on a disposable staging DB, applies them to `gtr_prod` with `supabase_migrations.schema_migrations` tracking, backs up and deploys all 36 Edge bundles to `/srv/dial-supabase/projects/nissan-gtr/functions/<slug>/index.ts` while preserving `main/` and `deno.jsonc`, syncs `/opt/nissan-gtr/storefront-index`, resets/enables search timers, and re-runs live endpoint verification):
+   ```bash
+   sudo python3 scripts/apply_self_hosted_backend_cutover.py --apply --confirm-production-cutover
+   ```
+
+### Manual Reference / Fallback Steps
+
 1. **Take a restorable production dump:**
    ```bash
    BACKUP_DIR="/var/backups/nissan-gtr"
@@ -59,14 +72,14 @@ Never replay the fresh-install baseline (`20260723000000_*`) onto `gtr_prod` or 
    sudo docker exec -i supabase-db pg_restore -U postgres -d gtr_staging_rehearsal --no-owner < "${BACKUP_DIR}/gtr_prod_${STAMP}.dump"
    for f in $(python3 scripts/verify_production_cutover_preflight.py | python3 -c 'import json,sys; [print(m["file"]) for m in json.load(sys.stdin)["forward_migrations"]]'); do
      echo "Rehearsing $f"
-     sudo docker exec -i supabase-db psql -U postgres -d gtr_staging_rehearsal -X -v ON_ERROR_STOP=1 < "$f"
+     sudo docker exec -i supabase-db psql -U postgres -d gtr_staging_rehearsal -1 -X -v ON_ERROR_STOP=1 < "$f"
    done
    ```
 3. **Apply verified forward migrations to `gtr_prod` & deploy all 36 Edge Functions:**
-   - Apply the exact `forward_migrations` list in order to `gtr_prod` inside transaction-safe `psql -v ON_ERROR_STOP=1` calls and record each version in `supabase_migrations.schema_migrations`.
-   - Deploy the checksum-verified Edge Function tree (`python3 scripts/check_edge_bundles.py --output /tmp/gtr-edge-bundles`), keeping `WAHA_*_ENABLED=0` and `PAYNOW_MOBILE_EXPRESS_*_ENABLED=0` until each provider's live UAT step.
+   - Apply the exact `forward_migrations` list in order to `gtr_prod` inside transaction-safe `psql -1 -X -v ON_ERROR_STOP=1` calls and record each version in `supabase_migrations.schema_migrations`.
+   - Deploy compiled bundles (`python3 scripts/check_edge_bundles.py --output /tmp/gtr-edge-bundles`) to `/srv/dial-supabase/projects/nissan-gtr/functions/<slug>/index.ts` while preserving `main/` and `deno.jsonc`, keeping `WAHA_*_ENABLED=0` and `PAYNOW_MOBILE_EXPRESS_*_ENABLED=0` until each provider's live UAT step.
 4. **Restore storefront search indexers (`RAG-03`):**
-   - Sync updated indexer scripts to `/opt/nissan-gtr/storefront-index`, reset the stale Dec 10 failed state, and enable timers:
+   - Sync updated indexer scripts and TypeScript modules to `/opt/nissan-gtr/storefront-index` (preserving `node_modules/` and `infra/`), reset the stale Dec 10 failed state, and enable timers:
      ```bash
      sudo systemctl reset-failed nissan-gtr-storefront-vector.service
      sudo systemctl enable --now nissan-gtr-storefront-retail.timer nissan-gtr-storefront-vector.timer

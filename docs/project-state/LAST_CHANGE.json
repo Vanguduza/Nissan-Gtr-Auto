@@ -1,20 +1,19 @@
 {
   "actor": "agy-tapiwa",
   "branch_at_record": "release/canonical-main-20261217",
-  "change_id": "59f841be70d0491c1d42",
+  "change_id": "08f57b6c5fd47565f590",
   "changed_files": [
     "docs/runbooks/2026-12-17-single-disk-production-cutover.md",
-    "docs/runbooks/README.md",
-    "scripts/tests/test_production_cutover_preflight.py",
-    "scripts/verify_production_cutover_preflight.py"
+    "scripts/apply_self_hosted_backend_cutover.py",
+    "scripts/tests/test_apply_self_hosted_backend_cutover.py"
   ],
-  "diff_sha256": "59f841be70d0491c1d4256eb0620c8ba7d038a956471ce144c7fdbb847e184f7",
+  "diff_sha256": "08f57b6c5fd47565f590a25dcc2b25da0ae75f9e357e049b05533f854a166f91",
   "domains": [
     "documentation",
     "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-17T10:09:06.299807+00:00",
+  "recorded_at_utc": "2026-12-17T11:43:30.943951+00:00",
   "schema_version": 2,
-  "source_parent": "0a902caa4999230533c9b14012407bb8c06cc0c1"
+  "source_parent": "53230429a955b9f797749def24f283cf103506d6"
 }
