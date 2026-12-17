@@ -118,6 +118,195 @@ final class AuthTransportTests: XCTestCase {
     }
 
     @MainActor
+    func testChatWriteUsesExactThreadBodyAndRetryID() async throws {
+        let thread = UUID()
+        let retry = UUID()
+        let message = UUID()
+        AuthURLProtocol.handler = { request in
+            XCTAssertEqual(request.url?.path, "/rest/v1/rpc/post_gtr_chat_message")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer customer-fixture")
+            let payload = try AuthURLProtocol.bodyData(from: request)
+            let body = try XCTUnwrap(try JSONSerialization.jsonObject(with: payload) as? [String: String])
+            XCTAssertEqual(body["p_thread_id"]?.lowercased(), thread.uuidString.lowercased())
+            XCTAssertEqual(body["p_request_id"]?.lowercased(), retry.uuidString.lowercased())
+            XCTAssertEqual(body["p_body"], "Hello")
+            return (200, try JSONEncoder().encode(message))
+        }
+        let client = try PostgrestClient(supabaseURL: "https://example.test", anonKey: "anon",
+            accessToken: "customer-fixture", session: session())
+        let api = LiveStorefrontApi(client: client)
+        let first = try await api.postChatMessage(threadId: thread, body: "Hello", requestId: retry)
+        let second = try await api.postChatMessage(threadId: thread, body: "Hello", requestId: retry)
+        XCTAssertEqual(first, message)
+        XCTAssertEqual(second, first)
+    }
+
+    @MainActor
+    func testChatWriteStatusUsesExactScopeWithoutResendingMessage() async throws {
+        let thread = UUID()
+        let retry = UUID()
+        let message = UUID()
+        var calls = 0
+        AuthURLProtocol.handler = { request in
+            calls += 1
+            XCTAssertEqual(request.url?.path, "/rest/v1/rpc/get_gtr_chat_write_status")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer customer-fixture")
+            let payload = try AuthURLProtocol.bodyData(from: request)
+            let body = try XCTUnwrap(try JSONSerialization.jsonObject(with: payload) as? [String: String])
+            XCTAssertEqual(body.keys.sorted(), ["p_request_id", "p_thread_id"])
+            XCTAssertEqual(body["p_thread_id"]?.lowercased(), thread.uuidString.lowercased())
+            XCTAssertEqual(body["p_request_id"]?.lowercased(), retry.uuidString.lowercased())
+            return calls == 1 ? (200, try JSONEncoder().encode(message)) : (200, Data("null".utf8))
+        }
+        let client = try PostgrestClient(supabaseURL: "https://example.test", anonKey: "anon",
+            accessToken: "customer-fixture", session: session())
+        let api = LiveStorefrontApi(client: client)
+        let confirmed = try await api.chatWriteStatus(threadId: thread, requestId: retry)
+        let unknown = try await api.chatWriteStatus(threadId: thread, requestId: retry)
+        XCTAssertEqual(confirmed, message)
+        XCTAssertNil(unknown)
+        XCTAssertEqual(calls, 2)
+    }
+
+    @MainActor
+    func testCustomerCaseHistoryUsesExactBearerKindAndCursor() async throws {
+        let actor = UUID()
+        let payload = try JSONSerialization.data(withJSONObject: ["sub": actor.uuidString])
+        let encoded = payload.base64EncodedString().replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+        let token = "fixture.\(encoded).signature"
+        let caseId = UUID()
+        let invoice = UUID()
+        let updated = "2026-12-16T11:00:00.124327+00:00"
+        var calls = 0
+        AuthURLProtocol.handler = { request in
+            calls += 1
+            XCTAssertEqual(request.url?.path, "/rest/v1/rpc/list_gtr_customer_cases")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer \(token)")
+            let body = try XCTUnwrap(try JSONSerialization.jsonObject(with: AuthURLProtocol.bodyData(from: request)) as? [String: Any])
+            XCTAssertEqual(body["p_kind"] as? String, "return")
+            XCTAssertEqual(body["p_limit"] as? Int, 25)
+            if calls == 1 {
+                XCTAssertEqual(body.keys.sorted(), ["p_kind", "p_limit"])
+                let row: [String: Any] = ["id": caseId.uuidString, "kind": "return", "status": "requested", "updated_at": updated, "invoice_id": invoice.uuidString, "private_note": "not displayed"]
+                return (200, try JSONSerialization.data(withJSONObject: [row]))
+            }
+            XCTAssertEqual(body["p_before_at"] as? String, updated)
+            XCTAssertEqual(body["p_before_id"] as? String, caseId.uuidString.lowercased())
+            return (200, Data("[]".utf8))
+        }
+        let client = try PostgrestClient(supabaseURL: "https://example.test", anonKey: "anon",
+            accessToken: token, session: session())
+        let api = LiveStorefrontApi(client: client)
+        let rows = try await api.listCustomerCases(kind: .returnCase, before: nil, limit: 25)
+        let row = try XCTUnwrap(rows.first)
+        XCTAssertEqual(row.id, caseId)
+        XCTAssertEqual(row.statusLabel, "Requested — awaiting staff review")
+        XCTAssertThrowsError(try validateCustomerCases([row, row], kind: .returnCase, limit: 25))
+        XCTAssertThrowsError(try validateCustomerCases([row], kind: .warranty, limit: 25))
+        let next = try await api.listCustomerCases(kind: .returnCase, before: row, limit: 25)
+        XCTAssertTrue(next.isEmpty)
+        XCTAssertEqual(calls, 2)
+    }
+
+    @MainActor
+    func testLinkedWhatsAppHistoryUsesCustomerBearerAndBoundedRpc() async throws {
+        AuthURLProtocol.handler = { request in
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer customer-fixture")
+            switch request.url?.path {
+            case "/rest/v1/rpc/get_my_gtr_waha_customer_link":
+                return (200, Data(#"[{"state":"linked","contact_suffix":"0987","expires_at":null}]"#.utf8))
+            case "/rest/v1/rpc/list_my_gtr_waha_conversation":
+                let bytes = try AuthURLProtocol.bodyData(from: request)
+                let body = try XCTUnwrap(try JSONSerialization.jsonObject(with: bytes) as? [String: Int])
+                XCTAssertEqual(body, ["p_limit": 25])
+                return (200, Data(#"[{"occurred_at":"2026-12-11T10:00:00Z","direction":"support","message_text":"Oil filter fixture"}]"#.utf8))
+            default:
+                throw URLError(.badURL)
+            }
+        }
+        let client = try PostgrestClient(
+            supabaseURL: "https://example.test", anonKey: "anon",
+            accessToken: "customer-fixture", session: session()
+        )
+        let api = LiveStorefrontApi(client: client)
+        let linked = try await api.hasVerifiedWhatsAppLink()
+        XCTAssertTrue(linked)
+        let messages = try await api.listVerifiedWhatsAppMessages()
+        XCTAssertEqual(messages.map(\.text), ["Oil filter fixture"])
+        XCTAssertEqual(messages.map(\.direction), ["support"])
+    }
+
+    @MainActor
+    func testWhatsAppLinkProofUsesCustomerBearerAndExactExpiry() async throws {
+        let expiry = "2026-12-12T04:15:17.124327+00:00"
+        AuthURLProtocol.handler = { request in
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer customer-fixture")
+            switch request.url?.lastPathComponent {
+            case "can_start_gtr_waha_customer_link":
+                return (200, Data("true".utf8))
+            case "start_gtr_waha_customer_link":
+                return (200, Data(#"[{"code":"GTR LINK synthetic","expires_at":"2026-12-12T04:15:17.124327+00:00"}]"#.utf8))
+            case "get_my_gtr_waha_customer_link":
+                return (200, Data(#"[{"state":"awaiting_confirmation","contact_suffix":"1234","expires_at":"2026-12-12T04:15:17.124327+00:00"}]"#.utf8))
+            case "confirm_gtr_waha_customer_link":
+                let bytes = try AuthURLProtocol.bodyData(from: request)
+                let body = try XCTUnwrap(try JSONSerialization.jsonObject(with: bytes) as? [String: String])
+                XCTAssertEqual(body, ["p_challenge_expires_at": expiry])
+                return (200, Data("true".utf8))
+            case "revoke_my_gtr_waha_customer_link":
+                return (200, Data("true".utf8))
+            default:
+                throw URLError(.badURL)
+            }
+        }
+        let client = try PostgrestClient(
+            supabaseURL: "https://example.test", anonKey: "anon",
+            accessToken: "customer-fixture", session: session()
+        )
+        let api = LiveStorefrontApi(client: client)
+        let available = try await api.canStartWhatsAppLink()
+        XCTAssertTrue(available)
+        let challenge = try await api.startWhatsAppLink()
+        XCTAssertEqual(challenge?.code, "GTR LINK synthetic")
+        let proof = try await api.whatsappCustomerLink()
+        XCTAssertEqual(proof?.state, "awaiting_confirmation")
+        XCTAssertEqual(proof?.contactSuffix, "1234")
+        let confirmed = try await api.confirmWhatsAppLink(expiresAt: try XCTUnwrap(proof?.expiresAt))
+        XCTAssertTrue(confirmed)
+        let revoked = try await api.revokeWhatsAppLink()
+        XCTAssertTrue(revoked)
+    }
+
+    @MainActor
+    func testSharedQuotationUsesCustomerSessionAndExactDocumentID() async throws {
+        let id = UUID()
+        let pdf = Data("%PDF-1.4\nfixture".utf8)
+        AuthURLProtocol.handler = { request in
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer customer-fixture")
+            if request.url?.path == "/rest/v1/rpc/list_my_gtr_shared_quotations" {
+                return (200, try JSONSerialization.data(withJSONObject: [[
+                    "id": id.uuidString, "number": "QT-21", "currency": "USD", "total": "42.00",
+                    "valid_until": "2026-12-19", "status": "issued",
+                ]]))
+            }
+            XCTAssertEqual(request.url?.path, "/functions/v1/render-branded-doc")
+            let body = try AuthURLProtocol.bodyData(from: request)
+            let payload = try XCTUnwrap(try JSONSerialization.jsonObject(with: body) as? [String: String])
+            XCTAssertEqual(payload, ["kind": "customer_quotation", "quotationId": id.uuidString.lowercased()])
+            return (200, pdf)
+        }
+        let client = try PostgrestClient(supabaseURL: "https://example.test", anonKey: "anon",
+                                        accessToken: "customer-fixture", session: session())
+        let api = LiveStorefrontApi(client: client)
+        let quotes = try await api.listSharedQuotations()
+        XCTAssertEqual(quotes.first?.validUntil, "2026-12-19")
+        XCTAssertEqual(quotes.first?.total, "42.00")
+        let downloaded = try await api.downloadSharedQuotation(id: id)
+        XCTAssertEqual(downloaded, pdf)
+    }
+
+    @MainActor
     func testOpaqueProductLinkResolvesStockRowAndUsesProductPhotography() async throws {
         let id = UUID()
         let uom = UUID()

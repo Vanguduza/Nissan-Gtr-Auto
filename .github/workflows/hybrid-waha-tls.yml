@@ -1,0 +1,37 @@
+name: WAHA webhook TLS regression
+on:
+  push:
+    branches: [feat/hybrid-waha-transport-20261210]
+    paths:
+      - 'services/whatsapp-runtime-profile/patches/**'
+      - 'services/whatsapp-runtime-profile/test_webhook_tls.cjs'
+      - 'services/whatsapp-runtime-profile/tls-fixture/**'
+      - '.github/workflows/hybrid-waha-tls.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tls-agent:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: services/whatsapp-runtime-profile
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install locked test dependency
+        run: npm ci --prefix tls-fixture --ignore-scripts --no-audit --no-fund
+      - name: Prepare fixture directory
+        run: mkdir -p tls-fixture/src/modules/waha-webhook
+      - name: Fetch pinned public source file
+        run: curl --fail --show-error --silent --location --max-time 60 --output tls-fixture/src/modules/waha-webhook/WebhookPlugin.sender.ts 'https://raw.githubusercontent.com/devlikeapro/waha/985aa2de9cadd2eb9320418b669da98ed69fba30/src/modules/waha-webhook/WebhookPlugin.sender.ts'
+      - name: Verify upstream source identity
+        run: test "$(git hash-object tls-fixture/src/modules/waha-webhook/WebhookPlugin.sender.ts)" = 1f6e526e9c14c9dc33955753cb2a65ab8cd2d276
+      - name: Verify patch applies
+        run: git -C "$GITHUB_WORKSPACE" apply --check --directory=services/whatsapp-runtime-profile/tls-fixture "$GITHUB_WORKSPACE/services/whatsapp-runtime-profile/patches/0001-verify-webhook-tls.patch"
+      - name: Apply patch to temporary source copy
+        run: git -C "$GITHUB_WORKSPACE" apply --directory=services/whatsapp-runtime-profile/tls-fixture "$GITHUB_WORKSPACE/services/whatsapp-runtime-profile/patches/0001-verify-webhook-tls.patch"
+      - name: Test actual locked HTTPS agent on loopback
+        run: node test_webhook_tls.cjs tls-fixture

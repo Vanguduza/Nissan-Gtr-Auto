@@ -1,0 +1,160 @@
+name: Compare WAHA ARM64 runtime dependency footprint
+on:
+  push:
+    branches: [feat/omnichannel-customer-service-20261211]
+    paths:
+      - 'services/whatsapp-runtime-profile/render_lean_waha.py'
+      - 'services/whatsapp-runtime-profile/patches/0002-npm-advisory-same-major-resolutions.patch'
+      - '.github/workflows/hybrid-waha-lean-image.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 35
+    env:
+      GTR_WAHA_OFFLINE_API_KEY: gtr-runtime-footprint-fixture-only
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Checkout exact WAHA source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: devlikeapro/waha
+          ref: 985aa2de9cadd2eb9320418b669da98ed69fba30
+          path: upstream-waha
+          persist-credentials: false
+      - name: Apply qualified webhook TLS patch
+        run: git -C upstream-waha apply "$GITHUB_WORKSPACE/services/whatsapp-runtime-profile/patches/0001-verify-webhook-tls.patch"
+      - name: Render lean comparison recipe
+        run: python3 services/whatsapp-runtime-profile/render_lean_waha.py upstream-waha/Dockerfile > upstream-waha/Dockerfile.lean
+      - name: Build reference release
+        run: docker build --target release --build-arg USE_BROWSER=none --build-arg WHATSAPP_DEFAULT_ENGINE=GOWS -t gtr-waha-reference:fixture upstream-waha
+      - name: Build release with production dependencies
+        run: docker build --file upstream-waha/Dockerfile.lean --target release --build-arg USE_BROWSER=none --build-arg WHATSAPP_DEFAULT_ENGINE=GOWS -t gtr-waha-lean:fixture upstream-waha
+      - name: Apply locked same-major npm security updates
+        run: git -C upstream-waha apply "$GITHUB_WORKSPACE/services/whatsapp-runtime-profile/patches/0002-npm-advisory-same-major-resolutions.patch"
+      - name: Build separate npm-remediation experiment
+        run: docker build --file upstream-waha/Dockerfile.lean --target release --build-arg USE_BROWSER=none --build-arg WHATSAPP_DEFAULT_ENGINE=GOWS -t gtr-waha-npm-remediation:fixture upstream-waha
+      - name: Compare and authenticate isolated offline runtimes
+        shell: bash
+        run: |
+          set -o pipefail
+          compose=services/whatsapp-runtime-profile/compose.offline.yml
+          for variant in reference lean npm-remediation; do
+            export GTR_WAHA_LOCAL_IMAGE="gtr-waha-${variant}:fixture"
+            expected=cc0f69ff3c4b84a76f8fbef1fb634b7a2e6cc5b3594ab0bef391b2e83a8f5052
+            actual="$(docker run --rm --network none --entrypoint sha256sum "$GTR_WAHA_LOCAL_IMAGE" /app/gows | cut -d' ' -f1)"
+            test "$actual" = "$expected"
+            docker image inspect "$GTR_WAHA_LOCAL_IMAGE" --format '{{.Id}} {{.Os}}/{{.Architecture}} {{.Size}}' | tee "$variant-image.txt"
+            docker compose -f "$compose" up -d
+            docker compose -f "$compose" exec -T waha node < services/whatsapp-runtime-profile/verify_waha_unlinked.cjs | tee "$variant-api.json"
+            docker compose -f "$compose" exec -T waha node < services/whatsapp-runtime-profile/list_installed_node_packages.cjs > "$variant-node.json"
+            docker compose -f "$compose" exec -T waha cat /etc/os-release > "$variant-os-release.txt"
+            docker compose -f "$compose" exec -T waha dpkg-query -W -f='${Package}\t${Version}\t${Architecture}\t${source:Package}\t${source:Version}\t${db:Status-Status}\n' > "$variant-dpkg.tsv"
+            grep -q 'installed$' "$variant-dpkg.tsv"
+            docker stats --no-stream --format '{{.MemUsage}}' "$(docker compose -f "$compose" ps -q waha)" | tee "$variant-memory.txt"
+            docker compose -f "$compose" down --volumes
+          done
+      - name: Verify and rescan the remediation experiment package inventory
+        run: |
+          python3 - <<'PYSCAN'
+          import json
+          from pathlib import Path
+
+          def installed(path):
+              data = json.loads(Path(path).read_text())
+              return {(pkg["name"], pkg["version"]) for pkg in data["packages"]}
+
+          replaced = {
+              ("cross-spawn", "7.0.6"): "7.1.0",
+              ("fast-xml-parser", "4.4.1"): "4.5.4",
+              ("protobufjs", "6.8.8"): "6.11.6",
+              ("protobufjs", "7.5.4"): "7.6.6",
+              ("proxy-addr", "2.0.7"): "2.0.8",
+              ("tar", "7.4.3"): "7.5.19",
+          }
+          old = installed("lean-node.json")
+          updated = installed("npm-remediation-node.json")
+          for (package, previous), replacement in replaced.items():
+              assert (package, previous) in old, (package, previous)
+              assert (package, previous) not in updated, (package, previous)
+              assert (package, replacement) in updated, (package, replacement)
+          PYSCAN
+          python3 services/whatsapp-runtime-profile/check_package_advisories.py npm-remediation-node.json --enrich > npm-remediation-advisories.json
+      - name: Export the separately labelled lean candidate
+        shell: bash
+        run: |
+          set -o pipefail
+          docker save gtr-waha-lean:fixture | gzip -1 > waha-arm64-lean-experimental.tar.gz
+          sha256sum waha-arm64-lean-experimental.tar.gz > waha-arm64-lean-experimental.tar.gz.sha256
+      - name: Retain the experimental candidate archive
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: waha-arm64-lean-experimental
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            waha-arm64-lean-experimental.tar.gz
+            waha-arm64-lean-experimental.tar.gz.sha256
+            lean-image.txt
+            lean-api.json
+      - name: Retain comparison receipts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: waha-arm64-runtime-footprint-comparison
+          path: |
+            reference-*
+            lean-*
+            npm-remediation-*
+      - name: Remove disposable comparison runtime
+        if: always()
+        env:
+          GTR_WAHA_LOCAL_IMAGE: gtr-waha-reference:fixture
+        run: docker compose -f services/whatsapp-runtime-profile/compose.offline.yml down --volumes || true
+  import-experimental:
+    needs: compare
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    env:
+      GTR_WAHA_LOCAL_IMAGE: gtr-waha-lean:fixture
+      GTR_WAHA_OFFLINE_API_KEY: gtr-lean-archive-fixture-only
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: waha-arm64-lean-experimental
+          path: candidate
+      - name: Verify the packaged SHA-256
+        working-directory: candidate
+        run: sha256sum --check --strict waha-arm64-lean-experimental.tar.gz.sha256
+      - name: Import the verified lean archive
+        shell: bash
+        run: gzip -dc candidate/waha-arm64-lean-experimental.tar.gz | docker load
+      - name: Match the measured image record
+        run: |
+          docker image inspect "$GTR_WAHA_LOCAL_IMAGE" --format '{{.Id}} {{.Os}}/{{.Architecture}} {{.Size}}' > imported-image.txt
+          diff -u candidate/lean-image.txt imported-image.txt
+      - name: Start the imported image without provider network access
+        run: docker compose -f services/whatsapp-runtime-profile/compose.offline.yml up -d
+      - name: Qualify the imported API after loading
+        shell: bash
+        run: docker compose -f services/whatsapp-runtime-profile/compose.offline.yml exec -T waha node < services/whatsapp-runtime-profile/verify_waha_unlinked.cjs | tee imported-api.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: waha-arm64-lean-import-receipt
+          path: |
+            imported-image.txt
+            imported-api.json
+      - name: Remove the disposable imported image workload
+        if: always()
+        run: docker compose -f services/whatsapp-runtime-profile/compose.offline.yml down --volumes || true

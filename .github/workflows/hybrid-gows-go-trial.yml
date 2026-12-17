@@ -1,0 +1,142 @@
+name: GOWS native Go dependency trial
+on:
+  push:
+    branches: [feat/omnichannel-waha-advisory-20261213]
+    paths:
+      - '.github/workflows/hybrid-gows-go-trial.yml'
+      - 'services/whatsapp-runtime-profile/Dockerfile.gows-go-trial'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: devlikeapro/gows-plus
+          ref: b4ef66df58ab5454151b662d81c3f31174e22491
+          path: upstream-gows
+          persist-credentials: false
+      - name: Rebuild baseline source and patched source on the same runner
+        shell: bash
+        run: |
+          docker build --file services/whatsapp-runtime-profile/Dockerfile.gows-go-trial \
+            --tag gtr-gows-rebuild:fixture upstream-gows
+          docker build --file services/whatsapp-runtime-profile/Dockerfile.gows-go-trial \
+            --build-arg NETWORK_MODULE_VERSION=v0.65.0 \
+            --tag gtr-gows-network-trial:fixture upstream-gows
+      - name: Compare module records and offline idle resources
+        shell: bash
+        run: |
+          fixture="$(mktemp -d)"
+          container=
+          trap 'if [ -n "$container" ]; then docker rm "$container"; fi; rm -rf "$fixture"' EXIT
+          cp services/whatsapp-runtime-profile/{Dockerfile,profile.py} "$fixture"
+          for variant in rebuild network-trial; do
+            container="$(docker create "gtr-gows-$variant:fixture" /bin/true)"
+            docker cp "$container:/gows-source/bin/gows" "$fixture/gows-fixture"
+            docker rm "$container"
+            container=
+            go version -m -json "$fixture/gows-fixture" > "$variant-build-info.json"
+            sha="$(sha256sum "$fixture/gows-fixture" | cut -d' ' -f1)"
+            docker build --tag "gtr-gows-profile-$variant:fixture" "$fixture"
+            docker run --rm --network none --read-only \
+              --tmpfs /tmp:rw,nosuid,nodev,noexec,size=16m,mode=1777 \
+              --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 \
+              --memory 384m --cpus 1 "gtr-gows-profile-$variant:fixture" \
+              --sha256 "$sha" --seconds 5 > "$variant-idle.json"
+          done
+          cp "$fixture/gows-fixture" candidate-gows-arm64
+          sha256sum candidate-gows-arm64 > candidate-gows-arm64.sha256
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          for variant, toolchain, net in [
+              ("rebuild", "go1.26.10", "v0.62.0"),
+              ("network-trial", "go1.26.12", "v0.65.0"),
+          ]:
+              info = json.loads(Path(variant + "-build-info.json").read_text())
+              assert info["GoVersion"] == toolchain
+              assert any(d["Path"] == "golang.org/x/net" and d["Version"] == net for d in info["Deps"])
+              result = json.loads(Path(variant + "-idle.json").read_text())
+              assert result["mode"] == "idle_no_session" and result["samples"] >= 20
+          PY
+      - name: Retain paired native evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gows-native-go-trial
+          path: |
+            *-build-info.json
+            *-idle.json
+
+      - name: Retain candidate for offline WAHA compatibility
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gows-native-network-trial-arm64
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            candidate-gows-arm64
+            candidate-gows-arm64.sha256
+  waha-offline:
+    needs: compare
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    env:
+      GTR_WAHA_OFFLINE_API_KEY: gtr-native-trial-api-fixture-only
+      GTR_WAHA_LOCAL_IMAGE: gtr-waha-rebuilt-gows:fixture
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: gows-native-network-trial-arm64
+          path: replacement
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: '49072367517'
+          name: waha-major-arm64-experimental
+          path: reference
+      - name: Verify exact archive and replace only the offline fixture binary
+        env:
+          EXPECTED_ARCHIVE: '9b023eb00fd71965360f8bc197b12b8cc7aad6caa01214414aba874a443d4dc2'
+          EXPECTED_IMAGE: 'sha256:2d5f27ad394ed09a06c8b9e6f00a48f4910d77148e1fccbea46192a85f59a6ce'
+        run: |
+          (cd replacement && sha256sum --check candidate-gows-arm64.sha256)
+          (cd reference && sha256sum --check waha-major-arm64-experimental.tar.gz.sha256)
+          printf '%s  %s\n' "$EXPECTED_ARCHIVE" reference/waha-major-arm64-experimental.tar.gz | sha256sum --check
+          docker load --input reference/waha-major-arm64-experimental.tar.gz
+          test "$(docker image inspect gtr-waha-major-trial:fixture --format '{{.Id}}')" = "$EXPECTED_IMAGE"
+          printf '%s\n' 'FROM gtr-waha-major-trial:fixture' 'COPY --chmod=0755 candidate-gows-arm64 /app/gows' > replacement/Dockerfile
+          docker build --tag "$GTR_WAHA_LOCAL_IMAGE" replacement
+          actual="$(docker run --rm --network none --entrypoint sha256sum "$GTR_WAHA_LOCAL_IMAGE" /app/gows | cut -d' ' -f1)"
+          test "$actual" = "$(cut -d' ' -f1 replacement/candidate-gows-arm64.sha256)"
+          docker image inspect "$GTR_WAHA_LOCAL_IMAGE" --format '{{.Id}} {{.Os}}/{{.Architecture}} {{.Size}}' > composed-image.txt
+      - name: Verify authenticated WAHA API with the rebuilt GOWS executable
+        run: |
+          compose=services/whatsapp-runtime-profile/compose.offline.yml
+          docker compose -f "$compose" up --wait --wait-timeout 90
+          docker compose -f "$compose" exec -T waha sh -ec 'test "$(id -u)" -ne 0 && test -w /app/.sessions'
+          docker compose -f "$compose" exec -T waha node < services/whatsapp-runtime-profile/verify_waha_unlinked.cjs > composed-api.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: waha-rebuilt-gows-compatibility-receipt
+          path: |
+            composed-image.txt
+            composed-api.json
+            replacement/candidate-gows-arm64.sha256
+      - name: Remove the network-isolated fixture
+        if: always()
+        run: docker compose -f services/whatsapp-runtime-profile/compose.offline.yml down --volumes

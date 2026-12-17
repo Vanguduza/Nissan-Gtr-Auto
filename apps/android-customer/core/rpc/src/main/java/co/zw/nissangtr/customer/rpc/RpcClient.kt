@@ -143,6 +143,14 @@ interface RpcClient {
     /** Live: SELECT sales_invoices own rows via RLS. */
     suspend fun listOwnInvoices(): List<InvoiceSummary>
 
+    /** Bounded, owner-scoped case history; unavailable backends must not return inferred empty lists. */
+    suspend fun listCustomerCases(
+        kind: CustomerCaseKind,
+        before: CustomerCaseSummary? = null,
+        limit: Int = 25,
+    ): List<CustomerCaseSummary> = throw UnsupportedOperationException("Case history unavailable")
+
+
     suspend fun createCustomerContipayIntent(
         salesInvoiceId: String,
         method: ContipayMethod = ContipayMethod.ECOCASH,
@@ -174,12 +182,30 @@ interface RpcClient {
     /** Live: SELECT chat_threads own rows via RLS (ordered by last_message_at). */
     suspend fun listChatThreads(): List<ChatThread>
 
+    /** Optional verified WhatsApp history; older servers and local fakes may omit it. */
+    suspend fun whatsappCustomerLink(): WhatsAppCustomerLink? = null
+    suspend fun canStartWhatsAppLink(): Boolean = false
+    suspend fun startWhatsAppLink(): String? = null
+    suspend fun confirmWhatsAppLink(expiresAt: String): Boolean = false
+    suspend fun revokeWhatsAppLink(): Boolean = false
+
+    suspend fun hasVerifiedWhatsAppLink(): Boolean = false
+
+    suspend fun listVerifiedWhatsAppMessages(): List<WhatsAppHistoryMessage> = emptyList()
+
+    suspend fun listSharedQuotations(): List<SharedCustomerQuotation> = emptyList()
+
+    suspend fun downloadSharedQuotation(id: String): ByteArray = error("Quotation PDF unavailable")
+
+
     /** Live: SELECT chat_messages for thread via RLS. */
     suspend fun listChatMessages(threadId: String): List<ChatMessage>
 
     suspend fun startChatThread(input: StartChatThreadInput = StartChatThreadInput()): String
 
-    suspend fun postChatMessage(threadId: String, body: String): String
+    suspend fun postChatMessage(threadId: String, body: String, requestId: String): String
+    suspend fun chatWriteStatus(threadId: String, requestId: String): String?
+    fun currentUserId(): String?
 
     suspend fun markChatThreadRead(threadId: String)
 

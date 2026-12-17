@@ -1,5 +1,8 @@
 package co.zw.nissangtr.management.rpc
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
 /** Mirrors `public.attendance_event_type`. */
 enum class AttendanceEventType(val rpcValue: String) {
     CLOCK_IN("clock_in"),
@@ -487,6 +490,19 @@ data class OfflineSaleLine(
     val uomId: String,
     val qty: Double,
     val expectedUnitPrice: Double,
+)
+
+/** Aggregate diagnostics from the staff-only WhatsApp queue RPC. */
+@Serializable
+data class StaffWhatsAppQueue(
+    @SerialName("enabled_accounts") val configuredAccounts: Int,
+    @SerialName("held_accounts") val heldAccounts: Int,
+    @SerialName("recent_inbound") val recentInbound: Int,
+    @SerialName("submitted_receipts") val submittedReceipts: Int,
+    @SerialName("awaiting_draft") val awaitingDraft: Int,
+    @SerialName("uncertain_receipts") val uncertainReceipts: Int,
+    @SerialName("expired_pre_admission") val expiredClaims: Int = 0,
+    @SerialName("overdue_admitted") val overdueAdmissions: Int = 0,
 )
 
 /** Row from `chat_threads` (staff list / detail header). */

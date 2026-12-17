@@ -1,4 +1,5 @@
 import { StaffNav } from "@/components/staff-nav";
+import { WahaCatalogueActivity } from "@/components/waha-catalogue-activity";
 import { StaffStoresInsightsPanel } from "@/components/staff-stores-insights-panel";
 import { BarChart3, iconSizeMd, iconStroke } from "@/components/icons";
 import styles from "@/components/account.module.css";
@@ -24,6 +25,13 @@ export default function StaffWarehouseInsightsPage() {
         </header>
         <div className={styles.pageBody}>
           <StaffStoresInsightsPanel />
+          {process.env.WAHA_STAFF_INBOX_ENABLED === "true" && (
+            <section aria-label="WhatsApp catalogue demand">
+              <h2>WhatsApp catalogue demand</h2>
+              <p>Use matched product enquiries alongside sales and stock records when reviewing purchasing. Unmatched enquiries may need catalogue review.</p>
+              <WahaCatalogueActivity />
+            </section>
+          )}
         </div>
       </div>
     </div>

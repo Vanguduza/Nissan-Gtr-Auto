@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { CustomerWhatsAppLink } from "@/components/customer-whatsapp-link";
 import { ChatComposer } from "@/components/chat-composer";
 import { ChatMessageBubbles } from "@/components/chat-message-bubbles";
 import { ChatThreadList } from "@/components/chat-thread-list";
@@ -10,6 +11,7 @@ import accountStyles from "@/components/account.module.css";
 import {
   chatMessagesInsertChannel,
   fetchChatUnreadCount,
+  getChatWriteStatus,
   listCustomerThreads,
   listThreadMessages,
   markChatThreadRead,
@@ -41,10 +43,11 @@ function readQueryDefaults(): {
   return { kind, subject };
 }
 
-export function CustomerChatPanel() {
+export function CustomerChatPanel({ wahaLinkEnabled = false }: { wahaLinkEnabled?: boolean }) {
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectionRef = useRef<{ id: string } | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [busy, setBusy] = useState(false);
   const [sendBusy, setSendBusy] = useState(false);
@@ -72,9 +75,13 @@ export function CustomerChatPanel() {
   const openThread = useCallback(async (threadId: string) => {
     const client = createWebClient();
     if (!client) return;
+    const selection = { id: threadId };
+    selectionRef.current = selection;
     setSelectedId(threadId);
+    setMessages([]);
     setError(null);
     const res = await listThreadMessages(client, threadId);
+    if (selectionRef.current !== selection) return;
     if (!res.ok) {
       setError(res.error);
       return;
@@ -133,7 +140,9 @@ export function CustomerChatPanel() {
     const client = createWebClient();
     if (!client) return;
 
+    let listening = true;
     const channel = chatMessagesInsertChannel(client, selectedId, (msg) => {
+      if (!listening || selectionRef.current?.id !== selectedId) return;
       setMessages((prev) =>
         prev.some((m) => m.id === msg.id) ? prev : [...prev, msg],
       );
@@ -147,6 +156,7 @@ export function CustomerChatPanel() {
     channel.subscribe();
 
     return () => {
+      listening = false;
       void client.removeChannel(channel);
     };
   }, [selectedId, status, refreshThreads]);
@@ -176,21 +186,49 @@ export function CustomerChatPanel() {
     await openThread(res.data);
   }
 
-  async function onSend(body: string) {
-    if (!selectedId || status.kind !== "ready") return;
+  async function onSend(body: string, requestId: string): Promise<boolean> {
+    const selection = selectionRef.current;
+    if (!selection || selection.id !== selectedId || status.kind !== "ready") return false;
     const client = createWebClient();
-    if (!client) return;
+    if (!client) return false;
     setSendBusy(true);
     setError(null);
-    const res = await postChatMessage(client, selectedId, body);
-    setSendBusy(false);
-    if (!res.ok) {
-      setError(res.error);
-      return;
+    try {
+      const { data } = await client.auth.getSession();
+      if (data.session?.user.id !== status.userId || selectionRef.current !== selection) return false;
+      const res = await postChatMessage(client, selection.id, body, requestId);
+      if (!res.ok) {
+        if (selectionRef.current === selection) setError(res.error);
+        return false;
+      }
+      const list = await listThreadMessages(client, selection.id);
+      if (list.ok && selectionRef.current === selection) setMessages(list.data);
+      await refreshThreads(status.userId);
+      return true;
+    } catch {
+      if (selectionRef.current === selection) setError("Message status unavailable. Retry the same message to check delivery.");
+      return false;
+    } finally {
+      setSendBusy(false);
     }
-    const list = await listThreadMessages(client, selectedId);
-    if (list.ok) setMessages(list.data);
-    await refreshThreads(status.userId);
+  }
+
+  async function onCheck(requestId: string): Promise<"sent" | "unknown" | "unavailable"> {
+    const selection = selectionRef.current;
+    if (!selection || selection.id !== selectedId || status.kind !== "ready") return "unavailable";
+    const client = createWebClient();
+    if (!client) return "unavailable";
+    const { data } = await client.auth.getSession();
+    if (data.session?.user.id !== status.userId || selectionRef.current !== selection) return "unavailable";
+    const result = await getChatWriteStatus(client, selection.id, requestId);
+    if (!result.ok) return "unavailable";
+    if (!result.data) return "unknown";
+    if (selectionRef.current === selection) {
+      setError(null);
+      const list = await listThreadMessages(client, selection.id).catch(() => null);
+      if (list?.ok && selectionRef.current === selection) setMessages(list.data);
+    }
+    return "sent";
   }
 
   if (status.kind === "loading") {
@@ -222,6 +260,7 @@ export function CustomerChatPanel() {
 
   return (
     <div>
+      {wahaLinkEnabled && <CustomerWhatsAppLink key={status.userId} />}
       {unread > 0 ? (
         <p className={accountStyles.muted}>
           Unread messages: <strong>{unread}</strong>
@@ -304,9 +343,13 @@ export function CustomerChatPanel() {
               />
               <div ref={bubblesEnd} />
               <ChatComposer
+                key={status.userId + ":" + selected.id}
+                actorId={status.userId}
+                threadId={selected.id}
                 disabled={closed}
                 busy={sendBusy}
                 onSend={onSend}
+                onCheck={onCheck}
                 placeholder={
                   closed ? "Thread closed" : "Message the counter…"
                 }

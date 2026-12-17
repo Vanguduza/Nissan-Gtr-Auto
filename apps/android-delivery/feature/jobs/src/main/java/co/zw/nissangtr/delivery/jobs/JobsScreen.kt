@@ -129,6 +129,8 @@ fun JobsListScreen(
     trackingVm: TrackingViewModel,
     modifier: Modifier = Modifier,
     tracking: TrackingUiState = TrackingUiState(),
+    today: LocalDate = LocalDate.now(),
+    dateLocale: Locale = Locale.getDefault(),
 ) {
     val c = Slopes.colors
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -167,7 +169,7 @@ fun JobsListScreen(
             }
         },
         sheetHeader = {
-            SlopesLargeTitle(title = "Today", subtitle = todayLabel()) {
+            SlopesLargeTitle(title = "Today", subtitle = todayLabel(today, dateLocale)) {
                 SlopesStatusChip(state.presence.displayLabel(), presenceColor(state.presence), onClick = { statusOpen = true })
                 SlopesRoundButton(Icons.Filled.Search, "Search stops", onClick = { searchOpen = !searchOpen })
             }
@@ -1071,8 +1073,8 @@ private fun formatEta(raw: String): String =
         OffsetDateTime.parse(raw).atZoneSameInstant(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
     }.getOrDefault(raw)
 
-private fun todayLabel(): String =
-    LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.getDefault()))
+internal fun todayLabel(date: LocalDate, locale: Locale): String =
+    date.format(DateTimeFormatter.ofPattern("EEEE d MMMM", locale))
 
 private fun initials(email: String?): String =
     email?.substringBefore('@')

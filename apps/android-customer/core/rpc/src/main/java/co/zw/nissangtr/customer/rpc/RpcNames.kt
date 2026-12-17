@@ -27,6 +27,7 @@ object RpcNames {
     /** Pay on delivery: invoices now; the driver collects at the door. */
     const val CHECKOUT_CUSTOMER_CART_V2 = "checkout_customer_cart_v2"
     const val GET_CUSTOMER_ORDER = "get_customer_order"
+    const val LIST_CUSTOMER_CASES = "list_gtr_customer_cases"
 
     /** Official daily ZiG rate (ZiG per 1 USD) — mirrors web `fetchZigExchangeRate`. */
     const val GET_ZIG_EXCHANGE_RATE = "get_zig_exchange_rate"
@@ -40,9 +41,16 @@ object RpcNames {
 
     // Live chat — mirrors packages/supabase-client/src/chat.ts CHAT_RPC
     const val START_CHAT_THREAD = "start_chat_thread"
-    const val POST_CHAT_MESSAGE = "post_chat_message"
+    const val POST_CHAT_MESSAGE = "post_gtr_chat_message"
+    const val CHAT_WRITE_STATUS = "get_gtr_chat_write_status"
     const val MARK_CHAT_THREAD_READ = "mark_chat_thread_read"
     const val CHAT_UNREAD_COUNT = "chat_unread_count"
+    const val GET_MY_WHATSAPP_LINK = "get_my_gtr_waha_customer_link"
+    const val CAN_START_WHATSAPP_LINK = "can_start_gtr_waha_customer_link"
+    const val START_WHATSAPP_LINK = "start_gtr_waha_customer_link"
+    const val CONFIRM_WHATSAPP_LINK = "confirm_gtr_waha_customer_link"
+    const val REVOKE_WHATSAPP_LINK = "revoke_my_gtr_waha_customer_link"
+    const val LIST_MY_WHATSAPP_MESSAGES = "list_my_gtr_waha_conversation"
 
     /**
      * Privacy-safe last point + ETA for an active (`dispatched`) job.

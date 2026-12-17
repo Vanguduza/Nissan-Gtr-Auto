@@ -4,6 +4,9 @@ import { ArrowLeft, Building2, Car, FileText, Pause, Pin, Play, Search, Send, Us
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { epcBox, sameOem, selectEpcVariant } from "@/lib/pos/epc";
 import { formatMoney } from "@/lib/pos/money";
+import { createWebClient } from "@/lib/supabase";
+import { downloadQuotationPdf } from "@/lib/quotation-pdf";
+import { useStaffAuth } from "@/components/staff-auth-context";
 import type {
   CustomerInput,
   EpcDiagram,
@@ -351,6 +354,49 @@ export function OrdersScreen({ pos }: { pos: PosStore }) {
   const [quotes, setQuotes] = useState<Quotation[]>([]);
   const [sending, setSending] = useState<{ id: string; channel: "email" | "sms" | "whatsapp"; contact: string } | null>(null);
 
+  const [downloading, setDownloading] = useState<string>();
+  const [quotationError, setQuotationError] = useState<string>();
+  const [accessBusy, setAccessBusy] = useState(false);
+  const [accessNotice, setAccessNotice] = useState<string>();
+  const staff = useStaffAuth();
+  const canShare = staff?.roles.some((role) => role === "admin" || role === "sales");
+
+  async function updateAccountAccess(quote: Quotation, share: boolean) {
+    const client = createWebClient();
+    if (!client) return;
+    setAccessBusy(true);
+    setAccessNotice(undefined);
+    setQuotationError(undefined);
+    try {
+      const { data, error } = await client.rpc("set_gtr_quotation_account_access", {
+        p_quotation_id: quote.id,
+        p_share: share,
+      });
+      if (error || data !== true) throw new Error("Account access update failed");
+      setAccessNotice(share
+        ? "Quotation available in the verified customer's account."
+        : "Customer account access removed.");
+    } catch {
+      setQuotationError(share
+        ? "Could not share this quotation. Check that it is current and assigned to a verified customer."
+        : "Could not remove access. Try again.");
+    } finally {
+      setAccessBusy(false);
+    }
+  }
+
+  async function downloadQuotation(quotation: Quotation) {
+    setDownloading(quotation.id);
+    setQuotationError(undefined);
+    try {
+      await downloadQuotationPdf(quotation.id, quotation.documentNumber, "quotation");
+    } catch {
+      setQuotationError("The quotation PDF is unavailable. Check your access and try again.");
+    } finally {
+      setDownloading(undefined);
+    }
+  }
+
   const load = useCallback(async () => {
     const [p, q] = await Promise.all([pos.gateway.listParked(), pos.gateway.listQuotations()]);
     if (p.ok) setParked(p.data);
@@ -378,6 +424,8 @@ export function OrdersScreen({ pos }: { pos: PosStore }) {
           onChange={setTab}
         />
       </div>
+      {tab === "quotes" && quotationError && <p role="alert">{quotationError}</p>}
+      {tab === "quotes" && accessNotice && <p role="status">{accessNotice}</p>}
       <div className={styles.list}>
         {tab === "pickup" ? (
           <PickupList pos={pos} />
@@ -415,18 +463,35 @@ export function OrdersScreen({ pos }: { pos: PosStore }) {
                 <div className={styles.muted}>
                   {q.lineCount} line{q.lineCount === 1 ? "" : "s"} · {formatMoney(q.total, q.currency)}
                   {q.validUntil ? ` · valid until ${q.validUntil}` : ""}
-                  {q.sentChannel ? ` · sent by ${q.sentChannel}` : ""}
+                  {q.sentChannel ? ` · dispatch recorded via ${q.sentChannel}` : ""}
                 </div>
+                {canShare && <details>
+                  <summary>Customer account access</summary>
+                  <div className={styles.row}>
+                    <button type="button" className={styles.softButton}
+                      disabled={accessBusy || (q.status !== "issued" && q.status !== "sent")}
+                      onClick={() => void updateAccountAccess(q, true)}>
+                      Share in customer account
+                    </button>
+                    <button type="button" className={styles.softButton} disabled={accessBusy}
+                      onClick={() => void updateAccountAccess(q, false)}>
+                      Remove customer access
+                    </button>
+                  </div>
+                </details>}
                 {sending?.id === q.id ? (
                   <form
                     className={styles.row}
                     style={{ marginTop: 8 }}
                     onSubmit={async (e) => {
                       e.preventDefault();
+                      setQuotationError(undefined);
                       const res = await pos.gateway.sendQuotation(q.id, sending.channel, sending.contact.trim() || null);
                       if (res.ok) {
                         setSending(null);
                         void load();
+                      } else {
+                        setQuotationError(res.error);
                       }
                     }}
                   >
@@ -440,9 +505,9 @@ export function OrdersScreen({ pos }: { pos: PosStore }) {
                       ]}
                       onChange={(channel) => setSending({ ...sending, channel })}
                     />
-                    <input className={styles.input} placeholder="Contact (blank = customer on file)" value={sending.contact} onChange={(e) => setSending({ ...sending, contact: e.target.value })} />
+                    <input className={styles.input} placeholder="Contact used" required value={sending.contact} onChange={(e) => setSending({ ...sending, contact: e.target.value })} />
                     <button type="submit" className={styles.primaryButton}>
-                      Send
+                      Record dispatch
                     </button>
                   </form>
                 ) : null}
@@ -451,10 +516,19 @@ export function OrdersScreen({ pos }: { pos: PosStore }) {
                 <button
                   type="button"
                   className={`${styles.softButton} ${styles.inlineButton}`}
+                  disabled={Boolean(downloading)}
+                  aria-label={`Download quotation PDF ${q.documentNumber ?? ""}`.trim()}
+                  onClick={() => void downloadQuotation(q)}
+                >
+                  <FileText size={16} aria-hidden /> {downloading === q.id ? "Downloading…" : "Download PDF"}
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.softButton} ${styles.inlineButton}`}
                   disabled={q.status === "converted" || q.status === "cancelled" || q.status === "expired"}
                   onClick={() => setSending({ id: q.id, channel: "whatsapp", contact: "" })}
                 >
-                  <Send size={16} aria-hidden /> Send
+                  <Send size={16} aria-hidden /> Record dispatch
                 </button>
                 <button
                   type="button"

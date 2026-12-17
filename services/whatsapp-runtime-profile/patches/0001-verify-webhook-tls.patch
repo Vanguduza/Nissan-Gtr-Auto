@@ -1,0 +1,12 @@
+diff --git a/src/modules/waha-webhook/WebhookPlugin.sender.ts b/src/modules/waha-webhook/WebhookPlugin.sender.ts
+--- a/src/modules/waha-webhook/WebhookPlugin.sender.ts
++++ b/src/modules/waha-webhook/WebhookPlugin.sender.ts
+@@ -40,7 +40,7 @@
+ export class WebhookSender {
+   protected static AGENTS = {
+     http: new HttpAgent({}),
+-    https: new HttpsAgent({ rejectUnauthorized: false }),
++    https: new HttpsAgent({ rejectUnauthorized: true }),
+   };
+ 
+   protected url: string;

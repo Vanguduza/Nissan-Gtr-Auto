@@ -12,6 +12,7 @@ import io.github.jan.supabase.auth.user.UserSession
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.functions.Functions
 import io.github.jan.supabase.functions.functions
+import io.ktor.client.call.body
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import kotlinx.serialization.json.JsonObject
@@ -410,6 +411,29 @@ class SupabaseRpcClient(
         return dto.toModel()
     }
 
+    override suspend fun listCustomerCases(
+        kind: CustomerCaseKind,
+        before: CustomerCaseSummary?,
+        limit: Int,
+    ): List<CustomerCaseSummary> {
+        require(limit in 1..50)
+        before?.let { validateCustomerCases(listOf(it), kind, 1) }
+        val actor = currentUserId() ?: error("Sign in to view case history")
+        val rows = client.postgrest.rpc(
+            RpcNames.LIST_CUSTOMER_CASES,
+            buildJsonObject {
+                put("p_kind", kind.rpcValue)
+                put("p_limit", limit)
+                before?.let {
+                    put("p_before_at", it.updatedAt)
+                    put("p_before_id", it.id)
+                }
+            },
+        ).decodeList<CustomerCaseSummary>()
+        check(currentUserId() == actor) { "Account changed" }
+        return validateCustomerCases(rows, kind, limit)
+    }
+
     override suspend fun listOwnInvoices(): List<InvoiceSummary> =
         client.from("sales_invoices")
             .select(
@@ -566,6 +590,57 @@ class SupabaseRpcClient(
             .decodeList<ChatThreadRow>()
             .map { it.toModel() }
 
+    override suspend fun hasVerifiedWhatsAppLink(): Boolean =
+        whatsappCustomerLink()?.state == "linked"
+
+    override suspend fun whatsappCustomerLink(): WhatsAppCustomerLink? =
+        client.postgrest.rpc(RpcNames.GET_MY_WHATSAPP_LINK, buildJsonObject {})
+            .decodeList<WhatsAppLinkRow>()
+            .firstOrNull()?.let { WhatsAppCustomerLink(it.state, it.contactSuffix, it.expiresAt) }
+
+    override suspend fun canStartWhatsAppLink(): Boolean =
+        client.postgrest.rpc(RpcNames.CAN_START_WHATSAPP_LINK).decodeAs<Boolean>()
+
+    override suspend fun startWhatsAppLink(): String? =
+        client.postgrest.rpc(RpcNames.START_WHATSAPP_LINK)
+            .decodeList<WhatsAppLinkChallengeRow>().firstOrNull()?.code
+
+    override suspend fun confirmWhatsAppLink(expiresAt: String): Boolean =
+        client.postgrest.rpc(RpcNames.CONFIRM_WHATSAPP_LINK, buildJsonObject {
+            put("p_challenge_expires_at", expiresAt)
+        }).decodeAs<Boolean>()
+
+    override suspend fun revokeWhatsAppLink(): Boolean =
+        client.postgrest.rpc(RpcNames.REVOKE_WHATSAPP_LINK).decodeAs<Boolean>()
+
+    override suspend fun listSharedQuotations(): List<SharedCustomerQuotation> =
+        client.postgrest.rpc("list_my_gtr_shared_quotations").decodeList<SharedQuotationRow>()
+            .map { SharedCustomerQuotation(it.id, it.number, it.currency, it.total, it.validUntil, it.status) }
+
+    override suspend fun downloadSharedQuotation(id: String): ByteArray {
+        val quotationId = UUID.fromString(id).toString()
+        check(auth.currentSessionOrNull() != null) { "Sign in to download the quotation" }
+        val response = client.functions.invoke("render-branded-doc") {
+            setBody(buildJsonObject {
+                put("kind", "customer_quotation")
+                put("quotationId", quotationId)
+            })
+        }
+        check(response.status.value == 200 &&
+            response.headers["Content-Type"]?.substringBefore(';')?.trim() == "application/pdf"
+        ) { "Quotation PDF unavailable" }
+        val bytes = response.body<ByteArray>()
+        check(bytes.size >= 5 && String(bytes, 0, 5, Charsets.US_ASCII) == "%PDF-") {
+            "Invalid quotation PDF"
+        }
+        return bytes
+    }
+
+    override suspend fun listVerifiedWhatsAppMessages(): List<WhatsAppHistoryMessage> =
+        client.postgrest.rpc(RpcNames.LIST_MY_WHATSAPP_MESSAGES, buildJsonObject { put("p_limit", 25) })
+            .decodeList<WhatsAppHistoryRow>()
+            .map { WhatsAppHistoryMessage(receivedAt = it.receivedAt, direction = it.direction, text = it.text) }
+
     override suspend fun listChatMessages(threadId: String): List<ChatMessage> {
         require(threadId.isNotBlank())
         return client.from("chat_messages")
@@ -596,7 +671,7 @@ class SupabaseRpcClient(
             },
         ).decodeAs<String>()
 
-    override suspend fun postChatMessage(threadId: String, body: String): String {
+    override suspend fun postChatMessage(threadId: String, body: String, requestId: String): String {
         require(threadId.isNotBlank())
         require(body.trim().isNotEmpty()) { "body required" }
         return client.postgrest.rpc(
@@ -604,9 +679,19 @@ class SupabaseRpcClient(
             buildJsonObject {
                 put("p_thread_id", threadId)
                 put("p_body", body.trim())
+                put("p_request_id", requestId)
             },
         ).decodeAs<String>()
     }
+
+    override suspend fun chatWriteStatus(threadId: String, requestId: String): String? =
+        client.postgrest.rpc(
+            RpcNames.CHAT_WRITE_STATUS,
+            buildJsonObject {
+                put("p_thread_id", threadId)
+                put("p_request_id", requestId)
+            },
+        ).decodeAs<JsonElement>().jsonPrimitive.contentOrNull?.let { java.util.UUID.fromString(it).toString() }
 
     override suspend fun markChatThreadRead(threadId: String) {
         require(threadId.isNotBlank())
@@ -968,7 +1053,7 @@ class SupabaseRpcClient(
     override suspend fun listInvoiceLines(invoiceId: String): List<InvoiceLineSummary> =
         CommerceRpcLive.listInvoiceLines(client, invoiceId)
 
-    fun currentUserId(): String? =
+    override fun currentUserId(): String? =
         auth.currentSessionOrNull()?.user?.id
 
     private suspend fun ensureOpenCartId(): String {
@@ -1118,6 +1203,23 @@ private data class ChatThreadRow(
         createdAt = createdAt,
     )
 }
+
+@Serializable
+private data class WhatsAppLinkRow(
+    val state: String,
+    @SerialName("contact_suffix") val contactSuffix: String? = null,
+    @SerialName("expires_at") val expiresAt: String? = null,
+)
+
+@Serializable
+private data class WhatsAppLinkChallengeRow(val code: String)
+
+@Serializable
+private data class WhatsAppHistoryRow(
+    @SerialName("occurred_at") val receivedAt: String,
+    val direction: String,
+    @SerialName("message_text") val text: String,
+)
 
 @Serializable
 private data class ChatMessageRow(
@@ -1352,3 +1454,14 @@ private data class CustomerProfileRow(
 
 @Serializable
 private data class CustomerIdRow(val id: String)
+
+
+@Serializable
+private data class SharedQuotationRow(
+    val id: String,
+    val number: String,
+    val currency: String,
+    val total: String,
+    @SerialName("valid_until") val validUntil: String? = null,
+    val status: String,
+)

@@ -57,6 +57,19 @@ jobs:
       - name: POS unit tests
         working-directory: apps/android-management
         run: bash ./gradlew :feature:pos:testDebugUnitTest :feature:pos-domain:test :feature:pos-ui:testDebugUnitTest --no-daemon
+      - name: Retain failed POS test evidence
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: gtr-pos-test-failure-${{ github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}
+          path: |
+            apps/android-management/feature/pos/build/test-results/**/*.xml
+            apps/android-management/feature/pos-ui/build/test-results/**/*.xml
+            apps/android-management/feature/pos-domain/build/test-results/**/*.xml
+            apps/android-management/feature/pos-ui/build/reports/tests/**
+            apps/android-management/feature/pos-ui/build/outputs/roborazzi/**
+          if-no-files-found: warn
+          retention-days: 7
       - name: Build tablet kiosk APK
         working-directory: apps/android-management
         run: bash ./gradlew :app:assembleTabletDebug --no-daemon

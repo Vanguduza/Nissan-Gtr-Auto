@@ -9,8 +9,17 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
+import java.util.Locale
 
 class JobsViewModelHelpersTest {
+
+    @Test
+    fun todayLabelFollowsProvidedDateAndLocale() {
+        assertEquals("Friday 2 October", todayLabel(LocalDate.of(2026, 10, 2), Locale.ENGLISH))
+        assertEquals("Saturday 3 October", todayLabel(LocalDate.of(2026, 10, 3), Locale.ENGLISH))
+        assertEquals("vendredi 2 octobre", todayLabel(LocalDate.of(2026, 10, 2), Locale.FRENCH))
+    }
 
     @Test
     fun failureReasonsMatchRpcEnum() {

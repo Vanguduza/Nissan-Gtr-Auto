@@ -128,8 +128,9 @@ export function anonClient(): SupabaseClient {
   });
 }
 
-export function userClient(): SupabaseClient {
+export function userClient(token?: string): SupabaseClient {
   return createClient(requiredEnv("SUPABASE_URL"), requiredEnv("SUPABASE_ANON_KEY"), {
+    ...(token ? { global: { headers: { Authorization: "Bearer " + token } } } : {}),
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
 }

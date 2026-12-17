@@ -1,0 +1,43 @@
+name: Preserve verified WAHA installation archive
+on:
+  push:
+    branches: [feat/omnichannel-customer-service-20261211]
+    paths:
+      - '.github/workflows/hybrid-waha-archive-custody.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preserve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Fetch the exact existing private artifact ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          mkdir custody
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --connect-timeout 20 --max-time 600 --retry 2 \
+            --header "Authorization: Bearer ${GH_TOKEN}" \
+            --header 'Accept: application/vnd.github+json' \
+            --header 'X-GitHub-Api-Version: 2022-11-28' \
+            --output custody/waha-arm64-16658622414.zip \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/16658622414/zip"
+      - name: Verify original archive size and SHA-256
+        working-directory: custody
+        run: |
+          set -eu
+          test "$(stat -c %s waha-arm64-16658622414.zip)" = 701585872
+          printf '%s  %s\n' d9452eb8718f1975074847f442bb01df2b74f185ac725da8b3edb1ff40304fc2 waha-arm64-16658622414.zip > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - name: Retain byte-identical original ZIP and checksum
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: waha-arm64-16658622414-original-custody
+          path: custody/
+          if-no-files-found: error
+          retention-days: 90
+          compression-level: 0

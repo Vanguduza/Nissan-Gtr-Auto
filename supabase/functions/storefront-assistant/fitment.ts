@@ -12,8 +12,13 @@ export async function validateFitment(ids:string[],vehicleId:string,token:string
    url.searchParams.set("action","fitment-check");url.searchParams.set("maker","nissan");url.searchParams.set("vehicle_id",vehicleId);url.searchParams.set("oem",r.oem_part_number);
    const response=await fetch(url,{headers:{Authorization:"Bearer "+token,apikey:anon},signal:AbortSignal.timeout(6000),redirect:"error"});
    if(!response.ok)return;
-   const status=(await response.json())?.fitment?.status;
-   if(status==="VERIFIED_FIT"||status==="VERIFIED_NOT_FIT")result.set(r.id,status);
+   const body = await response.json();
+   const evidence = body?.fitment;
+   if (body?.source !== "r2_epc" || typeof evidence?.release !== "string" || !evidence.release.trim()) return;
+   const status = evidence.status;
+   if (status === "VERIFIED_FIT" || (status === "VERIFIED_NOT_FIT" && evidence.coverage === "complete")) {
+    result.set(r.id, status);
+   }
   }));
  }catch{/* Never guess fitment. */}
  return result;

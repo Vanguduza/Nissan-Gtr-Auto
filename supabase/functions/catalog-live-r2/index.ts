@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { GetObjectCommand, S3Client } from "npm:@aws-sdk/client-s3@3";
 import { getSignedUrl } from "npm:@aws-sdk/s3-request-presigner@3";
 import { hasCurrentStaffSession } from "../_shared/current_staff_session.ts";
+import { checkPublishedFitment, MAX_CATALOGUE_ROWS, normalizePart } from "./fitment_evidence.ts";
 
 // Source of the deployed `catalog-live-r2` (v6 contract). The hierarchy is vehicle-routed: families
 // and variants come from `catalog_r2_vehicle_master` (variant_id = vehicle-master id = R2 scope),
@@ -40,7 +41,6 @@ function cors(req: Request) {
 function reply(req: Request, status: number, body: unknown) {
   return new Response(JSON.stringify(body), { status, headers: { ...cors(req), "Content-Type": "application/json", "Cache-Control": "no-store" } });
 }
-function normalizePart(value: unknown) { return String(value ?? "").toUpperCase().replace(/[^A-Z0-9]/g, ""); }
 function normalizeCategory(value: unknown) { return String(value ?? "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); }
 function slug(value: unknown) { return String(value ?? "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); }
 function displayVehicle(v: Vehicle) {
@@ -192,7 +192,7 @@ Deno.serve(async (req) => {
   const load = async (object: ServingObject) => {
     const pages = Array.isArray(object.metadata?.pages) ? (object.metadata.pages as unknown[]).map(String) : [object.object_key];
     const rows = (await Promise.all(pages.map(async (key) => parseRows(await bodyText(r2, key))))).flat();
-    return rows.length > 200_000 ? rows.slice(0, 200_000) : rows;
+    return rows.length > MAX_CATALOGUE_ROWS ? rows.slice(0, MAX_CATALOGUE_ROWS) : rows;
   };
   const vehicleRows = async (vehicleId: string) => {
     if (!(await vehicles()).some((v) => v.r2_scope_key === vehicleId)) throw new Error("vehicle is not present in the published Nissan master");
@@ -290,9 +290,22 @@ Deno.serve(async (req) => {
     if (!vehicleId || !oem) return reply(req, 400, { error: "vehicle_id and oem required" });
     const object = await serving("vehicle_fitment", vehicleId);
     if (!object) return reply(req, 200, { source: "r2_epc", fitment: { status: "FITMENT_UNRESOLVED" } });
-    const rows = await load(object); const hit = rows.find((row) => normalizePart(row.normalized_oem_number ?? row.display_oem_number) === oem);
-    if (hit) return reply(req, 200, { source: "r2_epc", fitment: { status: "VERIFIED_FIT", release: release.version, section_id: hit.section_id ?? null, diagram_id: hit.diagram_id ?? null } });
-    return reply(req, 200, { source: "r2_epc", fitment: { status: object.metadata?.complete === false ? "FITMENT_UNRESOLVED" : "VERIFIED_NOT_FIT", release: release.version } });
+    let rows: Row[];
+    try { rows = await load(object); } catch {
+      return reply(req, 503, { error: "catalog fitment lookup unavailable" });
+    }
+    const fitment = checkPublishedFitment(rows, oem, {
+      complete: object.metadata?.complete,
+      rowCount: object.row_count,
+    });
+    return reply(req, 200, {
+      source: "r2_epc",
+      fitment: {
+        status: fitment.status, release: release.version,
+        ...(fitment.status === "VERIFIED_NOT_FIT" ? { coverage: "complete" } : {}),
+        ...(fitment.match ? { section_id: fitment.match.section_id ?? null, diagram_id: fitment.match.diagram_id ?? null } : {}),
+      },
+    });
   }
   if (action === "staff-section-parts" || action === "staff-diagram-parts") {
     if (!(await isStaff())) return reply(req, 403, { error: "staff access required" });

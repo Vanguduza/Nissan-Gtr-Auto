@@ -7,6 +7,12 @@ struct OrdersScreen: View {
     @State private var orders: [CustomerOrder] = []
     @State private var status: String?
     @State private var busy = false
+    @State private var caseKind: CustomerCaseKind?
+    @State private var caseActor: UUID?
+    @State private var cases: [CustomerCaseSummary] = []
+    @State private var caseBusy = false
+    @State private var caseError: String?
+    @State private var caseHasMore = false
 
     var body: some View {
         ShopDefaultScreen(title: "Orders", subtitle: nil, scrollable: false) {
@@ -41,6 +47,38 @@ struct OrdersScreen: View {
                 }
             }
 
+            Section("Returns and warranty") {
+                ForEach(CustomerCaseKind.allCases) { kind in
+                    Button("View \(kind.title.lowercased())") { Task { await loadCases(kind) } }
+                        .disabled(caseBusy)
+                }
+                if let caseKind, caseActor != nil, caseActor == session.chatRetryActor {
+                    Text(caseKind.title).font(GTRType.displaySemi(.headline))
+                    if caseBusy { ProgressView() }
+                    if let caseError { Text(caseError).foregroundStyle(GTRColors.silverDim) }
+                    if !caseBusy && caseError == nil && cases.isEmpty {
+                        Text("No visible cases recorded.").foregroundStyle(GTRColors.silverDim)
+                    }
+                    ForEach(cases) { row in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(row.statusLabel ?? "").font(GTRType.displaySemi(.subheadline))
+                            Text("Reference: \(row.id.uuidString)").font(GTRType.label(.caption)).textSelection(.enabled)
+                            if let invoice = orders.first(where: { $0.invoiceId == row.invoiceId })?.documentNumber {
+                                Text(invoice).font(GTRType.label(.caption))
+                            }
+                            if let date = row.updatedDate {
+                                Text("Updated: \(date.formatted(date: .abbreviated, time: .omitted))")
+                                    .font(GTRType.body(.caption)).foregroundStyle(GTRColors.silverDim)
+                            }
+                        }
+                    }
+                    if caseHasMore {
+                        Button("Load more cases") { Task { await loadCases(caseKind, more: true) } }
+                            .disabled(caseBusy)
+                    }
+                }
+            }
+
             if let status {
                 Section {
                     Text(status)
@@ -54,6 +92,34 @@ struct OrdersScreen: View {
             .navigationBarTitleDisplayMode(.inline)
             .task { await refresh() }
             .refreshable { await refresh() }
+        }
+    }
+
+    private func loadCases(_ kind: CustomerCaseKind, more: Bool = false) async {
+        // Only a local account-scope hint; the server authorizes every request.
+        guard let actor = session.chatRetryActor, !caseBusy else { return }
+        let prior = more && caseActor == actor && caseKind == kind && caseHasMore ? cases : []
+        if more && prior.isEmpty { return }
+        caseActor = actor
+        caseKind = kind
+        cases = prior
+        caseBusy = true
+        caseError = nil
+        caseHasMore = false
+        defer { caseBusy = false }
+        do {
+            let page = try await session.api.listCustomerCases(kind: kind, before: prior.last, limit: 25)
+            guard session.chatRetryActor == actor else { cases = []; caseActor = nil; return }
+            let combined = prior + page
+            guard Set(combined.map(\.id)).count == combined.count else {
+                throw StorefrontError.message("Case history changed")
+            }
+            cases = combined
+            caseHasMore = page.count == 25
+        } catch {
+            guard session.chatRetryActor == actor else { cases = []; caseActor = nil; return }
+            caseError = "Case history unavailable. Try refreshing."
+            caseHasMore = !prior.isEmpty
         }
     }
 

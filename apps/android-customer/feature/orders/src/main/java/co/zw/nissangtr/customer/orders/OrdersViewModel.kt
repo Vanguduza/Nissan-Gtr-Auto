@@ -4,6 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import co.zw.nissangtr.customer.rpc.CustomerOrder
+import co.zw.nissangtr.customer.rpc.CustomerCaseKind
+import co.zw.nissangtr.customer.rpc.CustomerCaseSummary
+import kotlinx.coroutines.CancellationException
 import co.zw.nissangtr.customer.rpc.DeliveryCode
 import co.zw.nissangtr.customer.rpc.InvoiceSummary
 import co.zw.nissangtr.customer.rpc.RpcClient
@@ -22,6 +25,12 @@ data class OrdersUiState(
     val busy: Boolean = false,
     val message: String? = null,
     val error: String? = null,
+    val caseActor: String? = null,
+    val caseKind: CustomerCaseKind? = null,
+    val cases: List<CustomerCaseSummary> = emptyList(),
+    val casesBusy: Boolean = false,
+    val casesError: String? = null,
+    val casesHasMore: Boolean = false,
 )
 
 class OrdersViewModel(
@@ -64,6 +73,40 @@ class OrdersViewModel(
                 }
             } catch (e: Exception) {
                 _state.update { it.copy(busy = false, error = e.message ?: "get order failed") }
+            }
+        }
+    }
+
+    fun loadCases(kind: CustomerCaseKind, more: Boolean = false) {
+        val actor = rpc.currentUserId()
+        val previous = _state.value
+        if (actor == null || previous.casesBusy) return
+        val prior = if (more && previous.caseActor == actor && previous.caseKind == kind && previous.casesHasMore) {
+            previous.cases
+        } else emptyList()
+        if (more && prior.isEmpty()) return
+        _state.update { it.copy(caseActor = actor, caseKind = kind, cases = prior, casesBusy = true,
+            casesError = null, casesHasMore = false) }
+        viewModelScope.launch {
+            try {
+                val page = rpc.listCustomerCases(kind, prior.lastOrNull(), 25)
+                if (rpc.currentUserId() != actor) {
+                    _state.update { it.copy(caseActor = null, caseKind = null, cases = emptyList(),
+                        casesBusy = false, casesHasMore = false) }
+                    return@launch
+                }
+                val combined = prior + page
+                check(combined.map { it.id.lowercase() }.distinct().size == combined.size)
+                _state.update { it.copy(cases = combined, casesBusy = false, casesHasMore = page.size == 25) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _state.update {
+                    if (rpc.currentUserId() != actor) it.copy(caseActor = null, caseKind = null,
+                        cases = emptyList(), casesBusy = false, casesHasMore = false)
+                    else it.copy(casesBusy = false, casesError = "Case history unavailable. Try refreshing.",
+                        casesHasMore = prior.isNotEmpty())
+                }
             }
         }
     }

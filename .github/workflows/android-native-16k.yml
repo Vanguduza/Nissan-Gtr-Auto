@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - 'apps/android-management/**'
+      - 'packages/android-chat-recovery/**'
       - 'bridges/android/**'
       - 'scripts/android*'
       - '.github/workflows/android-native-16k.yml'
@@ -13,6 +14,7 @@ on:
     branches: [main]
     paths:
       - 'apps/android-management/**'
+      - 'packages/android-chat-recovery/**'
       - 'bridges/android/**'
       - '.github/workflows/android-native-16k.yml'
 
@@ -59,7 +61,7 @@ jobs:
           script: |
             adb shell getconf PAGESIZE
             test "$(adb shell getconf PAGESIZE | tr -d '\r')" = 16384
-            bash apps/android-management/gradlew -p apps/android-management :feature:pos:connectedDebugAndroidTest :core:sync-cache:connectedDebugAndroidTest --no-daemon --console=plain
+            bash apps/android-management/gradlew -p apps/android-management :feature:pos:connectedDebugAndroidTest :core:sync-cache:connectedDebugAndroidTest :feature:chat:connectedDebugAndroidTest --no-daemon --console=plain
       - name: Retain native compatibility evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -70,4 +72,6 @@ jobs:
             apps/android-management/feature/pos/build/outputs/androidTest-results/**
             apps/android-management/core/sync-cache/build/reports/androidTests/**
             apps/android-management/core/sync-cache/build/outputs/androidTest-results/**
+            apps/android-management/feature/chat/build/reports/androidTests/**
+            apps/android-management/feature/chat/build/outputs/androidTest-results/**
           if-no-files-found: error

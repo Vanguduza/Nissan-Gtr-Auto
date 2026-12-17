@@ -54,7 +54,13 @@ public protocol StorefrontApi: AnyObject {
         exchangeRate: Decimal
     ) async throws -> CartSummary
 
+    func listSharedQuotations() async throws -> [SharedCustomerQuotation]
+
+    func downloadSharedQuotation(id: UUID) async throws -> Data
+
     func listOrders() async throws -> [CustomerOrder]
+
+    func listCustomerCases(kind: CustomerCaseKind, before: CustomerCaseSummary?, limit: Int) async throws -> [CustomerCaseSummary]
 
     func getOrder(invoiceId: UUID) async throws -> CustomerOrder
 
@@ -86,11 +92,23 @@ public protocol StorefrontApi: AnyObject {
 
     func listChatThreads() async throws -> [ChatThread]
 
+    func whatsappCustomerLink() async throws -> WhatsAppCustomerLink?
+    func canStartWhatsAppLink() async throws -> Bool
+    func startWhatsAppLink() async throws -> WhatsAppLinkChallenge?
+    func confirmWhatsAppLink(expiresAt: String) async throws -> Bool
+    func revokeWhatsAppLink() async throws -> Bool
+
+    func hasVerifiedWhatsAppLink() async throws -> Bool
+
+    func listVerifiedWhatsAppMessages() async throws -> [WhatsAppHistoryMessage]
+
     func listChatMessages(threadId: UUID) async throws -> [ChatMessage]
 
     func startChatThread(_ input: StartChatThreadInput) async throws -> UUID
 
-    func postChatMessage(threadId: UUID, body: String) async throws -> UUID
+    func postChatMessage(threadId: UUID, body: String, requestId: UUID) async throws -> UUID
+
+    func chatWriteStatus(threadId: UUID, requestId: UUID) async throws -> UUID?
 
     func markChatThreadRead(threadId: UUID) async throws
 
@@ -239,6 +257,25 @@ public protocol StorefrontApi: AnyObject {
 }
 
 public extension StorefrontApi {
+    func listCustomerCases(kind: CustomerCaseKind, before: CustomerCaseSummary?, limit: Int) async throws -> [CustomerCaseSummary] {
+        throw StorefrontError.message("Case history unavailable")
+    }
+
+    func listSharedQuotations() async throws -> [SharedCustomerQuotation] { [] }
+
+    func downloadSharedQuotation(id: UUID) async throws -> Data { throw URLError(.resourceUnavailable) }
+
+    func whatsappCustomerLink() async throws -> WhatsAppCustomerLink? { nil }
+    func canStartWhatsAppLink() async throws -> Bool { false }
+    func startWhatsAppLink() async throws -> WhatsAppLinkChallenge? { nil }
+    func confirmWhatsAppLink(expiresAt: String) async throws -> Bool { false }
+    func revokeWhatsAppLink() async throws -> Bool { false }
+
+    func hasVerifiedWhatsAppLink() async throws -> Bool { false }
+
+    func listVerifiedWhatsAppMessages() async throws -> [WhatsAppHistoryMessage] { [] }
+
+
     func createPaynowIntent(invoiceId: UUID, method: PaynowMethod) async throws -> PaymentIntentResult {
         try await createPaynowIntent(invoiceId: invoiceId, method: method, amount: nil)
     }
@@ -260,6 +297,7 @@ public final class FakeStorefrontApi: StorefrontApi {
     private var garage: [GarageVehicle] = []
     private var threads: [ChatThread] = []
     private var messages: [ChatMessage] = []
+    private var chatWriteRequests: [UUID: ChatMessage] = [:]
     private var unreadByThread: [UUID: Int] = [:]
     private var wishlist: [WishlistItem] = []
     private var compare: [CompareItem] = []
@@ -634,13 +672,19 @@ public final class FakeStorefrontApi: StorefrontApi {
         return id
     }
 
-    public func postChatMessage(threadId: UUID, body: String) async throws -> UUID {
+    public func postChatMessage(threadId: UUID, body: String, requestId: UUID) async throws -> UUID {
         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             throw StorefrontError.message("Message body required.")
         }
         guard let idx = threads.firstIndex(where: { $0.id == threadId }) else {
             throw StorefrontError.message("Thread not found.")
+        }
+        if let prior = chatWriteRequests[requestId] {
+            guard prior.threadId == threadId, prior.body == trimmed else {
+                throw StorefrontError.message("Message request conflict.")
+            }
+            return prior.id
         }
         guard threads[idx].status != .closed else {
             throw StorefrontError.message("Thread closed.")
@@ -656,8 +700,14 @@ public final class FakeStorefrontApi: StorefrontApi {
                 createdAt: now
             )
         )
+        chatWriteRequests[requestId] = messages.last
         threads[idx].lastMessageAt = now
         return id
+    }
+
+    public func chatWriteStatus(threadId: UUID, requestId: UUID) async throws -> UUID? {
+        guard let prior = chatWriteRequests[requestId], prior.threadId == threadId else { return nil }
+        return prior.id
     }
 
     public func markChatThreadRead(threadId: UUID) async throws {

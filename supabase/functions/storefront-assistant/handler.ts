@@ -1,8 +1,11 @@
+import { selectCustomerServiceSkill } from "../_shared/customer_service_skills.ts";
 import { userClient,serviceClient,corsHeaders,jsonResponse,isPendingSignup } from "../_shared/auth_edge.ts";
 import { runAi } from "../_shared/ai_provider.ts";
 import { candidateIndexes,parseInput } from "./contract.ts";
-import { retrieveRetail,retrievalTerms,semanticRows } from "./retrieval.ts";
+import { mergeRetail,publicRetailRows,retrieveRetail,retrievalTerms,semanticRows } from "./retrieval.ts";
 import { validateFitment } from "./fitment.ts";
+import { readOwnedOrderStatus, readOwnedPaymentSummary, readOwnedDeliveryStatus } from "./order-status.ts";
+import { readOwnedCaseStatus } from "./case-status.ts";
 async function readBounded(req:Request){
  if(!req.body)throw new Error("missing body");
  const reader=req.body.getReader();const decoder=new TextDecoder();let size=0,text="";
@@ -18,7 +21,11 @@ export async function handle(req:Request):Promise<Response>{
    if(typeof q!=="string"||q.trim().length<2||q.length>120)return jsonResponse(req,{matches:[]});
    const requested=(raw as {limit?:unknown})?.limit;
    const limit=typeof requested==="number"&&Number.isInteger(requested)?Math.min(Math.max(requested,1),60):12;
-   const matches=await retrieveRetail(retrievalTerms(q,null),limit);
+   const plan=selectCustomerServiceSkill("public_suggest",q);
+   if(plan.skill!=="public_catalogue")return jsonResponse(req,{matches:[]});
+   const matches=plan.strategy==="exact_terms"
+    ?mergeRetail([await publicRetailRows(plan.query,limit)],limit)
+    :await retrieveRetail(retrievalTerms(plan.query,null),limit);
    return jsonResponse(req,{matches:matches.map(p=>({id:p.stock_item_id,name:p.title,category:p.category}))});
   }
   const token=req.headers.get("Authorization")?.match(/^Bearer (\S+)$/i)?.[1];
@@ -29,6 +36,29 @@ export async function handle(req:Request):Promise<Response>{
   let raw:unknown;try{raw=await readBounded(req)}catch{return jsonResponse(req,{error:"Invalid or oversized request"},400);}
   const input=parseInput(raw);
   if(!input)return jsonResponse(req,{error:"Enter a request and consent to AI processing"},400);
+  const plan=selectCustomerServiceSkill("website_assistant",input.query,Boolean(input.image));
+  if(plan.skill==="owned_case"){
+   const kind=plan.route.intent==="return_status"?"return":"warranty";
+   const status=await readOwnedCaseStatus(input.query,kind,token).catch(()=>null);
+   return jsonResponse(req,{matches:[],accountSupport:kind==="return"?"returns":"warranty",...(status?{caseStatus:status}:{})});
+  }
+  if(plan.skill==="account_route"){
+   if(plan.route.intent==="warranty_request")return jsonResponse(req,{matches:[],accountSupport:"warranty"});
+   if(plan.route.intent==="return_request")return jsonResponse(req,{matches:[],accountSupport:"returns"});
+   if(plan.route.intent==="quotation_request")return jsonResponse(req,{matches:[],accountSupport:"quotation"});
+   if(plan.route.intent==="quotation_access")return jsonResponse(req,{matches:[],accountSupport:"quotation_account"});
+   return jsonResponse(req,{matches:[],accountSupport:"staff"});
+  }
+  if(plan.skill==="owned_delivery"){
+   const delivery=await readOwnedDeliveryStatus(input.query,token).catch(()=>null);
+   return jsonResponse(req,{matches:[],accountSupport:"orders",...(delivery?{delivery}:{})});
+  }
+  if(plan.skill==="owned_order"||plan.skill==="owned_payment"){
+   const order=plan.skill==="owned_order"?await readOwnedOrderStatus(input.query,token).catch(()=>null):null;
+   const payment=plan.skill==="owned_payment"?await readOwnedPaymentSummary(input.query,token).catch(()=>null):null;
+   return jsonResponse(req,{matches:[],accountSupport:"orders",...(order?{order}: {}),...(payment?{payment}:{})});
+  }
+  if(plan.skill!=="model_discovery")return jsonResponse(req,{matches:[],accountSupport:"staff"});
   const quota=await serviceClient().rpc("reserve_storefront_assistant_usage",{p_user_id:user.id});
   if(quota.error)return jsonResponse(req,{error:"Assistant unavailable"},503);
   if(quota.data!==true)return jsonResponse(req,{error:"Daily assistant usage limit reached"},429);

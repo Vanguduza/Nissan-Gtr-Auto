@@ -20,15 +20,23 @@ public final class LiveStorefrontApi: StorefrontApi {
         public static let addCustomerCartLine = "add_customer_cart_line"
         public static let checkoutCustomerCart = "checkout_customer_cart"
         public static let getCustomerOrder = "get_customer_order"
+        public static let listCustomerCases = "list_gtr_customer_cases"
         public static let upsertGarage = "upsert_customer_garage_vehicle"
         public static let deleteGarage = "delete_customer_garage_vehicle"
         public static let createContipayIntent = "create_customer_contipay_intent"
         public static let createPaynowIntent = "create_customer_paynow_intent"
         public static let createEcocashIntent = "create_customer_ecocash_intent"
         public static let startChatThread = "start_chat_thread"
-        public static let postChatMessage = "post_chat_message"
+        public static let postChatMessage = "post_gtr_chat_message"
+        public static let chatWriteStatus = "get_gtr_chat_write_status"
         public static let markChatThreadRead = "mark_chat_thread_read"
         public static let chatUnreadCount = "chat_unread_count"
+        public static let getMyWhatsAppLink = "get_my_gtr_waha_customer_link"
+        static let canStartWhatsAppLink = "can_start_gtr_waha_customer_link"
+        static let startWhatsAppLink = "start_gtr_waha_customer_link"
+        static let confirmWhatsAppLink = "confirm_gtr_waha_customer_link"
+        static let revokeWhatsAppLink = "revoke_my_gtr_waha_customer_link"
+        public static let listMyWhatsAppMessages = "list_my_gtr_waha_conversation"
         public static let getDeliveryTrackPoint = "get_delivery_track_point"
         public static let addCustomerWishlistItem = "add_customer_wishlist_item"
         public static let removeCustomerWishlistItem = "remove_customer_wishlist_item"
@@ -283,6 +291,20 @@ public final class LiveStorefrontApi: StorefrontApi {
 
     // MARK: - Orders
 
+    public func listCustomerCases(kind: CustomerCaseKind, before: CustomerCaseSummary?, limit: Int) async throws -> [CustomerCaseSummary] {
+        guard (1...50).contains(limit) else { throw StorefrontError.message("Invalid case page size") }
+        if let before { _ = try validateCustomerCases([before], kind: kind, limit: 1) }
+        guard let actor = currentUserId() else { throw StorefrontError.notAuthenticated }
+        var body: [String: Any] = ["p_kind": kind.rawValue, "p_limit": limit]
+        if let before {
+            body["p_before_at"] = before.updatedAt
+            body["p_before_id"] = JSONValue.uuid(before.id)
+        }
+        let rows: [CustomerCaseSummary] = try await client.rpcDecode(RpcName.listCustomerCases, body: body)
+        guard currentUserId() == actor else { throw StorefrontError.notAuthenticated }
+        return try validateCustomerCases(rows, kind: kind, limit: limit)
+    }
+
     public func listOrders() async throws -> [CustomerOrder] {
         let rows: [InvoiceRow] = try await client.selectDecode(
             table: "sales_invoices",
@@ -470,6 +492,19 @@ public final class LiveStorefrontApi: StorefrontApi {
 
     // MARK: - Chat
 
+    public func listSharedQuotations() async throws -> [SharedCustomerQuotation] {
+        try await client.rpcDecodeArrayAllowEmpty("list_my_gtr_shared_quotations")
+    }
+
+    public func downloadSharedQuotation(id: UUID) async throws -> Data {
+        let data = try await client.invokeFunction(
+            "render-branded-doc",
+            body: ["kind": "customer_quotation", "quotationId": JSONValue.uuid(id)]
+        )
+        guard data.starts(with: Data("%PDF-".utf8)) else { throw URLError(.cannotDecodeContentData) }
+        return data
+    }
+
     public func listChatThreads() async throws -> [ChatThread] {
         let rows: [ChatThreadRow] = try await client.selectDecode(
             table: "chat_threads",
@@ -479,6 +514,36 @@ public final class LiveStorefrontApi: StorefrontApi {
             ].joined(separator: "&")
         )
         return rows.map { $0.toModel() }
+    }
+
+    public func hasVerifiedWhatsAppLink() async throws -> Bool {
+        try await whatsappCustomerLink()?.state == "linked"
+    }
+
+    public func whatsappCustomerLink() async throws -> WhatsAppCustomerLink? {
+        let rows: [WhatsAppCustomerLink] = try await client.rpcDecodeArrayAllowEmpty(RpcName.getMyWhatsAppLink)
+        return rows.first
+    }
+
+    public func canStartWhatsAppLink() async throws -> Bool {
+        try await client.rpcDecode(RpcName.canStartWhatsAppLink, body: [:])
+    }
+
+    public func startWhatsAppLink() async throws -> WhatsAppLinkChallenge? {
+        let rows: [WhatsAppLinkChallenge] = try await client.rpcDecodeArrayAllowEmpty(RpcName.startWhatsAppLink)
+        return rows.first
+    }
+
+    public func confirmWhatsAppLink(expiresAt: String) async throws -> Bool {
+        try await client.rpcDecode(RpcName.confirmWhatsAppLink, body: ["p_challenge_expires_at": expiresAt])
+    }
+
+    public func revokeWhatsAppLink() async throws -> Bool {
+        try await client.rpcDecode(RpcName.revokeWhatsAppLink, body: [:])
+    }
+
+    public func listVerifiedWhatsAppMessages() async throws -> [WhatsAppHistoryMessage] {
+        try await client.rpcDecodeArrayAllowEmpty(RpcName.listMyWhatsAppMessages, body: ["p_limit": 25])
     }
 
     public func listChatMessages(threadId: UUID) async throws -> [ChatMessage] {
@@ -506,14 +571,22 @@ public final class LiveStorefrontApi: StorefrontApi {
         )
     }
 
-    public func postChatMessage(threadId: UUID, body: String) async throws -> UUID {
+    public func postChatMessage(threadId: UUID, body: String, requestId: UUID) async throws -> UUID {
         try await client.rpcUUID(
             RpcName.postChatMessage,
             body: [
                 "p_thread_id": JSONValue.uuid(threadId),
                 "p_body": body,
+                "p_request_id": JSONValue.uuid(requestId),
             ]
         )
+    }
+
+    public func chatWriteStatus(threadId: UUID, requestId: UUID) async throws -> UUID? {
+        let data = try await client.rpc(RpcName.chatWriteStatus, body: [
+            "p_thread_id": JSONValue.uuid(threadId), "p_request_id": JSONValue.uuid(requestId),
+        ])
+        return try JSONDecoder().decode(UUID?.self, from: data)
     }
 
     public func markChatThreadRead(threadId: UUID) async throws {
