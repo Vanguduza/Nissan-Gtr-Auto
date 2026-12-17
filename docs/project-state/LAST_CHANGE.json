@@ -1,16 +1,24 @@
 {
   "actor": "agy-tapiwa",
-  "branch_at_record": "release/canonical-main-20261217",
-  "change_id": "73739bc3f28601e67f3b",
+  "branch_at_record": "chore/cutover-loopback-hardening-20261217",
+  "change_id": "a5c4613103a837be690c",
   "changed_files": [
-    ".github/workflows/payment-security.yml"
+    ".github/workflows/ci.yml",
+    "docs/runbooks/2026-12-17-single-disk-production-cutover.md",
+    "scripts/apply_self_hosted_backend_cutover.py",
+    "scripts/provision_waha_loopback_session.py",
+    "scripts/tests/test_apply_self_hosted_backend_cutover.py",
+    "scripts/tests/test_waha_staging_storage.py",
+    "scripts/verify_waha_staging_storage.py"
   ],
-  "diff_sha256": "73739bc3f28601e67f3baade754f681d49b7150484e33f642719b96c7e769f0f",
+  "diff_sha256": "a5c4613103a837be690c9397fd579751cf5ebfd11fbc5a8444d128bcb709aa7e",
   "domains": [
-    "ci"
+    "ci",
+    "documentation",
+    "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-17T16:40:13.579094+00:00",
+  "recorded_at_utc": "2026-12-17T18:29:48.380970+00:00",
   "schema_version": 2,
-  "source_parent": "c88350a3dfd6acaa55419494134b113a7bdcd840"
+  "source_parent": "8a284bebacdec683d6f60f41a74d3a6cd7513e6c"
 }

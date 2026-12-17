@@ -152,6 +152,106 @@ class StorageTests(TestCase):
                 with self.assertRaisesRegex(PermissionError, "Root privileges"):
                     loopback.apply_provision(plan_args)
 
+    def test_verify_cli_allows_zero_archive_bytes_and_mkfs_nodiscard_enforces_non_sparse(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            archive = root / "archive"
+            archive.mkdir(mode=0o700)
+            backing = root / "waha-sessions.ext4"
+            mount_dir = root / "waha-sessions"
+            sessions = root / "sessions"
+            sessions.mkdir(mode=0o700)
+
+            with mock.patch("sys.argv", [
+                "verify_waha_staging_storage.py",
+                "--docker-root", str(root),
+                "--containerd-root", str(root),
+                "--archive-dir", str(archive),
+                "--session-dir", str(sessions),
+                "--image-bytes", "100",
+                "--archive-bytes", "0",
+                "--rollback-bytes", "100",
+                "--session-bytes", "50",
+                "--reserve-bytes", "100",
+            ]):
+                with mock.patch.object(storage, "directory", side_effect=lambda p, private=False: {
+                    "/": (1, 1000),
+                    str(root): (1, 1000),
+                    str(archive): (1, 1000),
+                    str(sessions): (2, 1000),
+                }[p]):
+                    buf = __import__("io").StringIO()
+                    with mock.patch("sys.stdout", buf):
+                        rc = storage.main()
+                    self.assertEqual(rc, 0)
+                    self.assertTrue(__import__("json").loads(buf.getvalue())["ok"])
+
+            apply_args = argparse.Namespace(
+                plan=False, apply=True,
+                backing_file=str(backing),
+                mount_dir=str(mount_dir),
+                docker_root=str(root),
+                containerd_root=str(root),
+                archive_dir=str(archive),
+                backing_bytes=402_653_184,
+                image_bytes=1_000,
+                archive_bytes=0,
+                rollback_bytes=1_000,
+                session_bytes=200_000_000,
+                session_reserve_bytes=67_108_864,
+                reserve_bytes=1_000,
+                owner_uid=1000, owner_gid=1000,
+            )
+            fake_fs = {
+                "/": (1, 5_500_000_000),
+                str(root): (1, 5_500_000_000),
+                str(archive): (1, 5_500_000_000),
+            }
+            calls = []
+
+            def fake_run(cmd, **kwargs):
+                calls.append(cmd)
+                return mock.Mock(returncode=0)
+
+            real_stat = __import__("os").stat
+
+            def fake_stat(p, *a, **kw):
+                real = real_stat(p, *a, **kw)
+                if kw.get("follow_symlinks", True) and str(p) == str(mount_dir):
+                    return type("S", (), {"st_mode": real.st_mode, "st_dev": 2})()
+                if kw.get("follow_symlinks", True) and str(p) == "/":
+                    return type("S", (), {"st_mode": real.st_mode, "st_dev": 1})()
+                return real
+
+            with (
+                mock.patch("os.geteuid", return_value=0),
+                mock.patch("os.posix_fallocate") as mock_fallocate,
+                mock.patch("os.chown"),
+                mock.patch("os.stat", side_effect=fake_stat),
+                mock.patch("os.statvfs", return_value=type("V", (), {"f_bavail": 2_000_000, "f_frsize": 4096})()),
+                mock.patch.object(loopback, "existing_allocated_bytes", side_effect=[0, 402_653_184]),
+                mock.patch("subprocess.run", side_effect=fake_run),
+            ):
+                res = loopback.apply_provision(apply_args)
+                self.assertTrue(res["ok"], res["errors"])
+                mock_fallocate.assert_called_once()
+                mkfs_cmds = [c for c in calls if c and c[0] == "mkfs.ext4"]
+                self.assertEqual(len(mkfs_cmds), 1)
+                self.assertIn("-E", mkfs_cmds[0])
+                self.assertIn("nodiscard", mkfs_cmds[0])
+
+            backing.unlink(missing_ok=True)
+            with (
+                mock.patch("os.geteuid", return_value=0),
+                mock.patch("os.posix_fallocate"),
+                mock.patch("os.statvfs", return_value=type("V", (), {"f_bavail": 2_000_000, "f_frsize": 4096})()),
+                mock.patch.object(loopback, "existing_allocated_bytes", side_effect=[0, 12345]),
+                mock.patch("subprocess.run", side_effect=fake_run),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "sparse after mkfs.ext4"):
+                    loopback.apply_provision(apply_args)
+                self.assertFalse(backing.exists())
+
 
 if __name__ == "__main__":
     main()

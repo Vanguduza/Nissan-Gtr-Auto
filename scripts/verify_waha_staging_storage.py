@@ -90,8 +90,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("docker-root", "containerd-root", "archive-dir", "session-dir"):
         parser.add_argument("--" + name, required=True)
-    for name in ("image-bytes", "archive-bytes", "rollback-bytes", "session-bytes", "reserve-bytes"):
+    for name in ("image-bytes", "rollback-bytes", "session-bytes", "reserve-bytes"):
         parser.add_argument("--" + name, type=positive_bytes, required=True)
+    parser.add_argument("--archive-bytes", type=non_negative_bytes, required=True)
     parser.add_argument(
         "--session-reserve-bytes",
         type=positive_bytes,

@@ -50,7 +50,7 @@ Never replay the fresh-install baseline (`20260723000000_*`) onto `gtr_prod` or 
    ```bash
    python3 scripts/apply_self_hosted_backend_cutover.py --dry-run --live
    ```
-2. **Root production cutover execution** (after `main` is pushed and pulled locally; dumps `gtr_prod`, restores and rehearses pending forward migrations on a disposable staging DB, applies them to `gtr_prod` with `supabase_migrations.schema_migrations` tracking, backs up and deploys all 36 Edge bundles to `/srv/dial-supabase/projects/nissan-gtr/functions/<slug>/index.ts` while preserving `main/` and `deno.jsonc`, syncs `/opt/nissan-gtr/storefront-index`, resets/enables search timers, and re-runs live endpoint verification):
+2. **Root production cutover execution** (after `main` is pushed and pulled locally; dumps `gtr_prod` via `--dump-user supabase_admin`, restores and rehearses pending forward migrations on a disposable staging DB as `postgres`, applies them to `gtr_prod` with `supabase_migrations.schema_migrations` tracking, backs up and deploys all 36 Edge bundles to `/srv/dial-supabase/projects/nissan-gtr/functions/<slug>/index.ts`—automatically prepending the Node global shim for `@aws-sdk/client-s3` functions `catalog-live-r2` and `catalog-offline-release`, verifying `main/index.ts` `NO_VERIFY_JWT`, and preserving `main/` and `deno.jsonc`—syncs `/opt/nissan-gtr/storefront-index`, resets/enables search timers, and re-runs live endpoint verification):
    ```bash
    sudo python3 scripts/apply_self_hosted_backend_cutover.py --apply --confirm-production-cutover
    ```
@@ -138,11 +138,13 @@ sudo python3 scripts/verify_waha_staging_storage.py \
   --archive-dir /home/ubuntu/gtr-artifact-custody \
   --session-dir /var/lib/nissan-gtr/waha-sessions \
   --image-bytes 1825576607 \
-  --archive-bytes 701596410 \
+  --archive-bytes 0 \
   --rollback-bytes 750000000 \
   --session-bytes 201326592 \
   --session-reserve-bytes 67108864 \
   --reserve-bytes 1073741824
 ```
+
+(Pass `--archive-bytes 0` above because the custody ZIPs are already stored on disk in `/home/ubuntu/gtr-artifact-custody`.)
 
 Then import the custody ARM64 WAHA image, run `scripts/verify_waha_linked_staging.py`, verify GPG session archive roundtrip (`scripts/waha_session_archive.py`), pair the designated WhatsApp number, and enable `WAHA_STAFF_INBOX_ENABLED=1` and `WAHA_CUSTOMER_LINK_ENABLED=1`.

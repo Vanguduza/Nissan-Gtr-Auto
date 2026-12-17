@@ -42,9 +42,18 @@ DEFAULT_MIN_FREE_BYTES = 2 * 1024 * 1024 * 1024
 DEFAULT_DB_CONTAINER = "supabase-db"
 DEFAULT_DB_NAME = "gtr_prod"
 DEFAULT_DB_USER = "postgres"
+DEFAULT_DUMP_USER = "supabase_admin"
 DEFAULT_FUNCTIONS_DIR = "/srv/dial-supabase/projects/nissan-gtr/functions"
 DEFAULT_STOREFRONT_INDEX_DIR = "/opt/nissan-gtr/storefront-index"
 DEFAULT_BACKUP_DIR = "/var/backups/nissan-gtr"
+REQUIRED_NO_VERIFY_JWT_SLUGS = ("waha-webhook", "process-waha-support-drafts")
+NODE_GLOBAL_SHIM_SLUGS = frozenset({"catalog-live-r2", "catalog-offline-release"})
+NODE_GLOBAL_SHIM_PREFIX = (
+    b'import { Buffer as __gtr_node_buffer } from "node:buffer";\n'
+    b'import __gtr_node_process from "node:process";\n'
+    b'if (typeof (globalThis as Record<string, unknown>).Buffer === "undefined") { (globalThis as Record<string, unknown>).Buffer = __gtr_node_buffer; }\n'
+    b'if (typeof (globalThis as Record<string, unknown>).process === "undefined") { (globalThis as Record<string, unknown>).process = __gtr_node_process; }\n'
+)
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -205,15 +214,45 @@ def deploy_edge_bundles(bundle_dir: Path, target_functions_dir: Path) -> list[di
 
     deployed: list[dict] = []
     for slug, raw, expected_sha in validated:
+        needs_shim = slug in NODE_GLOBAL_SHIM_SLUGS
+        if needs_shim and b"__gtr_node_buffer" not in raw[:512]:
+            payload = NODE_GLOBAL_SHIM_PREFIX + raw
+            shim_applied = True
+        else:
+            payload = raw
+            shim_applied = needs_shim
         target_file = target_functions_dir / slug / "index.ts"
-        atomic_write_bytes(target_file, raw, mode=0o644)
+        atomic_write_bytes(target_file, payload, mode=0o644)
         deployed.append({
             "slug": slug,
             "target": str(target_file),
             "sha256": expected_sha,
             "bytes": len(raw),
+            "deployed_bytes": len(payload),
+            "node_global_shim": shim_applied,
         })
     return deployed
+
+
+def check_main_router_no_verify_jwt(
+    functions_dir: Path,
+    required_slugs: tuple[str, ...] = REQUIRED_NO_VERIFY_JWT_SLUGS,
+) -> list[str]:
+    """Fail closed if main/index.ts defines NO_VERIFY_JWT without required unauthenticated webhooks."""
+    router_file = functions_dir / "main" / "index.ts"
+    if not router_file.is_file():
+        return []
+    text = router_file.read_text(encoding="utf-8")
+    if "NO_VERIFY_JWT" not in text:
+        return []
+    match = re.search(r"NO_VERIFY_JWT\s*=\s*new\s+Set\s*\(\s*\[(?P<body>.*?)\]\s*\)", text, re.DOTALL)
+    if not match:
+        raise ValueError("Unable to parse NO_VERIFY_JWT set in main/index.ts")
+    entries = set(re.findall(r"""['"]([a-z0-9-]+)['"]""", match.group("body")))
+    missing = [slug for slug in required_slugs if slug not in entries]
+    if missing:
+        raise ValueError(f"main/index.ts NO_VERIFY_JWT is missing required slugs: {', '.join(missing)}")
+    return sorted(entries)
 
 
 def sync_storefront_index(repo_root: Path, target_dir: Path) -> list[str]:
@@ -321,10 +360,12 @@ def plan_cutover(args: argparse.Namespace) -> dict:
             manifest = compile_edge_bundles(Path(tmp) / "gtr-edge-bundles")
             edge_bundle_count = int(manifest["function_count"])
 
+    dump_user = getattr(args, "dump_user", DEFAULT_DUMP_USER)
+    restore_flags = " --no-owner" if dump_user == args.db_user else ""
     preview = [
-        f"docker exec {args.db_container} pg_dump -U {args.db_user} -Fc {args.db_name} > {args.backup_dir}/gtr_prod_<STAMP>.dump",
-        f"docker exec {args.db_container} createdb -U {args.db_user} gtr_staging_rehearsal_<STAMP> && pg_restore --no-owner",
-        f"Rehearse up to {preflight['forward_migration_count']} forward migrations on staging, then apply to {args.db_name}",
+        f"docker exec {args.db_container} pg_dump -U {dump_user} -Fc {args.db_name} > {args.backup_dir}/gtr_prod_<STAMP>.dump",
+        f"docker exec {args.db_container} createdb -U {dump_user} -O {args.db_user} gtr_staging_rehearsal_<STAMP> && pg_restore{restore_flags}",
+        f"Rehearse up to {preflight['forward_migration_count']} forward migrations on staging as {args.db_user}, then apply to {args.db_name}",
         f"Backup {args.functions_dir} -> {args.backup_dir}/edge_functions_<STAMP>.tar.gz and deploy compiled Edge bundles (preserving main/ and deno.jsonc)",
         f"Sync storefront-index scripts & TS modules -> {args.storefront_index_dir} (preserving node_modules/ and infra/)",
     ]
@@ -391,12 +432,14 @@ def apply_cutover(args: argparse.Namespace) -> dict:
     edge_backup_path = backup_dir / f"edge_functions_{stamp}.tar.gz"
     staging_db = f"gtr_staging_rehearsal_{stamp}"
 
+    dump_user = getattr(args, "dump_user", DEFAULT_DUMP_USER)
+
     with tempfile.TemporaryDirectory(prefix="gtr-cutover-apply-") as tmp:
         bundle_dir = Path(tmp) / "gtr-edge-bundles"
         manifest = compile_edge_bundles(bundle_dir)
 
         _run_checked(
-            ["docker", "exec", args.db_container, "pg_dump", "-U", args.db_user, "-Fc", args.db_name],
+            ["docker", "exec", args.db_container, "pg_dump", "-U", dump_user, "-Fc", args.db_name],
             stdout_file=dump_path,
         )
         os.chmod(dump_path, 0o600)
@@ -405,15 +448,18 @@ def apply_cutover(args: argparse.Namespace) -> dict:
 
         _run_checked([
             "docker", "exec", args.db_container,
-            "createdb", "-U", args.db_user, staging_db,
+            "createdb", "-U", dump_user, "-O", args.db_user, staging_db,
         ])
         try:
+            restore_cmd = [
+                "docker", "exec", "-i", args.db_container,
+                "pg_restore", "-U", dump_user, "-d", staging_db,
+            ]
+            if dump_user == args.db_user:
+                restore_cmd.append("--no-owner")
             with dump_path.open("rb") as dump_fh:
                 cp = subprocess.run(
-                    [
-                        "docker", "exec", "-i", args.db_container,
-                        "pg_restore", "-U", args.db_user, "-d", staging_db, "--no-owner",
-                    ],
+                    restore_cmd,
                     cwd=REPO_ROOT,
                     stdin=dump_fh,
                     capture_output=True,
@@ -431,7 +477,7 @@ def apply_cutover(args: argparse.Namespace) -> dict:
             subprocess.run(
                 [
                     "docker", "exec", args.db_container,
-                    "dropdb", "-U", args.db_user, "--if-exists", staging_db,
+                    "dropdb", "-U", dump_user, "--if-exists", staging_db,
                 ],
                 cwd=REPO_ROOT,
                 capture_output=True,
@@ -450,6 +496,7 @@ def apply_cutover(args: argparse.Namespace) -> dict:
         os.chmod(edge_backup_path, 0o600)
 
         deployed_bundles = deploy_edge_bundles(bundle_dir, functions_dir)
+        no_verify_jwt_slugs = check_main_router_no_verify_jwt(functions_dir)
         if args.edge_container:
             _run_checked(["docker", "restart", args.edge_container])
 
@@ -480,6 +527,7 @@ def apply_cutover(args: argparse.Namespace) -> dict:
         "applied_migrations": applied_now,
         "edge_bundle_count": int(manifest["function_count"]),
         "deployed_edge_bundles": deployed_bundles,
+        "main_router_no_verify_jwt": no_verify_jwt_slugs,
         "synced_storefront_files": synced_storefront,
         "search_timers_enabled": timers_enabled,
         "post_cutover_live_endpoints": post_preflight["live_endpoints"],
@@ -501,6 +549,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--db-container", default=DEFAULT_DB_CONTAINER)
     parser.add_argument("--db-name", default=DEFAULT_DB_NAME)
     parser.add_argument("--db-user", default=DEFAULT_DB_USER)
+    parser.add_argument("--dump-user", default=DEFAULT_DUMP_USER)
     parser.add_argument("--functions-dir", default=DEFAULT_FUNCTIONS_DIR)
     parser.add_argument("--storefront-index-dir", default=DEFAULT_STOREFRONT_INDEX_DIR)
     parser.add_argument("--backup-dir", default=DEFAULT_BACKUP_DIR)
