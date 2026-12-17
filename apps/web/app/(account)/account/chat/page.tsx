@@ -18,7 +18,7 @@ export default function AccountChatPage() {
         <p style={{ marginBottom: "1rem" }}>
           <WhatsAppCta compact />
         </p>
-        <CustomerChatPanel />
+        <CustomerChatPanel wahaLinkEnabled={process.env.WAHA_CUSTOMER_LINK_ENABLED === "true"} />
       </div>
     </div>
   );

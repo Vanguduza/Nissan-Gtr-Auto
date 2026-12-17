@@ -1,0 +1,25 @@
+FROM gtr-waha-major-base:fixture
+
+# Four confirmed Debian source updates, with all matching installed ARM64 binaries pinned.
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --only-upgrade --no-install-recommends \
+        bsdutils=1:2.38.1-5+deb12u4 \
+        libblkid1=2.38.1-5+deb12u4 \
+        libmount1=2.38.1-5+deb12u4 \
+        libpam-modules=1.5.2-6+deb12u3 \
+        libpam-modules-bin=1.5.2-6+deb12u3 \
+        libpam-runtime=1.5.2-6+deb12u3 \
+        libpam0g=1.5.2-6+deb12u3 \
+        libsmartcols1=2.38.1-5+deb12u4 \
+        libuuid1=2.38.1-5+deb12u4 \
+        libzstd1=1.5.4+dfsg2-5+deb12u1 \
+        mount=2.38.1-5+deb12u4 \
+        util-linux=2.38.1-5+deb12u4 \
+        util-linux-extra=2.38.1-5+deb12u4 \
+        zlib1g=1:1.2.13.dfsg-1+deb12u1 \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN install -d -m 0700 -o node -g node /app/.sessions
+USER node
+HEALTHCHECK --interval=15s --timeout=3s --start-period=30s \
+    CMD ["node", "-e", "const s=require('node:net').connect(Number(process.env.WHATSAPP_API_PORT||3000),'127.0.0.1');s.on('connect',()=>{s.end()});s.on('error',()=>process.exit(1));s.setTimeout(2000,()=>process.exit(1))"]

@@ -76,6 +76,30 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(M.slot_key("five-minutes-offset",local(2026,12,8,0,1)),"2026-12-07T23:57:00+02:00")
         self.assertEqual(M.slot_key("hourly",local(2026,12,8,8,9)),"2026-12-08T07:10:00+02:00")
 
+    def test_whatsapp_reply_schedule_halts_only_its_lane_on_uncertainty(self):
+        reply = "process-waha-support-replies"
+        draft = "process-waha-support-drafts"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with self.assertRaises(M.WorkerError):
+                M.run_once(reply, root, NOW, lambda _: {"status": "uncertain"})
+            state = json.loads((root / (reply + ".json")).read_text())
+            self.assertEqual((state["status"], state["summary"]), ("partial", {"status": "uncertain"}))
+            next_slot = NOW + dt.timedelta(minutes=1)
+            with self.assertRaises(M.WorkerError):
+                M.run_once(reply, root, next_slot, lambda _: self.fail("unexpected dispatch"))
+            self.assertEqual(
+                M.run_once(draft, root, next_slot, lambda _: {"status": "stored"})["status"],
+                "response_received",
+            )
+            M.reconcile(reply, root, state["slot"], "fixture-reply-review")
+            self.assertEqual(M.run_once(reply, root, NOW, lambda _: self.fail("replayed slot"))["status"],
+                             "already_recorded")
+            self.assertEqual(
+                M.run_once(reply, root, next_slot, lambda _: {"status": "empty"})["status"],
+                "response_received",
+            )
+
     def test_static_timers_match_reviewed_jobs(self):
         base=ROOT/"infra/nissan-workers"
         self.assertEqual({x.name for x in base.glob("*.timer")},{"nissan-gtr-worker-"+job+".timer" for job in M.JOBS}|{"nissan-gtr-storefront-alerts.timer","nissan-gtr-storefront-vector.timer","nissan-gtr-storefront-retail.timer","nissan-gtr-commerce-expiry.timer","nissan-gtr-bi-monitor.timer"})

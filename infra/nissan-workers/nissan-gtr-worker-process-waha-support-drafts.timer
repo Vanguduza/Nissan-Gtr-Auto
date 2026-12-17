@@ -1,0 +1,10 @@
+[Unit]
+Description=Nissan GTR schedule for process-waha-support-drafts
+
+[Timer]
+OnCalendar=*-*-* *:*:15 Africa/Harare
+AccuracySec=1s
+Unit=nissan-gtr-worker@process-waha-support-drafts.service
+
+[Install]
+WantedBy=timers.target

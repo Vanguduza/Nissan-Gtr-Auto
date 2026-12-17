@@ -2,6 +2,7 @@ package co.zw.nissangtr.customer.chat
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,7 +60,7 @@ fun ChatScreen(
     // The shop number comes from BuildConfig.WHATSAPP_E164; never a placeholder.
     whatsappE164Digits: String = "",
     modifier: Modifier = Modifier,
-    viewModel: ChatViewModel = viewModel(factory = ChatViewModel.factory(rpc)),
+    viewModel: ChatViewModel = viewModel(key = "chat:" + rpc.currentUserId(), factory = ChatViewModel.factory(rpc, LocalContext.current)),
 ) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
@@ -91,6 +92,8 @@ fun ChatScreen(
                 onRefresh = viewModel::refreshThreads,
                 onOpen = viewModel::openThread,
                 onWhatsApp = { openWhatsApp(context, whatsappE164Digits) },
+                onWhatsAppHistory = viewModel::loadWhatsAppHistory,
+                onWhatsAppLink = viewModel::updateWhatsAppLink,
                 modifier = Modifier.weight(1f),
             )
         } else {
@@ -99,6 +102,8 @@ fun ChatScreen(
                 listState = listState,
                 onDraft = viewModel::onDraftChange,
                 onSend = viewModel::sendMessage,
+                onCheckPending = viewModel::checkPendingWrite,
+                onForgetPending = viewModel::forgetPendingWrite,
                 onBackToList = viewModel::clearSelection,
                 onRefresh = { state.selectedId?.let(viewModel::openThread) },
                 modifier = Modifier.weight(1f),
@@ -124,6 +129,8 @@ private fun ThreadListPane(
     onRefresh: () -> Unit,
     onOpen: (String) -> Unit,
     onWhatsApp: () -> Unit,
+    onWhatsAppHistory: () -> Unit,
+    onWhatsAppLink: (WhatsAppLinkAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -182,6 +189,38 @@ private fun ThreadListPane(
             }
         }
 
+        if (state.whatsappLinkAvailable || state.whatsappLink != null) {
+            WhatsAppLinkCard(state, onWhatsAppLink)
+        }
+
+        if (state.whatsappLinked) {
+            PremiumSurfaceCard {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("WhatsApp history", style = MaterialTheme.typography.titleMedium)
+                    PremiumSecondaryButton(
+                        text = "View recent WhatsApp messages",
+                        onClick = onWhatsAppHistory,
+                        enabled = !state.whatsappLoading,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    state.whatsappMessages?.let { messages ->
+                        Text(
+                            if (messages.isEmpty()) "No recent WhatsApp messages."
+                            else "Messages and replies after linking",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        messages.forEach { message ->
+                            Text(message.receivedAt, color = GtrPremiumColors.TextDisabled, style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                if (message.direction == "support") "Support" else "You",
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                            Text(message.text)
+                        }
+                    }
+                }
+            }
+        }
         Text(
             "Your conversations",
             color = GtrPremiumColors.TextPrimary,
@@ -237,6 +276,8 @@ private fun ThreadDetailPane(
     listState: LazyListState,
     onDraft: (String) -> Unit,
     onSend: () -> Unit,
+    onCheckPending: () -> Unit,
+    onForgetPending: () -> Unit,
     onBackToList: () -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
@@ -270,6 +311,14 @@ private fun ThreadDetailPane(
             items(state.messages, key = { it.id }) { MessageBubble(it) }
         }
 
+        if (state.hasPendingWrite) {
+            Text("Previous send unconfirmed. Check status or retry the exact original message.",
+                style = MaterialTheme.typography.bodySmall)
+            PremiumSecondaryButton("Check previous send", onCheckPending, enabled = !state.sendBusy && state.retryReady)
+            PremiumSecondaryButton("Forget retry information", onForgetPending, enabled = !state.sendBusy && state.retryReady)
+            Text("Forgetting does not cancel a message already sent.", style = MaterialTheme.typography.bodySmall)
+        }
+
         if (state.threadClosed) {
             PremiumMessageBanner("This conversation is closed.", PremiumMessageKind.Info)
         } else {
@@ -294,7 +343,7 @@ private fun ThreadDetailPane(
                 PremiumPrimaryButton(
                     text = if (state.sendBusy) "Sending…" else "Send",
                     onClick = onSend,
-                    enabled = !state.sendBusy && state.draft.trim().isNotEmpty(),
+                    enabled = !state.sendBusy && state.retryReady && state.draft.trim().isNotEmpty(),
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -330,6 +379,59 @@ private fun MessageBubble(msg: ChatMessage) {
             )
             Text(msg.body, color = GtrPremiumColors.TextPrimary)
             Text(msg.createdAt, color = GtrPremiumColors.TextDisabled, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun WhatsAppLinkCard(
+    state: ChatUiState,
+    onAction: (WhatsAppLinkAction) -> Unit,
+) {
+    val enabled = !state.whatsappLinkBusy && !state.whatsappLoading
+    val link = state.whatsappLink
+    PremiumSurfaceCard {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Connect WhatsApp", style = MaterialTheme.typography.titleMedium)
+            if (link?.state == "linked") {
+                Text("Linked WhatsApp contact ending ${link.contactSuffix.orEmpty()}.")
+            }
+            if (link?.state == "relink_required") {
+                Text("Remove this link before connecting WhatsApp again.")
+            }
+            if (link?.state == "awaiting_whatsapp") {
+                state.whatsappChallenge?.let { code ->
+                    Text("Send this code in your GTR Auto WhatsApp conversation. It expires after 15 minutes.")
+                    SelectionContainer { Text(code) }
+                }
+                PremiumSecondaryButton(
+                    text = "Check WhatsApp",
+                    onClick = { onAction(WhatsAppLinkAction.Check) },
+                    enabled = enabled,
+                )
+            }
+            if (link?.state == "awaiting_confirmation") {
+                Text("WhatsApp contact ending ${link.contactSuffix.orEmpty()} has been verified.")
+                PremiumSecondaryButton(
+                    text = "Confirm WhatsApp link",
+                    onClick = { onAction(WhatsAppLinkAction.Confirm) },
+                    enabled = enabled,
+                )
+            }
+            if (state.whatsappLinkAvailable && state.whatsappChallenge == null && link?.state != "awaiting_confirmation") {
+                PremiumSecondaryButton(
+                    text = "Create WhatsApp link code",
+                    onClick = { onAction(WhatsAppLinkAction.Start) },
+                    enabled = enabled,
+                )
+            }
+            if (link != null) {
+                PremiumSecondaryButton(
+                    text = "Remove WhatsApp link",
+                    onClick = { onAction(WhatsAppLinkAction.Remove) },
+                    enabled = enabled,
+                )
+            }
         }
     }
 }

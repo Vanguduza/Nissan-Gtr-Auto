@@ -1,19 +1,16 @@
 {
-  "actor": "ubuntu",
-  "branch_at_record": "feature/paynow-express-protocol-20261211",
-  "change_id": "6d38f0a90c314546d835",
+  "actor": "agy-tapiwa",
+  "branch_at_record": "release/canonical-main-20261217",
+  "change_id": "73739bc3f28601e67f3b",
   "changed_files": [
-    ".github/workflows/payment-security.yml",
-    "supabase/functions/_shared/paynow_express_protocol.ts",
-    "supabase/functions/_shared/paynow_express_protocol_test.ts"
+    ".github/workflows/payment-security.yml"
   ],
-  "diff_sha256": "6d38f0a90c314546d83582b8c428677c0e9a95a1482a148de15d423d1fc6ae52",
+  "diff_sha256": "73739bc3f28601e67f3baade754f681d49b7150484e33f642719b96c7e769f0f",
   "domains": [
-    "backend",
     "ci"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-11T18:27:15.515274+00:00",
+  "recorded_at_utc": "2026-12-17T16:40:13.579094+00:00",
   "schema_version": 2,
-  "source_parent": "cecc7b7457cbfef6957e500bbbaac71e4493d7e0"
+  "source_parent": "c88350a3dfd6acaa55419494134b113a7bdcd840"
 }

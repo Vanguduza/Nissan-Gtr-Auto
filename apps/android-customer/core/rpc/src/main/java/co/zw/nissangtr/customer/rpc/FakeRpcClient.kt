@@ -66,6 +66,7 @@ class FakeRpcClient : RpcClient {
     )
     private val chatThreads = mutableListOf<ChatThread>()
     private val chatMessages = mutableListOf<ChatMessage>()
+    private val chatWriteRequests = mutableMapOf<String, ChatMessage>()
     private val chatLastRead = mutableMapOf<String, String>()
     private val fakeUserId = "00000000-0000-4000-8000-0000000000cu"
     private val wishlist = mutableListOf(
@@ -771,12 +772,16 @@ class FakeRpcClient : RpcClient {
         return id
     }
 
-    override suspend fun postChatMessage(threadId: String, body: String): String {
+    override suspend fun postChatMessage(threadId: String, body: String, requestId: String): String {
         val trimmed = body.trim()
         require(trimmed.isNotEmpty()) { "body required for ${RpcNames.POST_CHAT_MESSAGE}" }
         val idx = chatThreads.indexOfFirst { it.id == threadId }
         require(idx >= 0) { "thread not found for ${RpcNames.POST_CHAT_MESSAGE}" }
         val thread = chatThreads[idx]
+        chatWriteRequests[requestId]?.let { prior ->
+            require(prior.threadId == threadId && prior.body == trimmed) { "request conflict" }
+            return prior.id
+        }
         require(thread.status != ChatThreadStatus.CLOSED) { "thread closed" }
         val now = "2026-07-25T12:01:00Z"
         val msgId = UUID.randomUUID().toString()
@@ -790,10 +795,16 @@ class FakeRpcClient : RpcClient {
                 createdAt = now,
             ),
         )
+        chatWriteRequests[requestId] = chatMessages.last()
         chatThreads[idx] = thread.copy(lastMessageAt = now)
         // TODO(live): supabase.rpc(RpcNames.POST_CHAT_MESSAGE, …)
         return msgId
     }
+
+    override fun currentUserId(): String? = fakeUserId
+
+    override suspend fun chatWriteStatus(threadId: String, requestId: String): String? =
+        chatWriteRequests[requestId]?.takeIf { it.threadId == threadId }?.id
 
     override suspend fun markChatThreadRead(threadId: String) {
         require(chatThreads.any { it.id == threadId }) {

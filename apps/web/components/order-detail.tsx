@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import {OrderBuyAgain} from "./order-buy-again";
+import { OrderWhatsAppReceipt } from "./order-whatsapp-receipt";
 import { useCallback, useEffect, useState } from "react";
 import { CustomerDeliveryTrackPanel } from "@/components/customer-delivery-track-panel";
 import {
@@ -215,6 +216,7 @@ export function OrderDetail({ orderRef }: { orderRef: string }) {
       ) : null}
 
       {order.invoice_id&&order.doc_type==="invoice"&&order.amount_open<=0&&!["cancelled","refunded","returned"].includes(order.status)&&<OrderBuyAgain key={order.invoice_id} invoiceId={order.invoice_id}/>}
+      {order.invoice_id && <OrderWhatsAppReceipt key={order.invoice_id} invoiceId={order.invoice_id}/>}
       <ol className={styles.list}>
         {steps.map((step) => (
           <li key={step.label} className={step.done ? undefined : styles.muted}>

@@ -520,6 +520,8 @@ interface RpcClient {
     /** Live: SELECT chat_threads via PostgREST + RLS (open / mine / closed). */
     suspend fun listStaffChatThreads(filter: StaffChatFilter): List<ChatThreadSummary>
 
+    suspend fun getStaffWhatsAppQueue(): StaffWhatsAppQueue? = null
+
     /** Live: SELECT chat_messages for thread, oldest first. */
     suspend fun listChatMessages(threadId: String): List<ChatMessageSummary>
 
@@ -530,7 +532,8 @@ interface RpcClient {
     suspend fun markChatThreadRead(threadId: String)
 
     /** Returns new message id. */
-    suspend fun postChatMessage(threadId: String, body: String): String
+    suspend fun postChatMessage(threadId: String, body: String, requestId: String): String
+    suspend fun chatWriteStatus(threadId: String, requestId: String): String?
 
     /** Unread across inbox, or for one thread when [threadId] set. */
     suspend fun chatUnreadCount(threadId: String? = null): Int

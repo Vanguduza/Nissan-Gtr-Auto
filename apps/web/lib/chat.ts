@@ -4,7 +4,6 @@ import {
   claimChatThreadArgs,
   closeChatThreadArgs,
   markChatThreadReadArgs,
-  postChatMessageArgs,
   startChatThreadArgs,
   chatUnreadCountArgs,
   type ChatMessage,
@@ -128,14 +127,29 @@ export async function postChatMessage(
   client: SupabaseClient,
   threadId: string,
   body: string,
+  requestId: string,
 ): Promise<StorefrontResult<string>> {
   const { data, error } = await client.rpc(
-    CHAT_RPC.post,
-    postChatMessageArgs(threadId, body),
+    "post_gtr_chat_message",
+    { p_thread_id: threadId, p_body: body, p_request_id: requestId },
   );
   if (error) return { ok: false, error: error.message };
   if (!data || typeof data !== "string") {
     return { ok: false, error: "No message id returned" };
+  }
+  return { ok: true, data };
+}
+
+export async function getChatWriteStatus(
+  client: SupabaseClient,
+  threadId: string,
+  requestId: string,
+): Promise<StorefrontResult<string | null>> {
+  const { data, error } = await client.rpc("get_gtr_chat_write_status", {
+    p_thread_id: threadId, p_request_id: requestId,
+  });
+  if (error || (data !== null && typeof data !== "string")) {
+    return { ok: false, error: "Message status unavailable" };
   }
   return { ok: true, data };
 }

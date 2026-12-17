@@ -115,6 +115,7 @@ import co.zw.nissangtr.customer.ui.PremiumCouponsScreen
 import co.zw.nissangtr.customer.ui.PremiumNotificationsScreen
 import co.zw.nissangtr.customer.ui.CustomerPremiumSplash
 import co.zw.nissangtr.customer.ui.PremiumAccountTab
+import co.zw.nissangtr.customer.ui.QuotationsScreen
 import co.zw.nissangtr.ui.shop.ShopBottomBar
 import co.zw.nissangtr.ui.shop.ShopBottomTab
 import co.zw.nissangtr.ui.shop.ShopDefaultScreen
@@ -147,6 +148,7 @@ private enum class ProfileDest(val title: String, val subtitle: String) {
     Hub("My Account", "Orders · pay · extras"),
     EditProfile("Edit profile", "Personal · contact"),
     Orders("Orders", "History · track"),
+    Quotations("Quotations", "Shared by the parts counter"),
     Returns("Returns", "Quarantine protocol"),
     Loyalty("Loyalty wallet", "Points"),
     Kits("Service kits", "Bundles"),
@@ -842,6 +844,7 @@ private fun CustomerApp(
                                     onSignOut = onSignOut,
                                     onEditProfile = { openAccount(ProfileDest.EditProfile) },
                                     onOrders = { openAccount(ProfileDest.Orders) },
+                                    onQuotations = { openAccount(ProfileDest.Quotations) },
                                     onReturns = { openAccount(ProfileDest.Returns) },
                                     onLoyalty = { openAccount(ProfileDest.Loyalty) },
                                     onKits = { openAccount(ProfileDest.Kits) },
@@ -921,6 +924,12 @@ private fun ProfileStack(
             onBack = { onDest(ProfileDest.Hub) },
             onTrackDelivery = { jobId, token -> onOpenTrack(jobId, token) },
         )
+        ProfileDest.Quotations -> QuotationsScreen(
+            rpc = rpc,
+            signedIn = signedIn,
+            accountKey = signedInEmail,
+            onBack = { onDest(ProfileDest.Hub) },
+        )
         ProfileDest.Addresses -> AddressScreen(
             rpc = rpc,
             onBack = { onDest(ProfileDest.Hub) },
@@ -996,6 +1005,7 @@ private fun ProfileHub(
                 onOpen(ProfileDest.EditProfile)
             }
             ShopProfileItemBox("My orders", Icons.Filled.ReceiptLong) { onOpen(ProfileDest.Orders) }
+            ShopProfileItemBox("Quotations", Icons.Filled.ReceiptLong) { onOpen(ProfileDest.Quotations) }
             ShopProfileItemBox("Returns", Icons.Filled.LocalShipping) { onOpen(ProfileDest.Returns) }
             ShopProfileItemBox("Loyalty wallet", Icons.Filled.Star) { onOpen(ProfileDest.Loyalty) }
             ShopProfileItemBox("Service kits", Icons.Filled.Build) { onOpen(ProfileDest.Kits) }

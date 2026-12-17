@@ -98,6 +98,44 @@ final class AuthLifecycleTests: XCTestCase {
         XCTAssertNil(storage.data)
     }
 
+    func testChatRetryScopeUsesUUIDSubjectOnly() throws {
+        let id = UUID()
+        let payload = try JSONSerialization.data(withJSONObject: ["sub": id.uuidString]).base64EncodedString()
+        XCTAssertEqual(AuthTokenRecord.jwtSubject("header.\(payload).signature"), id)
+        XCTAssertNil(AuthTokenRecord.jwtSubject("opaque-token"))
+        let invalid = try JSONSerialization.data(withJSONObject: ["sub": "not-a-uuid"]).base64EncodedString()
+        XCTAssertNil(AuthTokenRecord.jwtSubject("header.\(invalid).signature"))
+    }
+
+    #if canImport(CryptoKit)
+    func testProtectedChatRetryMetadataPersistsWithoutPlaintextAndRequiresExactRequest() throws {
+        let backend = MemoryCredentials()
+        let first = SecurePendingChatWritePersistence(storage: backend)
+        let request = UUID()
+        let body = "Private chat fixture"
+        let attempt = try PendingChatWrite(requestId: request, body: body)
+        XCTAssertTrue(try attempt.matches(" " + body + " "))
+        XCTAssertFalse(try attempt.matches(body + "!"))
+        XCTAssertNotEqual(try PendingChatWrite(requestId: UUID(), body: body).fingerprint, attempt.fingerprint)
+        backend.failWrite = true
+        XCTAssertThrowsError(try first.save(attempt))
+        XCTAssertNil(try first.load())
+        backend.failWrite = false
+        try first.save(attempt)
+        XCTAssertFalse(String(decoding: try XCTUnwrap(backend.data), as: UTF8.self).contains(body))
+        let reopened = SecurePendingChatWritePersistence(storage: backend)
+        XCTAssertEqual(try reopened.load(), attempt)
+        XCTAssertThrowsError(try reopened.save(PendingChatWrite(requestId: UUID(), body: body)))
+        XCTAssertThrowsError(try reopened.clear(requestId: UUID()))
+        backend.failDelete = true
+        XCTAssertThrowsError(try reopened.clear(requestId: request))
+        XCTAssertEqual(try reopened.load(), attempt)
+        backend.failDelete = false
+        try reopened.clear(requestId: request)
+        XCTAssertNil(try reopened.load())
+    }
+    #endif
+
     func testExpiryIsConservativeAndCanReadJWTExpiryHint() throws {
         let exp: TimeInterval = 1_900_000_000
         let payload = try JSONSerialization.data(withJSONObject: ["exp": exp]).base64EncodedString()

@@ -10,6 +10,7 @@ Thin index for Phase 15. Prefer smoke SQL + Edge README over duplicating procedu
 | Pick / pack / Delivery Note | `supabase/tests/phase10_logistics_smoke.sql` | — |
 | Payment allocation + store credit | `supabase/tests/phase13_payments_receipts_smoke.sql` | ContiPay/Paynow: `supabase/functions/contipay-initiate`, `contipay-webhook`, `paynow-initiate`, `paynow-webhook` |
 | Manager SMS + customer receipt drain | same Phase 13 smoke; RPCs `drain_sms_outbox_batch` / receipt drain in `…93000_receipt_delivery_artifacts.sql` | `supabase/functions/process-sms-outbox`, `process-customer-receipts`; worker auth: [`supabase/functions/README.md`](../../supabase/functions/README.md) |
+| Single-disk production cutover & loopback WAHA staging | `python3 scripts/verify_production_cutover_preflight.py --live` | [`2026-12-17-single-disk-production-cutover.md`](./2026-12-17-single-disk-production-cutover.md) |
 
 ## How to run smokes locally
 

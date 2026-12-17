@@ -38,6 +38,9 @@ CRITICAL_SMOKES = (
     "management_sync_session_entitlement_smoke.sql",
     "customer_garage_identity_smoke.sql",
     "storefront_assistant_quota_smoke.sql",
+    "support_cart_authority_smoke.sql",
+    "gtr_customer_case_status_smoke.sql",
+    "gtr_chat_idempotent_write_smoke.sql",
     "storefront_growth_smoke.sql",
     "storefront_product_content_smoke.sql",
     "storefront_alert_delivery_smoke.sql",
@@ -47,12 +50,14 @@ CRITICAL_SMOKES = (
     "payment_settlement_reconciliation_smoke.sql",
     "paynow_partial_balance_smoke.sql",
     "commerce_expiry_provider_guard_smoke.sql",
+    "paynow_mobile_express_sessions_smoke.sql",
     "sms_outbox_receipt_integrity_smoke.sql",
     "web_pos_sale_flow_smoke.sql",
     "retained_workflow_posting_smoke.sql",
     "staff_self_service_reconciliation_smoke.sql",
     "staff_payroll_reconciliation_smoke.sql",
     "staff_overview_merchandising_reconciliation_smoke.sql",
+    "gtr_staff_exceptional_approvals_smoke.sql",
 )
 
 

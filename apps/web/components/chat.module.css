@@ -280,11 +280,21 @@
 
 .composer {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.45rem;
   padding: 0.65rem 0.75rem;
   border-top: 1px solid rgba(18, 21, 28, 0.1);
   background: #fff;
 }
+
+.retryNotice {
+  flex: 0 0 100%;
+  min-width: 0;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.retryNotice p { margin: 0 0 0.4rem; }
+.retryNotice button { margin: 0 0.5rem 0.3rem 0; }
 
 .composerInput {
   flex: 1;
@@ -450,3 +460,64 @@
 .headerChat:hover {
   color: var(--gtr-silver);
 }
+
+.queueHealth {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  margin: 0 0 0.75rem;
+  gap: 0.5rem;
+}
+
+.queueHealth div {
+  border: 1px solid rgba(18, 21, 28, 0.1);
+  padding: 0.5rem 0.75rem;
+}
+
+.queueHealth dt {
+  font-size: 0.75rem;
+}
+
+.queueHealth dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.whatsappLinkCode {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.whatsappLinkHistory {
+  width: 100%;
+}
+
+.whatsappLinkHistory p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.serviceHealth {
+  border: 1px solid rgba(18,21,28,.12);
+  padding: .8rem;
+  margin-bottom: 1rem;
+  border-radius: 8px;
+  background: #fff;
+}
+.serviceHealthHead {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:.5rem;
+}
+.serviceHealthHead h2 { margin:0; font-size:1rem; }
+.serviceHealth h3 { margin:.8rem 0 .4rem; font-size:.9rem; }
+.serviceMetrics {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));
+  gap:.5rem;
+  margin:.5rem 0;
+}
+.serviceMetrics > div { border:1px solid rgba(18,21,28,.12); padding:.6rem; border-radius:4px; min-width:0; }
+.serviceMetrics dt { font-size:.75rem; overflow-wrap:anywhere; }
+.serviceMetrics dd { margin:.2rem 0 0; font-size:1.25rem; font-weight:700; font-variant-numeric:tabular-nums; }

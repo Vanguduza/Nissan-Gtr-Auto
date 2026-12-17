@@ -15,6 +15,6 @@ export default defineConfig({
   webServer: [
     { command: "node tests/staff/backend-fixture.mjs", url: "http://127.0.0.1:54329/__fixture/health", timeout: 20_000, reuseExistingServer: false },
     { command: "corepack pnpm --filter @gtr/web dev --hostname 127.0.0.1", url: "http://127.0.0.1:3000/login", timeout: 120_000, reuseExistingServer: false,
-      env: { NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54329", NEXT_PUBLIC_SUPABASE_ANON_KEY: "sb_publishable_loopback_synthetic_staff_fixture_only", NEXT_PUBLIC_SITE_URL: "http://127.0.0.1:3000", NEXT_TELEMETRY_DISABLED: "1" } },
+      env: { NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54329", NEXT_PUBLIC_SUPABASE_ANON_KEY: "sb_publishable_loopback_synthetic_staff_fixture_only", NEXT_PUBLIC_SITE_URL: "http://127.0.0.1:3000", NEXT_TELEMETRY_DISABLED: "1", WAHA_STAFF_INBOX_ENABLED: "true", WAHA_STAFF_REPLIES_ENABLED: "true", WAHA_CUSTOMER_LINK_ENABLED: "true" } },
   ],
 });

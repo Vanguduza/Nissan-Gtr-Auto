@@ -307,6 +307,89 @@ public enum StorefrontError: Error, LocalizedError, Sendable, Equatable {
     }
 }
 
+// MARK: - Owner-scoped case history
+
+public enum CustomerCaseKind: String, Sendable, CaseIterable, Identifiable {
+    case returnCase = "return"
+    case warranty
+
+    public var id: String { rawValue }
+    public var title: String { self == .returnCase ? "Returns" : "Warranty" }
+}
+
+public struct CustomerCaseSummary: Decodable, Sendable, Identifiable, Equatable {
+    public let id: UUID
+    public let kind: String
+    public let status: String
+    public let updatedAt: String
+    public let invoiceId: UUID
+
+    enum CodingKeys: String, CodingKey {
+        case id, kind, status
+        case updatedAt = "updated_at"
+        case invoiceId = "invoice_id"
+    }
+
+    public var statusLabel: String? {
+        switch (kind, status) {
+        case ("return", "requested"): return "Requested — awaiting staff review"
+        case ("return", "approved"): return "Approved — awaiting receipt"
+        case ("return", "received"): return "Received"
+        case ("return", "refund_pending"): return "Refund pending"
+        case ("return", "completed"): return "Completed"
+        case ("return", "cancelled"): return "Cancelled"
+        case ("warranty", "open"): return "Open — awaiting review"
+        case ("warranty", "approved"): return "Approved"
+        case ("warranty", "closed"): return "Closed"
+        case ("return", "rejected"), ("warranty", "rejected"): return "Rejected"
+        default: return nil
+        }
+    }
+
+    public var updatedDate: Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = formatter.date(from: updatedAt) { return date }
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter.date(from: updatedAt)
+    }
+}
+
+func validateCustomerCases(_ rows: [CustomerCaseSummary], kind: CustomerCaseKind, limit: Int) throws -> [CustomerCaseSummary] {
+    guard (1...50).contains(limit), rows.count <= limit, Set(rows.map(\.id)).count == rows.count,
+          rows.allSatisfy({ $0.kind == kind.rawValue && $0.statusLabel != nil && $0.updatedDate != nil })
+    else { throw StorefrontError.message("Case history response unavailable") }
+    return rows
+}
+
+public struct CustomerReturnLineRequest: Sendable, Equatable {
+    public let salesInvoiceLineId: UUID
+    public let qty: Double
+
+    public init(salesInvoiceLineId: UUID, qty: Double) {
+        self.salesInvoiceLineId = salesInvoiceLineId
+        self.qty = qty
+    }
+}
+
+public enum CustomerReturnAbandonResult: Sendable, Equatable {
+    case abandoned
+    case confirmed(caseId: UUID)
+}
+
+func validateCustomerReturnLines(_ lines: [CustomerReturnLineRequest]) throws -> [CustomerReturnLineRequest] {
+    guard (1...50).contains(lines.count),
+          Set(lines.map(\.salesInvoiceLineId)).count == lines.count,
+          lines.allSatisfy({ line in
+              line.qty.isFinite && line.qty > 0 && line.qty <= 1_000_000_000 &&
+                  abs((line.qty * 1000).rounded() - line.qty * 1000) < 1e-6
+          })
+    else {
+        throw StorefrontError.message("Invalid return lines")
+    }
+    return lines
+}
+
 // MARK: - Live chat (matches packages/shared chat types)
 
 /// Matches `chat_thread_kind`.
@@ -369,6 +452,36 @@ public struct ChatThread: Identifiable, Sendable, Equatable {
         let sub = subject?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !sub.isEmpty { return sub }
         return kind == .parts ? "Parts inquiry" : "Support"
+    }
+}
+
+public struct WhatsAppCustomerLink: Decodable, Sendable {
+    public let state: String
+    public let contactSuffix: String?
+    public let expiresAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case state
+        case contactSuffix = "contact_suffix"
+        case expiresAt = "expires_at"
+    }
+}
+
+public struct WhatsAppLinkChallenge: Decodable, Sendable {
+    public let code: String
+
+    enum CodingKeys: String, CodingKey { case code }
+}
+
+public struct WhatsAppHistoryMessage: Decodable, Sendable, Equatable {
+    public let receivedAt: Date
+    public let text: String
+    public let direction: String
+
+    enum CodingKeys: String, CodingKey {
+        case receivedAt = "occurred_at"
+        case text = "message_text"
+        case direction
     }
 }
 
@@ -1058,5 +1171,19 @@ public enum CustomerCatalogPresentation {
             return required.allSatisfy { tokens.contains($0) }
         }
         return matched ? "Fits your selected vehicle." : "Fitment is not yet confirmed for your vehicle."
+    }
+}
+
+public struct SharedCustomerQuotation: Identifiable, Decodable, Sendable {
+    public let id: UUID
+    public let number: String
+    public let currency: String
+    public let total: String
+    public let validUntil: String?
+    public let status: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, number, currency, total, status
+        case validUntil = "valid_until"
     }
 }

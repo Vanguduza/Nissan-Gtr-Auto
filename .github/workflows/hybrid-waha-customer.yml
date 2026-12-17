@@ -1,0 +1,50 @@
+name: WAHA web integration checks
+on:
+  push:
+    branches: [feat/hybrid-waha-transport-20261210, feat/omnichannel-customer-service-20261211]
+    paths:
+      - 'apps/web/components/order-detail.tsx'
+      - 'apps/web/components/order-whatsapp-receipt.tsx'
+      - 'apps/web/lib/waha-receipt-status.ts'
+      - 'apps/web/tests/waha-receipt-status.test.ts'
+      - 'apps/web/components/waha-staff-inbox.tsx'
+      - 'apps/web/app/(staff)/staff/chat/page.tsx'
+      - 'packages/supabase-client/src/database.types.ts'
+      - '.github/workflows/hybrid-waha-customer.yml'
+  pull_request:
+    paths:
+      - 'apps/web/components/order-whatsapp-receipt.tsx'
+      - 'apps/web/components/waha-staff-inbox.tsx'
+      - 'apps/web/app/(staff)/staff/chat/page.tsx'
+      - 'packages/supabase-client/src/database.types.ts'
+      - '.github/workflows/hybrid-waha-customer.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  web-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      # Existing repository-approved structural compile fixture; never deployed.
+      NEXT_PUBLIC_SUPABASE_URL: https://api.nissangtrauto.co.zw
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6Imh0dHBzOi8vYXBpLm5pc3Nhbmd0cmF1dG8uY28uencvYXV0aC92MSIsInByb2plY3RfcmVmIjoiNTNkMzliNWQtYmYxOS00Y2YxLTlhNWItMDkwNDE5MmQ5MGQxIiwiYXVkIjoiYXV0aGVudGljYXRlZCIsImV4cCI6NDEwMjQ0NDgwMH0.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+      GTR_PUBLIC_ANON_KEY_SHA256: de321129fbd35b1c387ff5fdd7f530efeef22d70ff69c4dc453eafb5864cd6d9
+      GTR_COMPILE_FIXTURE_ONLY: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 9.15.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Customer receipt contract tests
+        run: pnpm --filter @gtr/web exec tsx --tsconfig tsconfig.json --test tests/waha-receipt-status.test.ts
+      - name: Full web application type check
+        run: pnpm --filter @gtr/web typecheck

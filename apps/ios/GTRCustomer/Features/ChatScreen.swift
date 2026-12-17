@@ -9,6 +9,14 @@ struct ChatScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var threads: [ChatThread] = []
     @State private var unread = 0
+    @State private var whatsappLink: WhatsAppCustomerLink?
+    @State private var whatsappLinkAvailable = false
+    @State private var whatsappChallenge: String?
+    @State private var whatsappLinkBusy = false
+    @State private var whatsappLinkRevision = 0
+    private var whatsappLinked: Bool { whatsappLink?.state == "linked" }
+    @State private var whatsappMessages: [WhatsAppHistoryMessage]?
+    @State private var whatsappLoading = false
     @State private var kind: ChatThreadKind = .support
     @State private var subject = ""
     @State private var firstBody = ""
@@ -33,6 +41,32 @@ struct ChatScreen: View {
                 Section {
                     Text("Unread messages: \(unread)")
                         .font(GTRType.body(.subheadline))
+                }
+            }
+
+            if whatsappLinkAvailable || whatsappLink != nil { whatsappConnectSection }
+
+            if whatsappLinked {
+                Section("WhatsApp history") {
+                    Button("View recent WhatsApp messages") {
+                        Task { await loadWhatsAppHistory() }
+                    }
+                    .disabled(whatsappLoading)
+
+                    if let whatsappMessages {
+                        Text(whatsappMessages.isEmpty
+                             ? "No recent WhatsApp messages." : "Messages and replies after linking")
+                            .font(GTRType.body(.subheadline))
+                        ForEach(Array(whatsappMessages.enumerated()), id: \.offset) { _, message in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(StorefrontFormat.chatTime(message.receivedAt))
+                                    .font(GTRType.label(.caption2))
+                                Text(message.direction == "support" ? "Support" : "You")
+                                    .font(.caption.weight(.semibold))
+                                Text(message.text)
+                            }
+                        }
+                    }
                 }
             }
 
@@ -114,6 +148,39 @@ struct ChatScreen: View {
         }
     }
 
+    private var whatsappConnectSection: some View {
+        Section("Connect WhatsApp") {
+            if whatsappLinked, let suffix = whatsappLink?.contactSuffix {
+                Text("Linked WhatsApp contact ending \(suffix).")
+            }
+            if whatsappLink?.state == "relink_required" {
+                Text("Remove this link before connecting WhatsApp again.")
+            }
+            if let code = whatsappChallenge, whatsappLink?.state == "awaiting_whatsapp" {
+                Text("Send this code in your GTR Auto WhatsApp conversation. It expires after 15 minutes.")
+                Text(code).textSelection(.enabled)
+            }
+            if whatsappLink?.state == "awaiting_whatsapp" {
+                Button("Check WhatsApp") { Task { await updateWhatsAppLink(.check) } }
+            }
+            if whatsappLink?.state == "awaiting_confirmation",
+               let suffix = whatsappLink?.contactSuffix {
+                Text("WhatsApp contact ending \(suffix) has been verified.")
+                Button("Confirm WhatsApp link") { Task { await updateWhatsAppLink(.confirm) } }
+            }
+            if whatsappLinkAvailable && whatsappChallenge == nil &&
+                whatsappLink?.state != "awaiting_confirmation" {
+                Button("Create WhatsApp link code") { Task { await updateWhatsAppLink(.start) } }
+            }
+            if whatsappLink != nil {
+                Button("Remove WhatsApp link", role: .destructive) {
+                    Task { await updateWhatsAppLink(.remove) }
+                }
+            }
+        }
+        .disabled(whatsappLinkBusy || whatsappLoading)
+    }
+
     private var whatsappURL: URL {
         let text = "Hi GTR Auto — I need a parts counter check"
         var components = URLComponents()
@@ -127,6 +194,9 @@ struct ChatScreen: View {
     private func refresh() async {
         busy = true
         defer { busy = false }
+        let linkRevision = whatsappLinkRevision
+        async let linked = session.api.whatsappCustomerLink()
+        async let availability = session.api.canStartWhatsAppLink()
         do {
             async let list = session.api.listChatThreads()
             async let count = session.api.chatUnreadCount(threadId: nil)
@@ -135,6 +205,71 @@ struct ChatScreen: View {
             status = nil
         } catch {
             status = error.localizedDescription
+        }
+        let nextLink = try? await linked
+        let nextAvailability = (try? await availability) ?? false
+        guard linkRevision == whatsappLinkRevision, !whatsappLinkBusy else { return }
+        whatsappLink = nextLink
+        whatsappLinkAvailable = nextAvailability
+        if whatsappLink?.state != "awaiting_whatsapp" { whatsappChallenge = nil }
+        if !whatsappLinked { whatsappMessages = nil }
+    }
+
+    private func loadWhatsAppHistory() async {
+        guard whatsappLinked, !whatsappLoading, !whatsappLinkBusy else { return }
+        whatsappLoading = true
+        defer { whatsappLoading = false }
+        do {
+            whatsappLink = try await session.api.whatsappCustomerLink()
+            guard whatsappLinked else {
+                whatsappMessages = nil
+                return
+            }
+            let messages = try await session.api.listVerifiedWhatsAppMessages()
+            whatsappMessages = whatsappLinked ? Array(messages.reversed()) : nil
+        } catch is CancellationError {
+            return
+        } catch {
+            whatsappMessages = nil
+            status = "Recent WhatsApp messages are unavailable."
+        }
+    }
+
+    private enum WhatsAppLinkAction { case start, check, confirm, remove }
+
+    private func updateWhatsAppLink(_ action: WhatsAppLinkAction) async {
+        guard !whatsappLinkBusy, !whatsappLoading else { return }
+        whatsappLinkBusy = true
+        whatsappLinkRevision += 1
+        defer { whatsappLinkBusy = false }
+        status = nil
+        do {
+            switch action {
+            case .start:
+                whatsappChallenge = try await session.api.startWhatsAppLink()?.code
+                if whatsappChallenge == nil { status = "A WhatsApp link code is unavailable." }
+            case .check:
+                break
+            case .confirm:
+                guard let expiresAt = whatsappLink?.expiresAt else { return }
+                let confirmed = try await session.api.confirmWhatsAppLink(expiresAt: expiresAt)
+                if !confirmed {
+                    status = "This WhatsApp link could not be confirmed."
+                }
+            case .remove:
+                let revoked = try await session.api.revokeWhatsAppLink()
+                if !revoked {
+                    status = "The WhatsApp link could not be removed."
+                }
+            }
+            whatsappLink = try await session.api.whatsappCustomerLink()
+            whatsappLinkAvailable = (try? await session.api.canStartWhatsAppLink()) ?? false
+            if whatsappLink?.state != "awaiting_whatsapp" { whatsappChallenge = nil }
+            if !whatsappLinked { whatsappMessages = nil }
+        } catch is CancellationError {
+            return
+        } catch {
+            status = "WhatsApp linking is unavailable."
         }
     }
 
@@ -173,6 +308,9 @@ struct ChatThreadScreen: View {
     @State private var status: String?
     @State private var pollHint: String?
     @State private var sendBusy = false
+    @State private var pendingWrite: PendingChatWrite?
+    @State private var retryActor: UUID?
+    @State private var retryReady = false
     @State private var failureStreak = 0
     /// Serializes poll/load so `.task` sleep + foreground resume cannot overlap.
     @State private var refreshGate = false
@@ -213,6 +351,20 @@ struct ChatThreadScreen: View {
                 }
             }
 
+            if pendingWrite != nil && retryActor == session.chatRetryActor {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Previous send is unconfirmed. Check its status or retry the exact original message.")
+                        .font(.footnote)
+                    Button("Check previous send") { Task { await checkPendingWrite() } }
+                    Button("Forget retry information", role: .destructive) { forgetPendingWrite() }
+                    Text("Forgetting retry information does not cancel a message already sent.")
+                        .font(.caption2)
+                }
+                .disabled(sendBusy || !retryReady)
+                .padding(.horizontal)
+                .padding(.vertical, 4)
+            }
+
             if thread?.status == .closed {
                 Text("Thread closed")
                     .font(.footnote)
@@ -230,7 +382,7 @@ struct ChatThreadScreen: View {
                     } label: {
                         Image(systemName: "paperplane.fill")
                     }
-                    .disabled(sendBusy || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(sendBusy || !retryReady || retryActor != session.chatRetryActor || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 .padding()
                 .background(.bar)
@@ -252,7 +404,26 @@ struct ChatThreadScreen: View {
         .navigationTitle("Thread")
         .navigationBarTitleDisplayMode(.inline)
         // One `.task`-owned loop; cancelled on disappear — no second Timer.
-        .task {
+        .task(id: session.chatRetryActor) {
+            let actor = session.chatRetryActor
+            if retryActor != actor {
+                messages = []
+                thread = nil
+                draft = ""
+                status = nil
+                pendingWrite = nil
+            }
+            retryActor = actor
+            retryReady = false
+            guard let actor else { return }
+            do {
+                if !session.usesFake {
+                    pendingWrite = try SecurePendingChatWritePersistence(actor: actor, thread: threadId).load()
+                }
+                retryReady = true
+            } catch {
+                status = "Protected retry information is unavailable. Unlock your device and reopen the thread."
+            }
             await load()
             await pollLoop()
         }
@@ -285,21 +456,78 @@ struct ChatThreadScreen: View {
 
     private func send() async {
         let body = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !body.isEmpty else { return }
+        guard !body.isEmpty, !sendBusy, retryReady, thread?.status != .closed,
+              let actor = session.chatRetryActor, actor == retryActor else { return }
+        let storage = SecurePendingChatWritePersistence(actor: actor, thread: threadId)
+        let useStorage = !session.usesFake
         sendBusy = true
         defer { sendBusy = false }
         do {
-            _ = try await session.api.postChatMessage(threadId: threadId, body: body)
-            draft = ""
-            // Bypass refreshGate so an in-flight poll cannot drop the post-send reload.
-            messages = try await session.api.listChatMessages(threadId: threadId)
-            let all = try await session.api.listChatThreads()
-            thread = all.first { $0.id == threadId }
-            failureStreak = 0
-            pollHint = nil
-            status = nil
+            let attempt: PendingChatWrite
+            if let previous = pendingWrite {
+                guard try previous.matches(body) else {
+                    status = "This differs from your previous unconfirmed message. Check its status or forget the retry."
+                    return
+                }
+                attempt = previous
+            } else {
+                attempt = try PendingChatWrite(requestId: UUID(), body: body)
+            }
+            if useStorage { try storage.save(attempt) }
+            pendingWrite = attempt
+            guard session.chatRetryActor == actor else { return }
+            _ = try await session.api.postChatMessage(threadId: threadId, body: body, requestId: attempt.requestId)
+            if useStorage { try storage.clear(requestId: attempt.requestId) }
+            guard session.chatRetryActor == actor, retryActor == actor else { return }
+            pendingWrite = nil
+            if draft.trimmingCharacters(in: .whitespacesAndNewlines) == body { draft = "" }
+            status = "Message confirmed."
+            await load()
         } catch {
-            status = error.localizedDescription
+            if session.chatRetryActor == actor, retryActor == actor {
+                status = "Message status unavailable. Retry information is retained if saved."
+            }
+        }
+    }
+
+    private func checkPendingWrite() async {
+        guard !sendBusy, retryReady, let attempt = pendingWrite,
+              let actor = session.chatRetryActor, actor == retryActor else { return }
+        let useStorage = !session.usesFake
+        sendBusy = true
+        defer { sendBusy = false }
+        do {
+            let committed = try await session.api.chatWriteStatus(threadId: threadId, requestId: attempt.requestId)
+            if committed != nil, useStorage {
+                try SecurePendingChatWritePersistence(actor: actor, thread: threadId).clear(requestId: attempt.requestId)
+            }
+            guard session.chatRetryActor == actor, retryActor == actor else { return }
+            if committed != nil {
+                pendingWrite = nil
+                draft = ""
+                status = "Previous message confirmed."
+                await load()
+            } else {
+                status = "No committed message was confirmed. Retry the exact original message."
+            }
+        } catch {
+            if session.chatRetryActor == actor, retryActor == actor {
+                status = "Unable to check the previous message. Retry information retained."
+            }
+        }
+    }
+
+    private func forgetPendingWrite() {
+        guard !sendBusy, retryReady, let attempt = pendingWrite,
+              let actor = session.chatRetryActor, actor == retryActor else { return }
+        do {
+            if !session.usesFake {
+                try SecurePendingChatWritePersistence(actor: actor, thread: threadId).clear(requestId: attempt.requestId)
+            }
+            pendingWrite = nil
+            status = "Retry information forgotten. This does not cancel any message already sent."
+        } catch {
+            status = "Unable to clear protected retry information."
         }
     }
 
@@ -318,12 +546,13 @@ struct ChatThreadScreen: View {
     }
 
     private func pollOnce(markReadOnChange: Bool, forceMarkRead: Bool) async {
-        guard !refreshGate else { return }
+        guard !refreshGate, let actor = session.chatRetryActor, actor == retryActor else { return }
         refreshGate = true
         defer { refreshGate = false }
 
         do {
             let next = try await session.api.listChatMessages(threadId: threadId)
+            guard !Task.isCancelled, session.chatRetryActor == actor, retryActor == actor else { return }
             let changed = next.map(\.id) != messages.map(\.id)
             if changed {
                 messages = next
@@ -332,6 +561,7 @@ struct ChatThreadScreen: View {
                 try? await session.api.markChatThreadRead(threadId: threadId)
             }
             let all = try await session.api.listChatThreads()
+            guard !Task.isCancelled, session.chatRetryActor == actor, retryActor == actor else { return }
             thread = all.first { $0.id == threadId }
             failureStreak = 0
             pollHint = nil
@@ -339,6 +569,7 @@ struct ChatThreadScreen: View {
                 status = nil
             }
         } catch {
+            guard !Task.isCancelled, session.chatRetryActor == actor, retryActor == actor else { return }
             failureStreak = min(failureStreak + 1, 8)
             let secs = Int(currentPollSeconds().rounded())
             pollHint = "Update delayed — retrying in ~\(secs)s"

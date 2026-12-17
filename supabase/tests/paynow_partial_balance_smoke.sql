@@ -45,8 +45,31 @@ BEGIN
  v_payment:=public.mark_paynow_settled('PN-PART-ONE','paynow-part-one-hash','provider-one',NULL);
  IF public.mark_paynow_settled('PN-PART-ONE','paynow-part-one-retry','provider-one',NULL) IS DISTINCT FROM v_payment THEN RAISE EXCEPTION 'duplicate payment posted'; END IF;
  IF (SELECT amount_paid FROM public.sales_invoices WHERE id=v_invoice)<>15 THEN RAISE EXCEPTION 'first part did not preserve balance'; END IF;
+ PERFORM pg_temp.paynow_actor(v_user);
+ SET LOCAL ROLE authenticated;
+ v_result:=public.get_customer_order(v_invoice);
+ IF (v_result->>'invoice_id')::uuid IS DISTINCT FROM v_invoice
+ OR v_result->>'doc_type' IS DISTINCT FROM 'invoice'
+ OR v_result->>'currency' IS DISTINCT FROM 'USD'
+ OR (v_result->>'total')::numeric IS DISTINCT FROM 40
+ OR (v_result->>'amount_paid')::numeric IS DISTINCT FROM 15
+ OR (v_result->>'amount_open')::numeric IS DISTINCT FROM 25
+ THEN RAISE EXCEPTION 'customer payment projection did not reflect partial settlement'; END IF;
+ RESET ROLE;
+ PERFORM pg_temp.paynow_actor(v_admin,'service_role');
  v_payment:=public.mark_paynow_settled('PN-PART-TWO','paynow-part-two-hash','provider-two',NULL);
  IF (SELECT amount_paid FROM public.sales_invoices WHERE id=v_invoice)<>40 THEN RAISE EXCEPTION 'second part did not clear balance'; END IF;
+ PERFORM pg_temp.paynow_actor(v_user);
+ SET LOCAL ROLE authenticated;
+ v_result:=public.get_customer_order(v_invoice);
+ IF (v_result->>'invoice_id')::uuid IS DISTINCT FROM v_invoice
+ OR v_result->>'currency' IS DISTINCT FROM 'USD'
+ OR (v_result->>'total')::numeric IS DISTINCT FROM 40
+ OR (v_result->>'amount_paid')::numeric IS DISTINCT FROM 40
+ OR (v_result->>'amount_open')::numeric IS DISTINCT FROM 0
+ THEN RAISE EXCEPTION 'customer payment projection did not reflect completed settlement'; END IF;
+ RESET ROLE;
+ PERFORM pg_temp.paynow_actor(v_admin,'service_role');
  IF NOT EXISTS(SELECT 1 FROM public.payment_entries WHERE id=v_payment AND amount=25 AND currency='USD' AND settlement_currency='ZIG' AND settlement_amount=625) THEN RAISE EXCEPTION 'settlement currency/amount was not retained'; END IF;
  -- The PDF pipeline must work even with every delivery channel opted out.
  IF NOT EXISTS(SELECT 1 FROM public.list_receipt_documents_needing_pdf(100) d WHERE d.document_id=v_invoice) THEN RAISE EXCEPTION 'opted-out invoice missing from PDF queue'; END IF;

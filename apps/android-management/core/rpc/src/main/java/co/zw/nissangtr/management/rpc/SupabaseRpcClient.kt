@@ -1957,6 +1957,11 @@ class SupabaseRpcClient(
         }
     }
 
+    override suspend fun getStaffWhatsAppQueue(): StaffWhatsAppQueue? =
+        client.postgrest.rpc(RpcNames.STAFF_WHATSAPP_QUEUE, buildJsonObject {})
+            .decodeList<StaffWhatsAppQueue>()
+            .firstOrNull()
+
     override suspend fun listStaffChatThreads(filter: StaffChatFilter): List<ChatThreadSummary> {
         val uid = currentUserId()
         return client.from("chat_threads")
@@ -2034,7 +2039,7 @@ class SupabaseRpcClient(
         )
     }
 
-    override suspend fun postChatMessage(threadId: String, body: String): String {
+    override suspend fun postChatMessage(threadId: String, body: String, requestId: String): String {
         require(threadId.isNotBlank())
         val trimmed = body.trim()
         require(trimmed.isNotEmpty()) { "message body required" }
@@ -2043,9 +2048,19 @@ class SupabaseRpcClient(
             buildJsonObject {
                 put("p_thread_id", threadId)
                 put("p_body", trimmed)
+                put("p_request_id", requestId)
             },
         ).decodeAs<String>()
     }
+
+    override suspend fun chatWriteStatus(threadId: String, requestId: String): String? =
+        client.postgrest.rpc(
+            RpcNames.CHAT_WRITE_STATUS,
+            buildJsonObject {
+                put("p_thread_id", threadId)
+                put("p_request_id", requestId)
+            },
+        ).decodeAs<JsonElement>().jsonPrimitive.contentOrNull?.let { java.util.UUID.fromString(it).toString() }
 
     override suspend fun chatUnreadCount(threadId: String?): Int {
         return client.postgrest.rpc(

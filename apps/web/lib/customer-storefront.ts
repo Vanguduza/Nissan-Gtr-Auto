@@ -1465,39 +1465,23 @@ export async function listInvoiceLines(
 }
 
 /**
- * Quarantine-only credit note via customer-scoped RPC
- * (`post_customer_return_credit_note` / alias `request_customer_return`).
- * Unit prices are forced server-side from the source invoice.
+ * Submit exact source invoice lines for staff review. This creates a return
+ * request, not a posted credit note, stock movement or refund.
  */
-export async function requestReturnCreditNote(
+export async function requestCustomerReturn(
   client: SupabaseClient,
   invoiceId: string,
-  lines: {
-    stock_item_id: string;
-    uom_id: string;
-    qty: number;
-    unit_price?: number;
-  }[],
+  lines: { sales_invoice_line_id: string; qty: number }[],
+  requestId: string,
 ): Promise<StorefrontResult<string>> {
-  const payload = lines.map((l) => ({
-    stock_item_id: l.stock_item_id,
-    uom_id: l.uom_id,
-    qty: l.qty,
-  }));
-  const { data, error } = await storefrontRpc(
-    client,
-    "post_customer_return_credit_note",
-    {
-      p_invoice_id: invoiceId,
-      p_lines: payload,
-    },
-  );
+  const { data, error } = await storefrontRpc(client, "submit_gtr_customer_return", {
+    p_invoice_id: invoiceId,
+    p_request_id: requestId,
+    p_lines: lines.map(({sales_invoice_line_id,qty})=>({sales_invoice_line_id,qty})),
+  });
   if (error) return { ok: false, error: error.message };
-  if (typeof data !== "string" || !data) {
-    return {
-      ok: false,
-      error: "post_customer_return_credit_note returned no id.",
-    };
+  if (typeof data !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(data)) {
+    return { ok: false, error: "Return request status could not be confirmed." };
   }
   return { ok: true, data };
 }

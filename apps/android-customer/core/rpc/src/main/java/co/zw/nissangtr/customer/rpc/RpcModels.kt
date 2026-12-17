@@ -170,6 +170,18 @@ data class ChatThread(
     val createdAt: String = "",
 )
 
+data class WhatsAppCustomerLink(
+    val state: String,
+    val contactSuffix: String?,
+    val expiresAt: String?,
+)
+
+data class WhatsAppHistoryMessage(
+    val receivedAt: String,
+    val direction: String,
+    val text: String,
+)
+
 data class ChatMessage(
     val id: String,
     val threadId: String,
@@ -387,4 +399,14 @@ data class KitListItem(
     val name: String,
     val sellMode: String,
     val components: List<KitComponent> = emptyList(),
+)
+
+
+data class SharedCustomerQuotation(
+    val id: String,
+    val number: String,
+    val currency: String,
+    val total: String,
+    val validUntil: String?,
+    val status: String,
 )

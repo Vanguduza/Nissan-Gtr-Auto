@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import co.zw.nissangtr.customer.rpc.InvoiceSummary
+import co.zw.nissangtr.customer.rpc.CustomerCaseKind
 import co.zw.nissangtr.customer.rpc.RpcClient
 import co.zw.nissangtr.customer.visual.GtrPremiumColors
 import co.zw.nissangtr.customer.visual.PremiumEmptyState
@@ -58,99 +60,135 @@ fun OrdersScreen(
             onBack = onBack,
         )
 
-        if (state.invoices.isEmpty() && !state.busy) {
-            Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
-                PremiumEmptyState(
-                    title = "No orders yet",
-                    body = "Orders you place will appear here.",
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (state.invoices.isEmpty() && !state.busy) {
+                item { PremiumEmptyState(title = "No orders yet", body = "Orders you place will appear here.") }
+            }
+            items(state.invoices, key = { it.id }) { invoice ->
+                PremiumInvoiceCard(
+                    invoice = invoice,
+                    onClick = { if (!state.busy) viewModel.loadOrder(invoice.id) },
                 )
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(state.invoices, key = { it.id }) { invoice ->
-                    PremiumInvoiceCard(
-                        invoice = invoice,
-                        onClick = { if (!state.busy) viewModel.loadOrder(invoice.id) },
-                    )
-                }
 
-                state.selected?.let { order ->
-                    item {
-                        Spacer(Modifier.padding(top = 4.dp))
-                        PremiumSurfaceCard {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(
-                                            order.documentNumber ?: "Order",
-                                            color = GtrPremiumColors.TextPrimary,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
-                                        Text(
-                                            "${order.currency.rpcValue} %.2f".format(order.total),
-                                            color = GtrPremiumColors.TextSecondary,
-                                        )
-                                    }
-                                    PremiumStatusChip(
-                                        label = order.status,
-                                        tone = statusTone(order.status),
-                                    )
-                                }
-
-                                PremiumOrderTimeline(
-                                    labels = listOf("Placed", "Preparing", "Ready / dispatched", "Delivered"),
-                                    activeIndex = statusIndex(order.status),
-                                )
-
-                                state.deliveryCode?.let { c ->
-                                    DeliveryCodeCard(c.code)
-                                }
-                                order.activeDeliveryJobId?.let { jobId ->
-                                    PremiumPrimaryButton(
-                                        text = "Track delivery",
-                                        onClick = { onTrackDelivery(jobId, null) },
-                                        enabled = !state.busy,
-                                        modifier = Modifier.fillMaxWidth(),
+            state.selected?.let { order ->
+                item {
+                    Spacer(Modifier.padding(top = 4.dp))
+                    PremiumSurfaceCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        order.documentNumber ?: "Order",
+                                        color = GtrPremiumColors.TextPrimary,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
                                     )
                                     Text(
-                                        "Tracking shows the latest permitted location and ETA only.",
+                                        "${order.currency.rpcValue} %.2f".format(order.total),
                                         color = GtrPremiumColors.TextSecondary,
-                                        style = MaterialTheme.typography.bodySmall,
                                     )
                                 }
+                                PremiumStatusChip(
+                                    label = order.status,
+                                    tone = statusTone(order.status),
+                                )
+                            }
+
+                            PremiumOrderTimeline(
+                                labels = listOf("Placed", "Preparing", "Ready / dispatched", "Delivered"),
+                                activeIndex = statusIndex(order.status),
+                            )
+
+                            state.deliveryCode?.let { c ->
+                                DeliveryCodeCard(c.code)
+                            }
+                            order.activeDeliveryJobId?.let { jobId ->
+                                PremiumPrimaryButton(
+                                    text = "Track delivery",
+                                    onClick = { onTrackDelivery(jobId, null) },
+                                    enabled = !state.busy,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Text(
+                                    "Tracking shows the latest permitted location and ETA only.",
+                                    color = GtrPremiumColors.TextSecondary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
                             }
                         }
                     }
                 }
-
-                item {
-                    PremiumSecondaryButton(
-                        text = "Track with share token",
-                        onClick = { onTrackDelivery(null, null) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                item {
-                    PremiumSecondaryButton(
-                        text = if (state.busy) "Refreshing…" else "Refresh",
-                        onClick = viewModel::refresh,
-                        enabled = !state.busy,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-
-                state.message?.let { item { PremiumMessageBanner(it, PremiumMessageKind.Success) } }
-                state.error?.let { item { PremiumMessageBanner(it, PremiumMessageKind.Error) } }
-                item { Spacer(Modifier.padding(bottom = 16.dp)) }
             }
+
+            item {
+                PremiumSurfaceCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Returns and warranty", fontWeight = FontWeight.SemiBold, color = GtrPremiumColors.TextPrimary)
+                        CustomerCaseKind.entries.forEach { kind ->
+                            PremiumSecondaryButton(
+                                text = "View ${kind.title.lowercase()}",
+                                onClick = { viewModel.loadCases(kind) },
+                                enabled = !state.casesBusy,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        if (state.caseActor != null && state.caseActor == rpc.currentUserId()) {
+                            state.caseKind?.let { kind ->
+                                Text(kind.title, fontWeight = FontWeight.SemiBold)
+                                if (state.casesBusy) Text("Loading case history…")
+                                state.casesError?.let { PremiumMessageBanner(it, PremiumMessageKind.Error) }
+                                if (!state.casesBusy && state.casesError == null && state.cases.isEmpty()) {
+                                    Text("No visible cases recorded.", color = GtrPremiumColors.TextSecondary)
+                                }
+                                state.cases.forEach { row ->
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(row.statusLabel().orEmpty(), fontWeight = FontWeight.SemiBold)
+                                        SelectionContainer {
+                                            Text("Reference: ${row.id}", style = MaterialTheme.typography.bodySmall, color = GtrPremiumColors.TextSecondary)
+                                        }
+                                        state.invoices.firstOrNull { it.id.equals(row.invoiceId, ignoreCase = true) }
+                                            ?.documentNumber?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                                        Text("Updated: ${row.updatedAt.substringBefore('T')}", style = MaterialTheme.typography.bodySmall, color = GtrPremiumColors.TextSecondary)
+                                    }
+                                }
+                                if (state.casesHasMore) PremiumSecondaryButton(
+                                    text = "Load more cases",
+                                    onClick = { viewModel.loadCases(kind, more = true) },
+                                    enabled = !state.casesBusy,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                PremiumSecondaryButton(
+                    text = "Track with share token",
+                    onClick = { onTrackDelivery(null, null) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            item {
+                PremiumSecondaryButton(
+                    text = if (state.busy) "Refreshing…" else "Refresh",
+                    onClick = viewModel::refresh,
+                    enabled = !state.busy,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            state.message?.let { item { PremiumMessageBanner(it, PremiumMessageKind.Success) } }
+            state.error?.let { item { PremiumMessageBanner(it, PremiumMessageKind.Error) } }
+            item { Spacer(Modifier.padding(bottom = 16.dp)) }
         }
     }
 }

@@ -1,0 +1,38 @@
+# Explicit linked-account staging. Use a dedicated private sessions directory.
+name: gtr-waha-linked-staging
+services:
+  waha:
+    image: ${GTR_WAHA_LOCAL_IMAGE:?Set the locally verified WAHA ARM64 image}
+    pull_policy: never
+    platform: linux/arm64
+    restart: "no"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 128
+    mem_limit: 1024m
+    cpus: 2.0
+    ports:
+      - "127.0.0.1:${GTR_WAHA_LOOPBACK_PORT:-3300}:3000"
+    environment:
+      WAHA_API_KEY: ${GTR_WAHA_STAGING_API_KEY_HASH:?Set the qualified WAHA SHA-512 API key hash}
+      WHATSAPP_DEFAULT_ENGINE: GOWS
+      WAHA_DASHBOARD_ENABLED: "false"
+      WHATSAPP_SWAGGER_ENABLED: "false"
+      WAHA_RUN_XVFB: "false"
+      WAHA_PRINT_QR: "false"
+      WHATSAPP_START_SESSION: ""
+      WHATSAPP_RESTART_ALL_SESSIONS: "false"
+      WAHA_EVENTS_DOWNLOAD_MEDIA: "false"
+      WAHA_API_DOWNLOAD_MEDIA: "false"
+      NODE_OPTIONS: "--max-old-space-size=512"
+    volumes:
+      - type: bind
+        source: ${GTR_WAHA_SESSION_DIR:?Set the dedicated encrypted staging session directory}
+        target: /app/.sessions
+        bind:
+          create_host_path: false
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
