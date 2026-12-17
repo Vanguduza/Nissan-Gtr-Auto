@@ -411,6 +411,29 @@ class SupabaseRpcClient(
         return dto.toModel()
     }
 
+    override suspend fun listCustomerCases(
+        kind: CustomerCaseKind,
+        before: CustomerCaseSummary?,
+        limit: Int,
+    ): List<CustomerCaseSummary> {
+        require(limit in 1..50)
+        before?.let { validateCustomerCases(listOf(it), kind, 1) }
+        val actor = currentUserId() ?: error("Sign in to view case history")
+        val rows = client.postgrest.rpc(
+            RpcNames.LIST_CUSTOMER_CASES,
+            buildJsonObject {
+                put("p_kind", kind.rpcValue)
+                put("p_limit", limit)
+                before?.let {
+                    put("p_before_at", it.updatedAt)
+                    put("p_before_id", it.id)
+                }
+            },
+        ).decodeList<CustomerCaseSummary>()
+        check(currentUserId() == actor) { "Account changed" }
+        return validateCustomerCases(rows, kind, limit)
+    }
+
     override suspend fun listOwnInvoices(): List<InvoiceSummary> =
         client.from("sales_invoices")
             .select(

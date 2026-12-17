@@ -143,6 +143,14 @@ interface RpcClient {
     /** Live: SELECT sales_invoices own rows via RLS. */
     suspend fun listOwnInvoices(): List<InvoiceSummary>
 
+    /** Bounded, owner-scoped case history; unavailable backends must not return inferred empty lists. */
+    suspend fun listCustomerCases(
+        kind: CustomerCaseKind,
+        before: CustomerCaseSummary? = null,
+        limit: Int = 25,
+    ): List<CustomerCaseSummary> = throw UnsupportedOperationException("Case history unavailable")
+
+
     suspend fun createCustomerContipayIntent(
         salesInvoiceId: String,
         method: ContipayMethod = ContipayMethod.ECOCASH,

@@ -307,6 +307,61 @@ public enum StorefrontError: Error, LocalizedError, Sendable, Equatable {
     }
 }
 
+// MARK: - Owner-scoped case history
+
+public enum CustomerCaseKind: String, Sendable, CaseIterable, Identifiable {
+    case returnCase = "return"
+    case warranty
+
+    public var id: String { rawValue }
+    public var title: String { self == .returnCase ? "Returns" : "Warranty" }
+}
+
+public struct CustomerCaseSummary: Decodable, Sendable, Identifiable, Equatable {
+    public let id: UUID
+    public let kind: String
+    public let status: String
+    public let updatedAt: String
+    public let invoiceId: UUID
+
+    enum CodingKeys: String, CodingKey {
+        case id, kind, status
+        case updatedAt = "updated_at"
+        case invoiceId = "invoice_id"
+    }
+
+    public var statusLabel: String? {
+        switch (kind, status) {
+        case ("return", "requested"): return "Requested — awaiting staff review"
+        case ("return", "approved"): return "Approved — awaiting receipt"
+        case ("return", "received"): return "Received"
+        case ("return", "refund_pending"): return "Refund pending"
+        case ("return", "completed"): return "Completed"
+        case ("return", "cancelled"): return "Cancelled"
+        case ("warranty", "open"): return "Open — awaiting review"
+        case ("warranty", "approved"): return "Approved"
+        case ("warranty", "closed"): return "Closed"
+        case ("return", "rejected"), ("warranty", "rejected"): return "Rejected"
+        default: return nil
+        }
+    }
+
+    public var updatedDate: Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = formatter.date(from: updatedAt) { return date }
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter.date(from: updatedAt)
+    }
+}
+
+func validateCustomerCases(_ rows: [CustomerCaseSummary], kind: CustomerCaseKind, limit: Int) throws -> [CustomerCaseSummary] {
+    guard (1...50).contains(limit), rows.count <= limit, Set(rows.map(\.id)).count == rows.count,
+          rows.allSatisfy({ $0.kind == kind.rawValue && $0.statusLabel != nil && $0.updatedDate != nil })
+    else { throw StorefrontError.message("Case history response unavailable") }
+    return rows
+}
+
 // MARK: - Live chat (matches packages/shared chat types)
 
 /// Matches `chat_thread_kind`.

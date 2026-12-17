@@ -27,6 +27,7 @@ object RpcNames {
     /** Pay on delivery: invoices now; the driver collects at the door. */
     const val CHECKOUT_CUSTOMER_CART_V2 = "checkout_customer_cart_v2"
     const val GET_CUSTOMER_ORDER = "get_customer_order"
+    const val LIST_CUSTOMER_CASES = "list_gtr_customer_cases"
 
     /** Official daily ZiG rate (ZiG per 1 USD) — mirrors web `fetchZigExchangeRate`. */
     const val GET_ZIG_EXCHANGE_RATE = "get_zig_exchange_rate"

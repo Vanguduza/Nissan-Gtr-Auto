@@ -60,6 +60,8 @@ public protocol StorefrontApi: AnyObject {
 
     func listOrders() async throws -> [CustomerOrder]
 
+    func listCustomerCases(kind: CustomerCaseKind, before: CustomerCaseSummary?, limit: Int) async throws -> [CustomerCaseSummary]
+
     func getOrder(invoiceId: UUID) async throws -> CustomerOrder
 
     func listGarage() async throws -> [GarageVehicle]
@@ -255,6 +257,10 @@ public protocol StorefrontApi: AnyObject {
 }
 
 public extension StorefrontApi {
+    func listCustomerCases(kind: CustomerCaseKind, before: CustomerCaseSummary?, limit: Int) async throws -> [CustomerCaseSummary] {
+        throw StorefrontError.message("Case history unavailable")
+    }
+
     func listSharedQuotations() async throws -> [SharedCustomerQuotation] { [] }
 
     func downloadSharedQuotation(id: UUID) async throws -> Data { throw URLError(.resourceUnavailable) }

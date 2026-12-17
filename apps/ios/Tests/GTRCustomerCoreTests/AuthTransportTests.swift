@@ -169,6 +169,47 @@ final class AuthTransportTests: XCTestCase {
     }
 
     @MainActor
+    func testCustomerCaseHistoryUsesExactBearerKindAndCursor() async throws {
+        let actor = UUID()
+        let payload = try JSONSerialization.data(withJSONObject: ["sub": actor.uuidString])
+        let encoded = payload.base64EncodedString().replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+        let token = "fixture.\(encoded).signature"
+        let caseId = UUID()
+        let invoice = UUID()
+        let updated = "2026-12-16T11:00:00.124327+00:00"
+        var calls = 0
+        AuthURLProtocol.handler = { request in
+            calls += 1
+            XCTAssertEqual(request.url?.path, "/rest/v1/rpc/list_gtr_customer_cases")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer \(token)")
+            let body = try XCTUnwrap(try JSONSerialization.jsonObject(with: AuthURLProtocol.bodyData(from: request)) as? [String: Any])
+            XCTAssertEqual(body["p_kind"] as? String, "return")
+            XCTAssertEqual(body["p_limit"] as? Int, 25)
+            if calls == 1 {
+                XCTAssertEqual(body.keys.sorted(), ["p_kind", "p_limit"])
+                let row: [String: Any] = ["id": caseId.uuidString, "kind": "return", "status": "requested", "updated_at": updated, "invoice_id": invoice.uuidString, "private_note": "not displayed"]
+                return (200, try JSONSerialization.data(withJSONObject: [row]))
+            }
+            XCTAssertEqual(body["p_before_at"] as? String, updated)
+            XCTAssertEqual(body["p_before_id"] as? String, caseId.uuidString.lowercased())
+            return (200, Data("[]".utf8))
+        }
+        let client = try PostgrestClient(supabaseURL: "https://example.test", anonKey: "anon",
+            accessToken: token, session: session())
+        let api = LiveStorefrontApi(client: client)
+        let rows = try await api.listCustomerCases(kind: .returnCase, before: nil, limit: 25)
+        let row = try XCTUnwrap(rows.first)
+        XCTAssertEqual(row.id, caseId)
+        XCTAssertEqual(row.statusLabel, "Requested — awaiting staff review")
+        XCTAssertThrowsError(try validateCustomerCases([row, row], kind: .returnCase, limit: 25))
+        XCTAssertThrowsError(try validateCustomerCases([row], kind: .warranty, limit: 25))
+        let next = try await api.listCustomerCases(kind: .returnCase, before: row, limit: 25)
+        XCTAssertTrue(next.isEmpty)
+        XCTAssertEqual(calls, 2)
+    }
+
+    @MainActor
     func testLinkedWhatsAppHistoryUsesCustomerBearerAndBoundedRpc() async throws {
         AuthURLProtocol.handler = { request in
             XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer customer-fixture")

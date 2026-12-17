@@ -20,6 +20,7 @@ public final class LiveStorefrontApi: StorefrontApi {
         public static let addCustomerCartLine = "add_customer_cart_line"
         public static let checkoutCustomerCart = "checkout_customer_cart"
         public static let getCustomerOrder = "get_customer_order"
+        public static let listCustomerCases = "list_gtr_customer_cases"
         public static let upsertGarage = "upsert_customer_garage_vehicle"
         public static let deleteGarage = "delete_customer_garage_vehicle"
         public static let createContipayIntent = "create_customer_contipay_intent"
@@ -289,6 +290,20 @@ public final class LiveStorefrontApi: StorefrontApi {
     }
 
     // MARK: - Orders
+
+    public func listCustomerCases(kind: CustomerCaseKind, before: CustomerCaseSummary?, limit: Int) async throws -> [CustomerCaseSummary] {
+        guard (1...50).contains(limit) else { throw StorefrontError.message("Invalid case page size") }
+        if let before { _ = try validateCustomerCases([before], kind: kind, limit: 1) }
+        guard let actor = currentUserId() else { throw StorefrontError.notAuthenticated }
+        var body: [String: Any] = ["p_kind": kind.rawValue, "p_limit": limit]
+        if let before {
+            body["p_before_at"] = before.updatedAt
+            body["p_before_id"] = JSONValue.uuid(before.id)
+        }
+        let rows: [CustomerCaseSummary] = try await client.rpcDecode(RpcName.listCustomerCases, body: body)
+        guard currentUserId() == actor else { throw StorefrontError.notAuthenticated }
+        return try validateCustomerCases(rows, kind: kind, limit: limit)
+    }
 
     public func listOrders() async throws -> [CustomerOrder] {
         let rows: [InvoiceRow] = try await client.selectDecode(
