@@ -6,7 +6,7 @@ DECLARE
  staff uuid:='a0000000-0000-4000-8000-000000000001';
  thread uuid; other_thread uuid; first_message uuid; staff_message uuid;
  request uuid:=gen_random_uuid(); staff_request uuid:=gen_random_uuid();
- before_health jsonb; after_health jsonb;
+ before_health jsonb; after_health jsonb; after_close_health jsonb; cohort text; historical_thread uuid:=gen_random_uuid();
 BEGIN
  IF has_function_privilege('anon','public.post_gtr_chat_message(uuid,text,uuid)','EXECUTE')
  OR has_function_privilege('service_role','public.post_gtr_chat_message(uuid,text,uuid)','EXECUTE')
@@ -70,6 +70,12 @@ BEGIN
  OR jsonb_typeof(after_health->'whatsapp') IS DISTINCT FROM 'object'
  OR after_health::text LIKE '%'||customer::text||'%'
  THEN RAISE EXCEPTION 'service health lost queue scope or privacy'; END IF;
+ FOREACH cohort IN ARRAY ARRAY['seven_days','thirty_days'] LOOP
+  IF (after_health#>>ARRAY['first_response_history',cohort,'opened_threads'])::bigint IS DISTINCT FROM (before_health#>>ARRAY['first_response_history',cohort,'opened_threads'])::bigint+2
+  OR (after_health#>>ARRAY['first_response_history',cohort,'customer_threads'])::bigint IS DISTINCT FROM (before_health#>>ARRAY['first_response_history',cohort,'customer_threads'])::bigint+1
+  OR (after_health#>>ARRAY['first_response_history',cohort,'replied_threads'])::bigint IS DISTINCT FROM (before_health#>>ARRAY['first_response_history',cohort,'replied_threads'])::bigint
+  THEN RAISE EXCEPTION 'unanswered cohort counts incorrect for %',cohort; END IF;
+ END LOOP;
  staff_message:=public.post_gtr_chat_message(thread,'Staff reply',staff_request);
  IF staff_message IS NULL OR public.post_gtr_chat_message(thread,'Staff reply',staff_request) IS DISTINCT FROM staff_message
  OR public.get_gtr_chat_write_status(thread,staff_request) IS DISTINCT FROM staff_message
@@ -93,6 +99,29 @@ BEGIN
  OR public.get_gtr_chat_write_status(thread,staff_request) IS NOT NULL
  OR (SELECT count(*) FROM public.chat_messages WHERE thread_id=thread)<>2
  THEN RAISE EXCEPTION 'closed thread replay changed history'; END IF;
+ RESET ROLE;
+ after_close_health:=after_health;
+ -- Insert separate historical fixtures directly, without modifying any
+ -- immutable messages or existing data. These remain rolled back.
+ INSERT INTO public.chat_threads(id,customer_user_id,kind,status,created_at)
+ VALUES (historical_thread,customer,'support','open',now()-interval '10 days'),
+        (gen_random_uuid(),customer,'support','open',now()-interval '31 days');
+ INSERT INTO public.chat_messages(thread_id,sender_user_id,sender_kind,body,created_at)
+ VALUES (historical_thread,staff,'staff','Greeting',now()-interval '9 days'-interval '1 minute'),
+        (historical_thread,customer,'customer','Question',now()-interval '9 days'),
+        (historical_thread,staff,'staff','First reply',now()-interval '9 days'+interval '2 minutes'),
+        (historical_thread,staff,'staff','Follow-up',now()-interval '9 days'+interval '5 minutes');
+ PERFORM set_config('request.jwt.claim.sub',staff::text,true);
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',staff,'role','authenticated')::text,true);
+ SET LOCAL ROLE authenticated;
+ after_health:=public.get_gtr_customer_service_health(false);
+ IF after_health#>'{first_response_history,seven_days}' IS DISTINCT FROM after_close_health#>'{first_response_history,seven_days}'
+ OR (after_health#>>'{first_response_history,thirty_days,opened_threads}')::bigint IS DISTINCT FROM (after_close_health#>>'{first_response_history,thirty_days,opened_threads}')::bigint+1
+ OR (after_health#>>'{first_response_history,thirty_days,customer_threads}')::bigint IS DISTINCT FROM (after_close_health#>>'{first_response_history,thirty_days,customer_threads}')::bigint+1
+ OR (after_health#>>'{first_response_history,thirty_days,replied_threads}')::bigint IS DISTINCT FROM (after_close_health#>>'{first_response_history,thirty_days,replied_threads}')::bigint+1
+ OR ((before_health#>>'{first_response_history,thirty_days,replied_threads}')::bigint=0
+   AND (after_health#>>'{first_response_history,thirty_days,median_reply_seconds}')::bigint IS DISTINCT FROM 60)
+ THEN RAISE EXCEPTION 'historical response cohort or elapsed time incorrect'; END IF;
  RESET ROLE;
 END $$;
 ROLLBACK;

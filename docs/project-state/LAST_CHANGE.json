@@ -1,18 +1,26 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "643782148b5316de2a3d",
+  "change_id": "02ada3639186f47f4180",
   "changed_files": [
-    "apps/android-delivery/feature/jobs/src/main/java/co/zw/nissangtr/delivery/jobs/JobsScreen.kt",
-    "apps/android-delivery/feature/jobs/src/test/java/co/zw/nissangtr/delivery/jobs/DeliveryScreensScreenshotTest.kt",
-    "apps/android-delivery/feature/jobs/src/test/java/co/zw/nissangtr/delivery/jobs/JobsViewModelHelpersTest.kt"
+    "apps/web/components/customer-service-health.tsx",
+    "apps/web/lib/service-health.ts",
+    "apps/web/tests/service-health.test.ts",
+    "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
+    "supabase/migrations/20261217070000_gtr_service_response_history.sql",
+    "supabase/tests/gtr_chat_idempotent_write_smoke.sql",
+    "tests/staff/backend-fixture.mjs",
+    "tests/staff/staff-reconciliation.spec.ts"
   ],
-  "diff_sha256": "643782148b5316de2a3d1ac8855e3c4416f2988a3e4b73b06847f188f8e492d1",
+  "diff_sha256": "02ada3639186f47f41805b0d5fbf73da45fce154fe0a1b76e4d57f978d84935f",
   "domains": [
-    "delivery-android"
+    "backend",
+    "documentation",
+    "repository",
+    "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-17T02:09:07.655644+00:00",
+  "recorded_at_utc": "2026-12-17T02:15:53.685251+00:00",
   "schema_version": 2,
-  "source_parent": "cc7071115008ec99e7879033b68ecf0ef15c25ca"
+  "source_parent": "de29e486d86ca8cad3be67cc165670e0ca25a7cd"
 }

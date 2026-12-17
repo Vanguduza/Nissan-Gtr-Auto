@@ -353,6 +353,7 @@ const server = createServer(async (req, res) => {
       return send({
         checked_at:"2026-12-15T08:00:00Z",window_start:"2026-12-14T08:00:00Z",
         first_party:{active_threads:4,unassigned_threads:2,assigned_to_me:1,awaiting_staff_reply:3,opened_24h:2,closed_24h:1},
+        first_response_history:{seven_days:{opened_threads:6,customer_threads:4,replied_threads:0,median_reply_seconds:null},thirty_days:{opened_threads:12,customer_threads:9,replied_threads:7,median_reply_seconds:125}},
         whatsapp:body.p_include_whatsapp?{configured_accounts:1,held_accounts:0,inbound_messages_24h:2,awaiting_draft_24h:0,ready_replies:1,overdue_replies:0,uncertain_replies:0,uncertain_receipts:0,expired_receipt_claims:1,overdue_receipt_submissions:2}:null,
       });
     }

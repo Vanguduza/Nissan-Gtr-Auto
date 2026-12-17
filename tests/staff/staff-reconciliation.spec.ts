@@ -653,6 +653,11 @@ test("staff service health uses server counts with distinct channels and explici
   await expect(health.getByText("Waiting for staff reply",{exact:true})).toBeVisible();
   await expect(health.locator("dl").first().getByText("3",{exact:true})).toBeVisible();
   await expect(health.getByText(/not a read-receipt/)).toBeVisible();
+  await expect(health.getByRole("heading",{name:"First staff response history"})).toBeVisible();
+  await expect(health.getByRole("heading",{name:"Last 7 days"})).toBeVisible();
+  await expect(health.getByRole("heading",{name:"Last 30 days"})).toBeVisible();
+  await expect(health.getByText("No replies recorded",{exact:true})).toBeVisible();
+  await expect(health.getByText("2 min 5 sec",{exact:true})).toBeVisible();
   await health.getByRole("button",{name:"Refresh service metrics"}).click();
   await expect(health.getByText("Website and app conversations",{exact:true})).toBeVisible();
   const calls=(await fixtureState(page)).calls.filter((call:{name:string})=>call.name==="get_gtr_customer_service_health");
