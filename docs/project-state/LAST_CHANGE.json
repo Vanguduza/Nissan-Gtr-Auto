@@ -1,20 +1,21 @@
 {
   "actor": "agy-tapiwa",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "7dc4f4e76aa2ffea2732",
+  "change_id": "bb49139baecb24c4d312",
   "changed_files": [
-    ".github/workflows/android-pos.yml",
-    "apps/android-management/feature/pos-ui/build.gradle.kts",
-    "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md"
+    "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
+    "scripts/provision_waha_loopback_session.py",
+    "scripts/tests/test_waha_staging_storage.py",
+    "scripts/verify_waha_staging_storage.py",
+    "services/whatsapp-runtime-profile/OFFLINE_QUALIFICATION.md"
   ],
-  "diff_sha256": "7dc4f4e76aa2ffea27325d2d220af5c1492e72e1ff988b7cda4456da5f2fcc0c",
+  "diff_sha256": "bb49139baecb24c4d312ebf24544421bb29981bbc1af5cb72a49c8dd5a7a2bfc",
   "domains": [
-    "ci",
     "documentation",
-    "management-android"
+    "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-17T09:14:22.714622+00:00",
+  "recorded_at_utc": "2026-12-17T09:22:11.483167+00:00",
   "schema_version": 2,
-  "source_parent": "650112ed9370f8486c89d681d7e1024f72bdd3e4"
+  "source_parent": "b7065d9d43148239af3b2a7540e50c090a1d32f7"
 }

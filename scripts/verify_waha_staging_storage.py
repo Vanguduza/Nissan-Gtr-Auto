@@ -31,6 +31,13 @@ def positive_bytes(value):
     return number
 
 
+def non_negative_bytes(value):
+    number = int(value)
+    if number < 0:
+        raise argparse.ArgumentTypeError("Byte budgets must be non-negative")
+    return number
+
+
 def verify(args):
     # A single backing filesystem must cover the sum of concurrent needs,
     # not the same free space independently for each directory.
@@ -46,7 +53,10 @@ def verify(args):
         entry["planned_bytes"] += required
         return dev
 
-    root = add("system", "/", 0)
+    loopback_backing = getattr(args, "loopback_backing_bytes", 0) or 0
+    session_reserve = getattr(args, "session_reserve_bytes", None)
+
+    root = add("system", "/", loopback_backing)
     docker = add("docker", args.docker_root, args.image_bytes)
     # Containerd-backed Docker can share the Docker filesystem, or use its
     # own. Budget a full image on both if distinct; never double-count free
@@ -54,14 +64,22 @@ def verify(args):
     containerd = add("containerd", args.containerd_root, 0)
     if containerd != docker:
         devices[containerd]["planned_bytes"] += args.image_bytes
-    add("archive", args.archive_dir, args.archive_bytes + args.rollback_bytes, True)
+    archive = add("archive", args.archive_dir, args.archive_bytes + args.rollback_bytes, True)
     sessions = add("sessions", args.session_dir, args.session_bytes, True)
 
     errors = []
     if sessions in {root, docker, containerd}:
         errors.append("Session storage must be on a separate filesystem from system and image storage")
     for dev, entry in devices.items():
-        entry["required_bytes"] = entry["planned_bytes"] + args.reserve_bytes
+        if (
+            dev == sessions
+            and sessions not in {root, docker, containerd, archive}
+            and session_reserve is not None
+        ):
+            reserve = session_reserve
+        else:
+            reserve = args.reserve_bytes
+        entry["required_bytes"] = entry["planned_bytes"] + reserve
         entry["shortfall_bytes"] = max(0, entry["required_bytes"] - entry["available_bytes"])
         if entry["shortfall_bytes"]:
             errors.append(f"Device {dev} lacks {entry['shortfall_bytes']} bytes")
@@ -74,6 +92,18 @@ def main():
         parser.add_argument("--" + name, required=True)
     for name in ("image-bytes", "archive-bytes", "rollback-bytes", "session-bytes", "reserve-bytes"):
         parser.add_argument("--" + name, type=positive_bytes, required=True)
+    parser.add_argument(
+        "--session-reserve-bytes",
+        type=positive_bytes,
+        default=None,
+        help="Optional explicit reserve for a dedicated bounded session filesystem (defaults to --reserve-bytes).",
+    )
+    parser.add_argument(
+        "--loopback-backing-bytes",
+        type=non_negative_bytes,
+        default=0,
+        help="Optional unallocated loopback backing-file bytes to charge against / before pre-allocation.",
+    )
     try:
         result = verify(parser.parse_args())
     except (ValueError, OSError) as error:

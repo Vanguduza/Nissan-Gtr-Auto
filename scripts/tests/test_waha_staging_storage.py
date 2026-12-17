@@ -10,6 +10,12 @@ spec = importlib.util.spec_from_file_location(
 storage = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(storage)
 
+loop_spec = importlib.util.spec_from_file_location(
+    "loopback", Path(__file__).resolve().parents[1] / "provision_waha_loopback_session.py",
+)
+loopback = importlib.util.module_from_spec(loop_spec)
+loop_spec.loader.exec_module(loopback)
+
 
 class StorageTests(TestCase):
     def setUp(self):
@@ -70,6 +76,81 @@ class StorageTests(TestCase):
     def test_invalid_budget(self):
         with self.assertRaises(argparse.ArgumentTypeError):
             storage.positive_bytes("0")
+        with self.assertRaises(argparse.ArgumentTypeError):
+            storage.non_negative_bytes("-1")
+
+    def test_dedicated_loopback_session_reserve_and_prealloc_budget(self):
+        # Single-disk host with a bounded 120-byte loopback session FS:
+        # session FS requires 50 + 30 = 80 bytes while root requires
+        # 200 (image) + 100 (archive) + 100 (rollback) + 120 (backing) + 100 (reserve) = 620.
+        self.args.session_reserve_bytes = 30
+        self.args.loopback_backing_bytes = 120
+        self.paths["/sessions"] = (2, 90)
+        for path in ("/", "/docker", "/containerd", "/archive"):
+            self.paths[path] = (1, 620)
+        result = self.verify()
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["filesystems"][0]["required_bytes"], 620)
+        self.assertEqual(result["filesystems"][1]["required_bytes"], 80)
+
+        # Shortfall on root when unallocated loopback backing file exceeds remaining budget
+        for path in ("/", "/docker", "/containerd", "/archive"):
+            self.paths[path] = (1, 619)
+        self.assertFalse(self.verify()["ok"])
+
+    def test_loopback_planner_verifies_single_disk_budget_and_ext4_overhead(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            archive = root / "archive"
+            archive.mkdir(mode=0o700)
+            backing = root / "waha-sessions.ext4"
+            mount_dir = root / "waha-sessions"
+
+            plan_args = argparse.Namespace(
+                plan=True, apply=False,
+                backing_file=str(backing),
+                mount_dir=str(mount_dir),
+                docker_root="/docker",
+                containerd_root="/containerd",
+                archive_dir=str(archive),
+                backing_bytes=402_653_184,        # 384 MiB pre-allocated image
+                image_bytes=1_900_000_000,        # ~1.77 GiB WAHA image
+                archive_bytes=0,                  # archive already retained on disk
+                rollback_bytes=750_000_000,
+                session_bytes=200_000_000,
+                session_reserve_bytes=67_108_864, # 64 MiB session reserve
+                reserve_bytes=1_073_741_824,      # 1 GiB system reserve
+                owner_uid=1000, owner_gid=1000,
+            )
+            fake_fs = {
+                "/": (1, 5_500_000_000),
+                str(root): (1, 5_500_000_000),
+                "/docker": (1, 5_500_000_000),
+                "/containerd": (1, 5_500_000_000),
+                str(archive): (1, 5_500_000_000),
+            }
+            report = loopback.plan(plan_args, stat_dir=lambda p, private=False: fake_fs[p])
+            self.assertTrue(report["ok"], report["errors"])
+            self.assertEqual(report["additional_backing_bytes"], 402_653_184)
+
+            # Undersized loopback image rejected when usable ext4 < session + session_reserve
+            small_args = argparse.Namespace(**{**vars(plan_args), "backing_bytes": 268_435_456})
+            small_report = loopback.plan(small_args, stat_dir=lambda p, private=False: fake_fs[p])
+            self.assertFalse(small_report["ok"])
+            self.assertTrue(any("ext4 estimate" in err for err in small_report["errors"]))
+
+            # Backing file nested inside mount directory is rejected
+            nested_args = argparse.Namespace(
+                **{**vars(plan_args), "backing_file": str(mount_dir / "bad.ext4")},
+            )
+            mount_dir.mkdir(mode=0o700)
+            with self.assertRaisesRegex(ValueError, "inside the session mount"):
+                loopback.plan(nested_args, stat_dir=lambda p, private=False: fake_fs[p])
+
+            # Non-root --apply fails closed before touching disk
+            with mock.patch("os.geteuid", return_value=1000):
+                with self.assertRaisesRegex(PermissionError, "Root privileges"):
+                    loopback.apply_provision(plan_args)
 
 
 if __name__ == "__main__":

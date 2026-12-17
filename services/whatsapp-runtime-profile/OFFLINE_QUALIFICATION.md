@@ -201,3 +201,22 @@ staging preflight to verify image identity and non-root write access.
 Six local Python storage tests passed (0f27a14594a0fa1dc5bf861b);
 the hybrid regression workflow now runs these tests. This is a preventive
 qualification improvement, not evidence of production capacity or installation.
+
+### Single-disk host adaptation without external block storage (17 December 2026)
+
+Owner constraint confirmed on 17 December 2026: attaching an additional cloud
+block volume to van-trading-core is currently unavailable. To preserve strict
+filesystem device (`st_dev`) isolation so runaway WhatsApp session storage can
+never exhaust `/` or Docker storage on a single-disk host:
+
+1. Core ERP deployment (Supabase PostgreSQL/Edge Functions, Vercel Web, Paynow,
+   search indexers, and signed Android/iOS apps) proceeds independently with
+   `WAHA_*_ENABLED` flags defaulting to off.
+2. When staging WAHA on the single-disk host, `scripts/provision_waha_loopback_session.py`
+   verifies aggregate `/` free space (`--plan`, non-root) including the unallocated
+   backing-file cost, image extraction, rollback margin and system reserve before
+   allocating physical blocks up front via `os.posix_fallocate` (never sparse),
+   formatting `ext4 -m 0`, and mounting with `loop,nodev,nosuid,noexec` and mode `0700`.
+3. `scripts/verify_waha_staging_storage.py` retains mandatory distinct-device
+   isolation (`sessions not in {root, docker, containerd}`) and supports explicit
+   `--session-reserve-bytes` and `--loopback-backing-bytes` budgets.
