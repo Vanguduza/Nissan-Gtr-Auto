@@ -54,6 +54,8 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
+import java.time.LocalDate
+import java.util.Locale
 
 /**
  * Screenshots of the Slopes-style driver screens in light and dark, from the Fake seed jobs.
@@ -66,6 +68,8 @@ class DeliveryScreensScreenshotTest {
 
     private val rpc = FakeRpcClient()
     private val jobs = runBlocking { rpc.listMyDeliveryJobs() }
+    // Keep the reference date and locale independent of the CI runner's clock.
+    private val snapshotDate = LocalDate.of(2026, 10, 2)
     private val driverLat = -17.8150
     private val driverLng = 31.0350
 
@@ -95,8 +99,8 @@ class DeliveryScreensScreenshotTest {
         routeLabel = "Driving · 3.7 km · 5 min",
     )
 
-    @Test fun today_light() = shot(SlopesMode.Light) { Shell("Today", "overview") { vm, tvm -> JobsListScreen(baseState, vm, tvm, tracking = tracking) } }
-    @Test fun today_dark() = shot(SlopesMode.Dark) { Shell("Today", "overview") { vm, tvm -> JobsListScreen(baseState, vm, tvm, tracking = tracking) } }
+    @Test fun today_light() = shot(SlopesMode.Light) { Shell("Today", "overview") { vm, tvm -> JobsListScreen(baseState, vm, tvm, tracking = tracking, today = snapshotDate, dateLocale = Locale.ENGLISH) } }
+    @Test fun today_dark() = shot(SlopesMode.Dark) { Shell("Today", "overview") { vm, tvm -> JobsListScreen(baseState, vm, tvm, tracking = tracking, today = snapshotDate, dateLocale = Locale.ENGLISH) } }
     @Test fun route_light() = shot(SlopesMode.Light) { Shell("Route", "overview") { vm, tvm -> DeliveryRouteTab(baseState, tracking, vm, tvm) } }
     @Test fun route_dark() = shot(SlopesMode.Dark) { Shell("Route", "overview") { vm, tvm -> DeliveryRouteTab(baseState, tracking, vm, tvm) } }
     @Test fun account_light() = shot(SlopesMode.Light) {
@@ -159,7 +163,7 @@ class DeliveryScreensScreenshotTest {
     }
     @Test fun stop_issue_dark() = shot(SlopesMode.Dark) { Detail("detail", popup = StopPopup.Issue) }
     @Test fun today_status_light() = shot(SlopesMode.Light) {
-        Shell("Today", "overview") { vm, tvm -> JobsListScreen(baseState, vm, tvm, tracking = tracking) }
+        Shell("Today", "overview") { vm, tvm -> JobsListScreen(baseState, vm, tvm, tracking = tracking, today = snapshotDate, dateLocale = Locale.ENGLISH) }
         Popup("Your status", "Dispatch sees this", 0.5f) { PresenceChooser(DriverPresenceStatus.ON_DUTY) {} }
     }
     @Test fun signin_light() = shot(SlopesMode.Light) { SignIn() }

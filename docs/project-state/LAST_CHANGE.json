@@ -1,18 +1,18 @@
 {
   "actor": "ubuntu",
   "branch_at_record": "feat/omnichannel-customer-service-20261211",
-  "change_id": "3fd9c61582477ef58f0d",
+  "change_id": "643782148b5316de2a3d",
   "changed_files": [
-    "docs/project-state/HYBRID_OMNICHANNEL_TRACKER.md",
-    "supabase/migrations/20261216161000_gtr_customer_return_recovery.sql"
+    "apps/android-delivery/feature/jobs/src/main/java/co/zw/nissangtr/delivery/jobs/JobsScreen.kt",
+    "apps/android-delivery/feature/jobs/src/test/java/co/zw/nissangtr/delivery/jobs/DeliveryScreensScreenshotTest.kt",
+    "apps/android-delivery/feature/jobs/src/test/java/co/zw/nissangtr/delivery/jobs/JobsViewModelHelpersTest.kt"
   ],
-  "diff_sha256": "3fd9c61582477ef58f0d372f82824319d9e8488a50c9f3a0487620df05d671cc",
+  "diff_sha256": "643782148b5316de2a3d1ac8855e3c4416f2988a3e4b73b06847f188f8e492d1",
   "domains": [
-    "backend",
-    "documentation"
+    "delivery-android"
   ],
-  "intent": "Fix ambiguous PLpgSQL actor variable verified against disposable recovery fixture",
-  "recorded_at_utc": "2026-12-16T16:11:23.846687+00:00",
+  "intent": "automatic-file-level-record",
+  "recorded_at_utc": "2026-12-17T02:09:07.655644+00:00",
   "schema_version": 2,
-  "source_parent": "a74418eed3003d96690f62bdffcddf6fcc7cc469"
+  "source_parent": "cc7071115008ec99e7879033b68ecf0ef15c25ca"
 }
