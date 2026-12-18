@@ -59,6 +59,7 @@ jobs:
           python3 -B scripts/tests/test_apply_self_hosted_backend_cutover.py -v
           python3 -B scripts/tests/test_production_cutover_preflight.py -v
           python3 -B scripts/tests/test_verify_live_qualification_evidence.py -v
+          python3 -B scripts/tests/test_configure_r2_pos_cors.py -v
       - name: Verify source and environment controls
         run: pnpm test:provenance
 

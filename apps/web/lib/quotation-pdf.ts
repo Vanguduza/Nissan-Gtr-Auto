@@ -1,4 +1,8 @@
 import { createWebClient } from "@/lib/supabase";
+import {
+  buildBrandedDocHeaders,
+  isPdfContentType,
+} from "@/lib/branded-doc-headers";
 
 export async function downloadQuotationPdf(
   quotationId: string,
@@ -11,14 +15,14 @@ export async function downloadQuotationPdf(
   if (!base || !accessToken) throw new Error("Authentication required");
   const response = await fetch(`${base}/functions/v1/render-branded-doc`, {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-    },
+    headers: buildBrandedDocHeaders(
+      accessToken,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    ),
     body: JSON.stringify({ kind, quotationId }),
     signal: AbortSignal.timeout(20_000),
   });
-  if (!response.ok || response.headers.get("Content-Type") !== "application/pdf") {
+  if (!response.ok || !isPdfContentType(response.headers.get("Content-Type"))) {
     throw new Error("Quotation PDF unavailable");
   }
   const url = URL.createObjectURL(await response.blob());
