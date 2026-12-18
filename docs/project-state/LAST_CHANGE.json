@@ -1,23 +1,29 @@
 {
   "actor": "agy-tapiwa",
-  "branch_at_record": "fix/android-gtr-logo-png-20261218",
-  "change_id": "a478d30e88aeae673e9b",
+  "branch_at_record": "fix/android-management-compilesdk-36-20261218",
+  "change_id": "929911c0489a68451332",
   "changed_files": [
     ".github/workflows/ci.yml",
-    "packages/android-ui/src/main/res/drawable/gtr_logo.png",
-    "scripts/tests/test_android_drawable_png_signatures.py"
+    "apps/android-management/benchmark/build.gradle.kts",
+    "apps/android-management/core/rpc/build.gradle.kts",
+    "apps/android-management/feature/auth/build.gradle.kts",
+    "apps/android-management/feature/credit/build.gradle.kts",
+    "apps/android-management/feature/dispatch/build.gradle.kts",
+    "apps/android-management/feature/fleet/build.gradle.kts",
+    "apps/android-management/feature/hr/build.gradle.kts",
+    "apps/android-management/feature/kiosk/build.gradle.kts",
+    "apps/android-management/feature/procurement/build.gradle.kts",
+    "apps/android-management/feature/warehouse/build.gradle.kts",
+    "scripts/tests/test_android_management_compile_sdk.py"
   ],
-  "diff_sha256": "a478d30e88aeae673e9beab063668aa51b2cf063a20ce19562788d732b7674cd",
+  "diff_sha256": "929911c0489a68451332c5205a7276fa73aa6a93b900cb026c85a74a646deaef",
   "domains": [
     "ci",
-    "customer-android",
-    "delivery-android",
     "management-android",
-    "pos-android",
     "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-18T10:09:10.319114+00:00",
+  "recorded_at_utc": "2026-12-18T10:38:02.149159+00:00",
   "schema_version": 2,
-  "source_parent": "19fc8cf386dfeea8a35bfb6ce1b48e4a88c9ee5c"
+  "source_parent": "e2d5cc1a1ea8fbe7b7dfb8e95f80da36e14996e3"
 }

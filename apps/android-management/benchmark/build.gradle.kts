@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "co.zw.nissangtr.management.benchmark"
-    compileSdk = 34
+    compileSdk = 36
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
