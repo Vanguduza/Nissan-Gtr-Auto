@@ -18,6 +18,7 @@ import {
   requireSession,
   type StorefrontResult,
 } from "@/lib/customer-storefront";
+import { buildBrandedDocHeaders } from "@/lib/branded-doc-headers";
 
 export { requireSession };
 
@@ -605,10 +606,10 @@ async function downloadBrandedDocPdf(
   }
   const res = await fetch(`${base}/functions/v1/render-branded-doc`, {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-    },
+    headers: buildBrandedDocHeaders(
+      accessToken,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    ),
     body: JSON.stringify(toRenderBrandedDocBody(kind, payload as never)),
   });
   if (!res.ok) {
