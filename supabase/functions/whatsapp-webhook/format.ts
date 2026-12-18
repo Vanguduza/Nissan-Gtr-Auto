@@ -110,6 +110,7 @@ export function formatHandoffMessage(handoffNumber: string): string {
   const digits = handoffNumber.replace(/\D/g, "");
   const display = digits ? `+${digits}` : handoffNumber.trim();
   return (
+    `*Nissan GTR Auto*\n` +
     `Connecting you with our counter team.\n` +
     `Please call or WhatsApp ${display} — they can look up stock and quote.`
   );
@@ -118,6 +119,7 @@ export function formatHandoffMessage(handoffNumber: string): string {
 export function formatRateLimitMessage(retryAfterSeconds: number): string {
   const secs = Math.max(1, retryAfterSeconds);
   return (
+    `*Nissan GTR Auto*\n` +
     `Too many searches — please wait about ${secs}s and try again.\n` +
     `Need a person now? Reply: agent`
   );
@@ -141,8 +143,8 @@ export function formatSearchReply(
   const mode = asString(payload.mode) ?? "part";
   const query = asString(payload.query) ?? "";
   const header = query
-    ? `Top hits (${mode}: ${query}):`
-    : `Top hits (${mode}):`;
+    ? `*Nissan GTR Auto* — Top hits (${mode}: ${query}):`
+    : `*Nissan GTR Auto* — Top hits (${mode}):`;
 
   return (
     `${header}\n\n${lines.join("\n\n")}\n\n` +

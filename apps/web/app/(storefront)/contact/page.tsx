@@ -5,6 +5,7 @@ import {
   MapPin,
   MessageCircle,
   Smartphone,
+  UserRound,
 } from "@/components/icons";
 import { WhatsAppCta } from "@/components/whatsapp-cta";
 import styles from "@/app/(storefront)/page.module.css";
@@ -68,6 +69,25 @@ export default function ContactPage() {
             <Link href="/b2b" className={contactStyles.textLink}>
               Trade account
             </Link>
+          </div>
+        </li>
+        <li className={contactStyles.item}>
+          <span className={contactStyles.icon} aria-hidden>
+            <UserRound size={iconSizeMd} strokeWidth={iconStroke} />
+          </span>
+          <div>
+            <h2 className={contactStyles.itemTitle}>Save official contact</h2>
+            <p className={contactStyles.itemBody}>
+              Add Nissan GTR Auto to your phone contacts so official SMS and
+              WhatsApp notifications show our company name and logo.
+            </p>
+            <a
+              href="/contact.vcf"
+              download="Nissan-GTR-Auto.vcf"
+              className={styles.button}
+            >
+              Save contact (.vcf)
+            </a>
           </div>
         </li>
       </ul>

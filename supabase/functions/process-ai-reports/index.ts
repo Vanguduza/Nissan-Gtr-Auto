@@ -15,6 +15,12 @@ import {
 } from "../_shared/channel_env.ts";
 import { getEmailSendConfig, sendEmail } from "../_shared/email_send.ts";
 import {
+  brandWhatsAppText,
+  COMPANY_NAME,
+  formatEmailSender,
+} from "../_shared/message_branding.ts";
+import { buildBrandedEmailHtml } from "../_shared/branded_email.ts";
+import {
   getWhatsAppCloudConfig,
   sendWhatsAppText,
 } from "../_shared/whatsapp_cloud.ts";
@@ -47,7 +53,10 @@ function getReportEmailConfig() {
   const cfg = getEmailSendConfig();
   if (!cfg) return null;
   const reportFrom = Deno.env.get("REPORT_FROM_EMAIL")?.trim();
-  if (reportFrom) return { ...cfg, from: reportFrom };
+  if (reportFrom) {
+    const fromName = Deno.env.get("EMAIL_FROM_NAME")?.trim() || COMPANY_NAME;
+    return { ...cfg, from: formatEmailSender(reportFrom, fromName) || cfg.from };
+  }
   return cfg;
 }
 
@@ -106,6 +115,7 @@ async function deliverChannels(
               to,
               subject,
               text: bodyText,
+              html: buildBrandedEmailHtml({ title: subject, bodyText }),
             });
             providerRef = result.messageId;
           }
@@ -157,9 +167,7 @@ async function deliverChannels(
       }
     } else {
       // WhatsApp text body cap — keep numeric summary short
-      const waText = bodyText.length > 3500
-        ? bodyText.slice(0, 3490) + "…"
-        : bodyText;
+      const waText = brandWhatsAppText(bodyText, 3500);
       for (const to of recipients) {
         try {
           let providerRef: string | null = null;

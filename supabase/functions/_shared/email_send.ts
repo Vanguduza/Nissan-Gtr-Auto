@@ -4,19 +4,27 @@
  * Env:
  *   EMAIL_API_KEY   — Resend (or provider) API key; required for real send
  *   EMAIL_FROM      — e.g. receipts@nissangtrauto.co.zw
+ *   EMAIL_FROM_NAME — optional display name (defaults to Nissan GTR Auto)
+ *   EMAIL_REPLY_TO  — optional reply-to email address
  *   REPORT_FROM_EMAIL / RECEIPT_FROM_EMAIL — optional From fallbacks
  *   EMAIL_API_BASE  — optional; default https://api.resend.com
  *
  * Assumed shape (Resend):
  *   POST {base}/emails
  *   Authorization: Bearer {EMAIL_API_KEY}
- *   { from, to, subject, text, attachments?: [{ filename, content: base64 }] }
+ *   { from, to, subject, text, html?, reply_to?, attachments?: [{ filename, content: base64 }] }
  */
+import {
+  COMPANY_NAME,
+  formatEmailSender,
+  sanitizeHeaderValue,
+} from "./message_branding.ts";
 
 export type EmailSendConfig = {
   apiKey: string;
   from: string;
   baseUrl: string;
+  replyTo?: string | null;
 };
 
 export type EmailAttachment = {
@@ -46,17 +54,22 @@ export function getEmailSendConfig(): EmailSendConfig | null {
     Deno.env.get("EMAIL_API_KEY")?.trim() ||
     Deno.env.get("RESEND_API_KEY")?.trim() ||
     "";
-  const from =
+  const rawFrom =
     Deno.env.get("REPORT_FROM_EMAIL")?.trim() ||
     Deno.env.get("EMAIL_FROM")?.trim() ||
     Deno.env.get("RECEIPT_FROM_EMAIL")?.trim() ||
     Deno.env.get("AUTH_OTP_FROM_EMAIL")?.trim() ||
     "";
-  if (!apiKey || !from) return null;
+  if (!apiKey || !rawFrom) return null;
+  const fromName = Deno.env.get("EMAIL_FROM_NAME")?.trim() || COMPANY_NAME;
+  const from = formatEmailSender(rawFrom, fromName);
+  if (!from) return null;
+  const replyTo =
+    sanitizeHeaderValue(Deno.env.get("EMAIL_REPLY_TO") ?? "") || null;
   const baseUrl = (
     Deno.env.get("EMAIL_API_BASE")?.trim() || "https://api.resend.com"
   ).replace(/\/$/, "");
-  return { apiKey, from, baseUrl };
+  return { apiKey, from, baseUrl, ...(replyTo ? { replyTo } : {}) };
 }
 
 export async function sendEmail(
@@ -65,19 +78,26 @@ export async function sendEmail(
     to: string;
     subject: string;
     text: string;
+    html?: string;
+    replyTo?: string | null;
     attachments?: EmailAttachment[];
   },
 ): Promise<EmailSendResult> {
   const to = opts.to.trim();
   if (!to) throw new EmailSendError("email recipient required");
   if (!opts.subject.trim()) throw new EmailSendError("email subject required");
+  const from = formatEmailSender(cfg.from, COMPANY_NAME);
+  if (!from) throw new EmailSendError("email sender required");
 
   const body: Record<string, unknown> = {
-    from: cfg.from,
+    from,
     to: [to],
     subject: opts.subject,
     text: opts.text,
   };
+  if (opts.html?.trim()) body.html = opts.html;
+  const replyTo = sanitizeHeaderValue(opts.replyTo ?? cfg.replyTo ?? "");
+  if (replyTo) body.reply_to = replyTo;
   if (opts.attachments?.length) {
     body.attachments = opts.attachments.map((a) => ({
       filename: a.filename,

@@ -67,7 +67,8 @@ jobs:
         run: |
           deno test --config supabase/functions/deno.json --frozen --allow-env \
             supabase/functions/_shared/payment_provider_simulation_test.ts \
-            supabase/functions/_shared/sms_gateway_contract_test.ts
+            supabase/functions/_shared/sms_gateway_contract_test.ts \
+            supabase/functions/_shared/message_branding_test.ts
       - name: Verify mobile Express Checkout protocol with synthetic credentials
         run: deno test --config supabase/functions/deno.json --frozen --allow-env supabase/functions/_shared/paynow_express_protocol_test.ts
       - name: Check durable SMS outbox Edge handler

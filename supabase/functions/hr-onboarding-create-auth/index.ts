@@ -20,6 +20,11 @@ import {
 import { getSmsGatewayConfig, sendSms } from "../_shared/sms_gateway.ts";
 import { getEmailSendConfig, sendEmail } from "../_shared/email_send.ts";
 import {
+  brandSmsText,
+  brandWhatsAppText,
+} from "../_shared/message_branding.ts";
+import { buildBrandedEmailHtml } from "../_shared/branded_email.ts";
+import {
   getWhatsAppCloudConfig,
   sendWhatsAppText,
 } from "../_shared/whatsapp_cloud.ts";
@@ -221,8 +226,12 @@ async function enqueueAndSend(
       }
       const result = await sendEmail(emailCfg, {
         to: args.recipient,
-        subject: "GTR Auto staff login credentials",
+        subject: "Nissan GTR Auto — Staff login credentials",
         text: args.body,
+        html: buildBrandedEmailHtml({
+          title: "Nissan GTR Auto — Staff login credentials",
+          bodyText: args.body,
+        }),
       });
       await supabase.rpc("complete_hr_credential_outbox", {
         p_id: outboxId,
@@ -269,7 +278,11 @@ async function enqueueAndSend(
           error: "SMS gateway misconfigured",
         };
       }
-      const result = await sendSms(smsCfg, args.recipient, args.body);
+      const result = await sendSms(
+        smsCfg,
+        args.recipient,
+        brandSmsText(args.body),
+      );
       await supabase.rpc("complete_hr_credential_outbox", {
         p_id: outboxId,
         p_success: true,
@@ -303,7 +316,11 @@ async function enqueueAndSend(
         error: err,
       };
     }
-    const result = await sendWhatsAppText(waCfg, args.recipient, args.body);
+    const result = await sendWhatsAppText(
+      waCfg,
+      args.recipient,
+      brandWhatsAppText(args.body),
+    );
     await supabase.rpc("complete_hr_credential_outbox", {
       p_id: outboxId,
       p_success: true,

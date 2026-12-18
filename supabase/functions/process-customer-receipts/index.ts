@@ -19,6 +19,11 @@ import {
 import { buildReceiptPdf } from "../_shared/receipt_pdf.ts";
 import { getSmsGatewayConfig, sendSms } from "../_shared/sms_gateway.ts";
 import {
+  brandSmsText,
+  brandWhatsAppText,
+} from "../_shared/message_branding.ts";
+import { buildBrandedEmailHtml } from "../_shared/branded_email.ts";
+import {
   bytesToBase64,
   getEmailSendConfig,
   sendEmail,
@@ -239,7 +244,7 @@ async function sendOutboxChannel(supabase: SupabaseClient, row: OutboxRow) {
   if (row.channel === "sms") {
     const cfg = getSmsGatewayConfig();
     if (!cfg) throw new ReceiptNotSubmitted("SMS gateway unavailable");
-    return await sendSms(cfg, to, body);
+    return await sendSms(cfg, to, brandSmsText(body));
   }
   if (row.channel === "email") {
     const cfg = getEmailSendConfig();
@@ -247,7 +252,15 @@ async function sendOutboxChannel(supabase: SupabaseClient, row: OutboxRow) {
     const pdfBytes = await fetchPdfBytes(supabase, row.pdf_storage_path);
     if (!pdfBytes) throw new ReceiptNotSubmitted("Receipt attachment unavailable");
     return await sendEmail(cfg, {
-      to, subject: "Your Nissan GTR Auto receipt", text: `${body}\n\nDownload: ${row.download_url}`,
+      to,
+      subject: "Your Nissan GTR Auto receipt",
+      text: `${body}\n\nDownload: ${row.download_url}`,
+      html: buildBrandedEmailHtml({
+        title: "Your Nissan GTR Auto receipt",
+        bodyText: body,
+        actionLabel: "Download receipt PDF",
+        actionUrl: row.download_url,
+      }),
       attachments: [{filename:"receipt.pdf",contentBase64:bytesToBase64(pdfBytes),contentType:"application/pdf"}],
     });
   }
@@ -259,7 +272,7 @@ async function sendOutboxChannel(supabase: SupabaseClient, row: OutboxRow) {
     let link:string;
     try { link=publicReceiptStorageUrl(signed.signedUrl,row.pdf_storage_path); }
     catch { throw new ReceiptNotSubmitted("Receipt document URL unavailable"); }
-    return await sendWhatsAppDocument(cfg,to,{link,filename:"receipt.pdf",caption:body.slice(0,1024)});
+    return await sendWhatsAppDocument(cfg,to,{link,filename:"receipt.pdf",caption:brandWhatsAppText(body,1024)});
   }
   throw new ReceiptNotSubmitted("Unsupported receipt channel");
 }

@@ -1,5 +1,6 @@
 import { customerSupportCopy } from "./customer_service_language.ts";
 import { selectCustomerServiceSkill } from "./customer_service_skills.ts";
+import { brandWhatsAppText } from "./message_branding.ts";
 import { withinDeadline } from "./waha_deadline.ts";
 import type { WahaEvent } from "./waha_event.ts";
 
@@ -43,7 +44,7 @@ export async function prepareWahaSupportDraft(
     sourceKey: event.key,
     productIds,
     ...(catalogueOutcome ? { catalogueOutcome } : {}),
-    text,
+    text: brandWhatsAppText(text),
   });
   const handoff = customerSupportCopy.en.handoff;
   const plan = selectCustomerServiceSkill("whatsapp", event.text, Boolean(event.attachment));

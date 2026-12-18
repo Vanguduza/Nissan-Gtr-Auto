@@ -19,6 +19,12 @@ import {
 } from "../_shared/brevo_send.ts";
 import { getSmsGatewayConfig, sendSms } from "../_shared/sms_gateway.ts";
 import {
+  brandSmsText,
+  brandWhatsAppText,
+  COMPANY_ORIGIN,
+} from "../_shared/message_branding.ts";
+import { buildBrandedEmailHtml } from "../_shared/branded_email.ts";
+import {
   getWhatsAppCloudConfig,
   sendWhatsAppText,
 } from "../_shared/whatsapp_cloud.ts";
@@ -172,6 +178,12 @@ Deno.serve(async (req) => {
                 to: recipient,
                 subject: "Parts suggestions from Nissan GTR Auto",
                 text: bodyText,
+                html: buildBrandedEmailHtml({
+                  title: "Parts suggestions from Nissan GTR Auto",
+                  bodyText,
+                  actionLabel: "Browse Nissan GTR Auto",
+                  actionUrl: COMPANY_ORIGIN,
+                }),
               });
               status = "sent";
               providerRef = res.messageId
@@ -183,6 +195,12 @@ Deno.serve(async (req) => {
                 to: recipient,
                 subject: "Parts suggestions from Nissan GTR Auto",
                 text: bodyText,
+                html: buildBrandedEmailHtml({
+                  title: "Parts suggestions from Nissan GTR Auto",
+                  bodyText,
+                  actionLabel: "Browse Nissan GTR Auto",
+                  actionUrl: COMPANY_ORIGIN,
+                }),
               });
               status = "sent";
               providerRef = res.messageId
@@ -204,12 +222,16 @@ Deno.serve(async (req) => {
               const res = await sendWhatsAppText(
                 waCfg,
                 recipient,
-                bodyText.slice(0, 3500),
+                brandWhatsAppText(bodyText, 3500),
               );
               status = "sent";
               providerRef = res.messageId;
             } else if (smsCfg) {
-              const res = await sendSms(smsCfg, recipient, bodyText);
+              const res = await sendSms(
+                smsCfg,
+                recipient,
+                brandSmsText(bodyText),
+              );
               status = "sent";
               providerRef = res.messageId;
             } else {

@@ -1,24 +1,38 @@
 {
   "actor": "agy-tapiwa",
-  "branch_at_record": "chore/cutover-loopback-hardening-20261217",
-  "change_id": "a5c4613103a837be690c",
+  "branch_at_record": "chore/official-sender-branding-20261218",
+  "change_id": "70cf421db4e8295c67b4",
   "changed_files": [
-    ".github/workflows/ci.yml",
-    "docs/runbooks/2026-12-17-single-disk-production-cutover.md",
-    "scripts/apply_self_hosted_backend_cutover.py",
-    "scripts/provision_waha_loopback_session.py",
-    "scripts/tests/test_apply_self_hosted_backend_cutover.py",
-    "scripts/tests/test_waha_staging_storage.py",
-    "scripts/verify_waha_staging_storage.py"
+    ".github/workflows/payment-security.yml",
+    "apps/web/app/(storefront)/contact/page.tsx",
+    "apps/web/app/contact.vcf/route.ts",
+    "apps/web/lib/contact-vcard.ts",
+    "apps/web/tests/contact-vcard.test.ts",
+    "supabase/functions/_shared/branded_email.ts",
+    "supabase/functions/_shared/brevo_send.ts",
+    "supabase/functions/_shared/email_send.ts",
+    "supabase/functions/_shared/gemini_narrative.ts",
+    "supabase/functions/_shared/message_branding.ts",
+    "supabase/functions/_shared/message_branding_test.ts",
+    "supabase/functions/_shared/waha_receipt_worker.ts",
+    "supabase/functions/_shared/waha_support_draft.ts",
+    "supabase/functions/auth-send-email-hook/index.ts",
+    "supabase/functions/hr-onboarding-create-auth/index.ts",
+    "supabase/functions/process-ai-reports/index.ts",
+    "supabase/functions/process-crm-promos/index.ts",
+    "supabase/functions/process-customer-receipts/index.ts",
+    "supabase/functions/process-sms-outbox/index.ts",
+    "supabase/functions/whatsapp-webhook/format.ts",
+    "supabase/functions/whatsapp-webhook/parse.ts"
   ],
-  "diff_sha256": "a5c4613103a837be690c9397fd579751cf5ebfd11fbc5a8444d128bcb709aa7e",
+  "diff_sha256": "70cf421db4e8295c67b4e909e29167e7cd1f5ffdf25fbb304279e16eb0bea60f",
   "domains": [
+    "backend",
     "ci",
-    "documentation",
-    "repository"
+    "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-17T18:29:48.380970+00:00",
+  "recorded_at_utc": "2026-12-18T06:45:59.819403+00:00",
   "schema_version": 2,
-  "source_parent": "8a284bebacdec683d6f60f41a74d3a6cd7513e6c"
+  "source_parent": "17ce53467f1bdd030b2883a2653683d093af4f79"
 }

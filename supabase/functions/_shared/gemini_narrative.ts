@@ -51,7 +51,8 @@ export async function generatePromoCopy(
 ): Promise<GeminiNarrativeResult> {
   const prompt =
     "You write short promotional SMS/email copy for Nissan GTR Auto (spare parts, Zimbabwe). " +
-    "Output plain text only (max 320 chars for SMS-friendly). Mention the customer first name/display name, " +
+    "Output plain text only (max 320 chars for SMS-friendly). Start the message with 'Nissan GTR Auto:' " +
+    "so recipients immediately see the company name. Mention the customer first name/display name, " +
     "their vehicle if provided, and list the OEM part numbers as suggestions — do not invent prices, " +
     "discounts, tax, or fiscal QR claims. No markdown.\n\n" +
     `Payload:\n${JSON.stringify(input)}`;
@@ -78,7 +79,7 @@ export function templatePromoCopy(input: PromoCopyInput): string {
     : "";
   const vehiclePart = vehicle ? ` for your ${vehicle}` : "";
   return (
-    `Hi ${name}, Nissan GTR Auto here — it's been a while${vehiclePart}.` +
+    `Nissan GTR Auto: Hi ${name} — it's been a while${vehiclePart}.` +
     `${oemPart} Reply or visit nissangtrauto.co.zw when you need parts.`
   );
 }
