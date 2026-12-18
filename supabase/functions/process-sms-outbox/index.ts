@@ -13,6 +13,10 @@ import {
 } from "../_shared/channel_env.ts";
 import { getSmsGatewayConfig, sendSms } from "../_shared/sms_gateway.ts";
 import { getWhatsAppCloudConfig, sendWhatsAppText } from "../_shared/whatsapp_cloud.ts";
+import {
+  brandSmsText,
+  brandWhatsAppText,
+} from "../_shared/message_branding.ts";
 
 import { drain } from "./drain.ts";
 
@@ -58,8 +62,8 @@ Deno.serve(async (req) => {
 
     const result=await drain(
       (name,args)=>supabase.rpc(name,args),
-      smsCfg?row=>sendSms(smsCfg,row.phone_e164,row.body):null,
-      waCfg?row=>sendWhatsAppText(waCfg,row.phone_e164,row.body):null,
+      smsCfg?row=>sendSms(smsCfg,row.phone_e164,brandSmsText(row.body)):null,
+      waCfg?row=>sendWhatsAppText(waCfg,row.phone_e164,brandWhatsAppText(row.body)):null,
       limit,
     );
     return jsonOk(result);

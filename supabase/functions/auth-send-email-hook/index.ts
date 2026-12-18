@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { Webhook } from "npm:standardwebhooks@1.0.0";
 import { getEmailSendConfig, sendEmail } from "../_shared/email_send.ts";
+import { buildBrandedEmailHtml } from "../_shared/branded_email.ts";
 import { publicProjectOrigin } from "../_shared/public_project_origin.ts";
 
 type EmailData = {
@@ -134,10 +135,18 @@ async function sendOne(
   if (!config) throw new Error("Email gateway is not configured");
   const pendingSignup = payload.user.app_metadata?.gtr_signup_pending === true;
   const link = confirmationUrl(payload.email_data, tokenHash);
+  const subject = subjectFor(action);
+  const text = bodyFor(action, token, link, payload.email_data, pendingSignup);
   await sendEmail(config, {
     to,
-    subject: subjectFor(action),
-    text: bodyFor(action, token, link, payload.email_data, pendingSignup),
+    subject,
+    text,
+    html: buildBrandedEmailHtml({
+      title: subject,
+      bodyText: text,
+      actionLabel: link && !pendingSignup ? "Continue securely" : undefined,
+      actionUrl: link && !pendingSignup ? link : undefined,
+    }),
   });
 }
 

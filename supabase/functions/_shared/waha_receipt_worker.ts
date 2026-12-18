@@ -11,6 +11,7 @@ import {
   type WahaConfig,
 } from "./waha_transport.ts";
 import { withinDeadline } from "./waha_deadline.ts";
+import { brandWhatsAppText } from "./message_branding.ts";
 
 export type WahaReceiptConfig = WahaConfig & WahaInboxBinding;
 export type ReceiptRpc = (
@@ -156,7 +157,16 @@ export async function runWahaReceiptWorker(
       return data;
     },
     submit: async (_claim, intent, admit) => {
-      const result = await submitWahaCandidate(cfg, intent, http, admit);
+      const brandedIntent = intent.content.kind === "pdf"
+        ? {
+          ...intent,
+          content: {
+            ...intent.content,
+            caption: brandWhatsAppText(intent.content.caption, 1024),
+          },
+        }
+        : intent;
+      const result = await submitWahaCandidate(cfg, brandedIntent, http, admit);
       if (result.disposition !== "hold") return result;
       const restriction = result.reason === "ACCOUNT_TIMELOCK_ACTIVE"
         ? "timelock"

@@ -24,7 +24,7 @@ const HANDOFF_KEYWORDS = new Set([
   "person",
 ]);
 
-export const HELP_TEXT = `Nissan GTR Auto — parts finder
+export const HELP_TEXT = `*Nissan GTR Auto* — parts finder
 
 Search (send as: mode query):
 • part <OEM or OE number>
