@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "co.zw.nissangtr.management.procurement"
-    compileSdk = 34
+    compileSdk = 36
     defaultConfig {
         minSdk = 26
     }

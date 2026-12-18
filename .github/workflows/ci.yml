@@ -61,6 +61,7 @@ jobs:
           python3 -B scripts/tests/test_verify_live_qualification_evidence.py -v
           python3 -B scripts/tests/test_configure_r2_pos_cors.py -v
           python3 -B scripts/tests/test_android_drawable_png_signatures.py -v
+          python3 -B scripts/tests/test_android_management_compile_sdk.py -v
       - name: Verify source and environment controls
         run: pnpm test:provenance
 
