@@ -380,7 +380,7 @@ export function StaffCustomerPdpEditor({
     item.qty_saleable > 5
       ? "in_stock"
       : item.qty_saleable > 0
-        ? "low_stock"
+        ? "low"
         : "backorder";
   const editing = viewMode === "edit";
 

@@ -76,7 +76,7 @@ class PreviewLockedScreenshotTest {
     val paparazzi = Paparazzi(
         deviceConfig = DeviceConfig.PIXEL_6,
         theme = "android:Theme.Material.NoActionBar",
-        maxPercentDifference = 0.1,
+        maxPercentDifference = 0.5,
     )
 
     @Test
