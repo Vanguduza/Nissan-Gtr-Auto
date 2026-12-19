@@ -7,6 +7,7 @@ SELECT gen_random_uuid() AS wh_id,
        gen_random_uuid() AS zone_id \gset
 
 SELECT set_config('test.zone_id', :'zone_id', true),
+       set_config('test.item_id', :'item_id', true),
        set_config('test.driver_id', 'd0000000-0000-4000-8000-0000000000d1', true),
        set_config('test.buyer_id', 'c0000000-0000-4000-8000-0000000000a1', true);
 
@@ -286,11 +287,10 @@ SELECT set_config('request.jwt.claim.sub', '', true),
        set_config('request.jwt.claims', '{"role":"anon"}', true);
 DO $$
 DECLARE
-  v_item UUID;
+  v_item UUID := current_setting('test.item_id')::uuid;
   v_zone UUID := current_setting('test.zone_id')::uuid;
   v_receipt JSONB;
 BEGIN
-  SELECT id INTO STRICT v_item FROM public.stock_items WHERE oem_part_number LIKE 'GTR-NUM-%' LIMIT 1;
   v_receipt := public.checkout_guest_delivery_on_delivery(
     gen_random_uuid(),
     repeat('e', 64),

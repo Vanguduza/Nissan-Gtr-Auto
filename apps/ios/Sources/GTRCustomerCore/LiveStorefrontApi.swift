@@ -259,7 +259,7 @@ public final class LiveStorefrontApi: StorefrontApi {
             "checkout_customer_cart_v2",
             body: [
                 "p_cart_id": JSONValue.uuid(cartId),
-                "p_delivery_payment_method": JSONValue.string(deliveryPaymentMethod.rawValue),
+                "p_delivery_payment_method": deliveryPaymentMethod.rawValue,
             ]
         )
     }
