@@ -1,23 +1,16 @@
 {
   "actor": "agy-tapiwa",
-  "branch_at_record": "fix/home-carousel-images-models-directory",
-  "change_id": "017b682e279b0db2fb63",
+  "branch_at_record": "feat/pos-dual-till-handover-cart-merge",
+  "change_id": "0732ef6d68f7b637bfe0",
   "changed_files": [
-    "apps/web/app/(storefront)/vehicle/models/page.tsx",
-    "apps/web/app/(storefront)/vehicle/page.tsx",
-    "apps/web/components/discovery-collections.tsx",
-    "apps/web/components/product-rail.module.css",
-    "apps/web/components/storefront-model-directory.tsx",
-    "apps/web/lib/catalog-product.ts",
-    "apps/web/lib/storefront-model-directory.test.mjs",
-    "apps/web/lib/storefront-model-directory.ts"
+    "apps/web/lib/pos/supabase-gateway.ts"
   ],
-  "diff_sha256": "017b682e279b0db2fb631fdfd4e6123267103f9ab281acc57d9e10118cefe06f",
+  "diff_sha256": "0732ef6d68f7b637bfe066abe9ac2c4b2bf77f89753252a6feb1df82b1bce857",
   "domains": [
     "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-19T19:29:26.246469+00:00",
+  "recorded_at_utc": "2026-12-19T20:10:36.233161+00:00",
   "schema_version": 2,
-  "source_parent": "c3fd7178eeb919c4b6ff7039cb8376f652404e11"
+  "source_parent": "44dcc34174daead1f3f73e725eb56c8cc8441564"
 }

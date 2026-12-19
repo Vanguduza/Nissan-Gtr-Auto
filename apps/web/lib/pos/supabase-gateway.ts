@@ -166,6 +166,19 @@ function customerFromRow(r: Record<string, unknown>): PosCustomer {
   };
 }
 
+export function sortSellingWarehouses<T extends { id: string; code: string; name: string; roleCode?: string | null }>(
+  rows: T[],
+  preferredWarehouseId?: string | null,
+): T[] {
+  const rank = (w: T) => {
+    if (preferredWarehouseId && w.id === preferredWarehouseId) return 0;
+    if ((w.roleCode ?? "").toUpperCase() === "WH2") return 1;
+    if (w.code.toUpperCase() === "MAIN") return 2;
+    return 3;
+  };
+  return [...rows].sort((a, b) => rank(a) - rank(b) || a.code.localeCompare(b.code));
+}
+
 function tillFromRow(r: Record<string, unknown>): TillSession {
   const opt = (v: unknown) => (v == null ? null : num(v));
   const status = r.status === "variance_pending" || r.status === "closed" ? r.status : "open";
@@ -177,6 +190,7 @@ function tillFromRow(r: Record<string, unknown>): TillSession {
     operatorUserId: String(r.operator_user_id ?? ""),
     openingFloat: num(r.opening_float),
     status,
+    drawerGroupId: (r.drawer_group_id as string | null) ?? null,
     expectedCash: opt(r.expected_cash),
     countedCash: opt(r.counted_cash),
     variance: opt(r.variance),
@@ -271,6 +285,7 @@ type PartMeta = {
   name: string;
   price: { amount: number; currency: PosCurrency } | null;
   saleableQty: number;
+  otherBranchesQty: number | null;
   imageUrl: string | null;
 };
 
@@ -390,7 +405,7 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
   }
 
   /** Vehicle-filtered search over the full catalogue (R2 shard + shop stock); null = not available. */
-  async function liveVehicleSearch(v: SelectedVehicle, q: string): Promise<PosPart[] | null> {
+  async function liveVehicleSearch(v: SelectedVehicle, q: string, warehouseId?: string | null): Promise<PosPart[] | null> {
     const id = await vehicleMasterId(v);
     if (!id) return null;
     try {
@@ -400,22 +415,30 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
         q: q || undefined,
         limit: 100,
       });
-      return res.results.map((r) => ({
-        stockItemId: r.stock_item_id,
-        oemPartNumber: r.internal_catalog_ref ?? r.name,
-        name: r.name,
-        price: r.price ? { amount: r.price.amount, currency: asCurrency(r.price.currency) } : null,
-        saleableQty: r.stock.qty,
-        imageUrl: null,
-        categoryName: r.subcategory ?? r.category,
-      }));
+      const meta = warehouseId
+        ? await hydrate(res.results.map((r) => r.internal_catalog_ref ?? ""), warehouseId)
+        : null;
+      return res.results.map((r) => {
+        const oem = r.internal_catalog_ref ?? r.name;
+        const m = meta?.get(oem.trim().toUpperCase());
+        return {
+          stockItemId: m?.stockItemId ?? r.stock_item_id,
+          oemPartNumber: oem,
+          name: r.name,
+          price: r.price ? { amount: r.price.amount, currency: asCurrency(r.price.currency) } : null,
+          saleableQty: m ? m.saleableQty : r.stock.qty,
+          otherBranchesQty: m ? m.otherBranchesQty : null,
+          imageUrl: m?.imageUrl ?? null,
+          categoryName: r.subcategory ?? r.category,
+        };
+      });
     } catch {
       return null;
     }
   }
 
-  /** Price, saleable stock and image per OEM — same sources as `list_pos_popular_spares`. */
-  async function hydrate(oems: string[]): Promise<Map<string, PartMeta>> {
+  /** Price, saleable stock (scoped to warehouseId when given) and image per OEM. */
+  async function hydrate(oems: string[], warehouseId?: string | null): Promise<Map<string, PartMeta>> {
     const out = new Map<string, PartMeta>();
     const unique = [...new Set(oems.map((o) => o.trim()).filter(Boolean))].slice(0, 60);
     if (unique.length === 0) return out;
@@ -427,7 +450,7 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
     const ids = rows.map((r) => r.id);
     if (ids.length === 0) return out;
 
-    const [prices, levels, images] = await Promise.all([
+    const [prices, levels, images, reservations] = await Promise.all([
       client
         .from("price_list_items")
         .select("stock_item_id, unit_price, price_lists!inner(currency, is_default, is_active)")
@@ -436,7 +459,7 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
         .eq("price_lists.is_active", true),
       client
         .from("stock_levels")
-        .select("stock_item_id, quantity, warehouses!inner(is_active, is_quarantine)")
+        .select("stock_item_id, warehouse_id, quantity, warehouses!inner(is_active, is_quarantine)")
         .in("stock_item_id", ids)
         .eq("warehouses.is_active", true)
         .eq("warehouses.is_quarantine", false),
@@ -446,6 +469,14 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
         .in("stock_item_id", ids)
         .order("is_primary", { ascending: false })
         .order("sort_order"),
+      warehouseId
+        ? client
+            .from("inventory_reservations")
+            .select("stock_item_id, reserved_qty, consumed_qty, state, expires_at")
+            .in("stock_item_id", ids)
+            .eq("warehouse_id", warehouseId)
+            .in("state", ["active", "allocated"])
+        : Promise.resolve({ data: [], error: null }),
     ]);
 
     const priceBy = new Map<string, { amount: number; currency: PosCurrency }>();
@@ -454,21 +485,46 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
       const list = Array.isArray(p.price_lists) ? p.price_lists[0] : p.price_lists;
       priceBy.set(p.stock_item_id, { amount: num(p.unit_price), currency: asCurrency(list?.currency) });
     }
+    const reservedBy = new Map<string, number>();
+    if (warehouseId && !reservations.error) {
+      const nowMs = Date.now();
+      for (const r of (reservations.data ?? []) as Array<{
+        stock_item_id: string;
+        reserved_qty: number;
+        consumed_qty: number;
+        state: string;
+        expires_at: string | null;
+      }>) {
+        if (r.state !== "allocated" && r.expires_at && Date.parse(r.expires_at) <= nowMs) continue;
+        const hold = Math.max(0, num(r.reserved_qty) - num(r.consumed_qty));
+        if (hold > 0) reservedBy.set(r.stock_item_id, (reservedBy.get(r.stock_item_id) ?? 0) + hold);
+      }
+    }
     const qtyBy = new Map<string, number>();
-    for (const l of (levels.data ?? []) as Array<{ stock_item_id: string; quantity: number }>) {
-      qtyBy.set(l.stock_item_id, (qtyBy.get(l.stock_item_id) ?? 0) + num(l.quantity));
+    const otherQtyBy = new Map<string, number>();
+    for (const l of (levels.data ?? []) as Array<{ stock_item_id: string; warehouse_id: string; quantity: number }>) {
+      const q = num(l.quantity);
+      if (warehouseId) {
+        if (l.warehouse_id === warehouseId) qtyBy.set(l.stock_item_id, (qtyBy.get(l.stock_item_id) ?? 0) + q);
+        else otherQtyBy.set(l.stock_item_id, (otherQtyBy.get(l.stock_item_id) ?? 0) + q);
+      } else {
+        qtyBy.set(l.stock_item_id, (qtyBy.get(l.stock_item_id) ?? 0) + q);
+      }
     }
     const imageBy = new Map<string, string>();
     for (const i of (images.data ?? []) as Array<{ stock_item_id: string; storage_path: string }>) {
       if (!imageBy.has(i.stock_item_id)) imageBy.set(i.stock_item_id, i.storage_path);
     }
     for (const r of rows) {
+      const rawQty = qtyBy.get(r.id) ?? 0;
+      const available = warehouseId ? Math.max(0, rawQty - (reservedBy.get(r.id) ?? 0)) : rawQty;
       out.set(r.oem_part_number.trim().toUpperCase(), {
         stockItemId: r.id,
         uomId: r.base_uom_id,
         name: r.description ?? r.oem_part_number,
         price: priceBy.get(r.id) ?? null,
-        saleableQty: qtyBy.get(r.id) ?? 0,
+        saleableQty: available,
+        otherBranchesQty: warehouseId ? (otherQtyBy.get(r.id) ?? 0) : null,
         imageUrl: imageUrl(imageBy.get(r.id)),
       });
     }
@@ -477,8 +533,9 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
 
   async function partsFromHits(
     hits: Array<{ oem_part_number: string; description?: string | null; category_name?: string | null }>,
+    warehouseId?: string | null,
   ): Promise<PosPart[]> {
-    const meta = await hydrate(hits.map((h) => h.oem_part_number));
+    const meta = await hydrate(hits.map((h) => h.oem_part_number), warehouseId);
     const seen = new Set<string>();
     const parts: PosPart[] = [];
     for (const h of hits) {
@@ -492,6 +549,7 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
         name: m?.name ?? h.description ?? h.oem_part_number,
         price: m?.price ?? null,
         saleableQty: m ? m.saleableQty : null,
+        otherBranchesQty: m ? m.otherBranchesQty : null,
         imageUrl: m?.imageUrl ?? null,
         categoryName: h.category_name ?? null,
       });
@@ -632,11 +690,11 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
       };
     },
 
-    async searchParts(query, vehicle) {
+    async searchParts(query, vehicle, warehouseId) {
       const q = query.trim();
       if (vehicle) {
         // Full catalogue first: the R2 fitment shard for this exact vehicle, joined to shop stock.
-        const live = await liveVehicleSearch(vehicle, q);
+        const live = await liveVehicleSearch(vehicle, q, warehouseId);
         if (live) return { ok: true, data: live };
         // R2 not serving yet (or vehicle not in the published master): Supabase fitment rows.
         const { data, error } = await rpc(client, "search_pos_vehicle_spares", {
@@ -652,7 +710,7 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
           description: string | null;
           category_name: string | null;
         }>;
-        return { ok: true, data: await partsFromHits(results) };
+        return { ok: true, data: await partsFromHits(results, warehouseId) };
       }
       if (q.length < 2) return { ok: true, data: [] };
       // The shop's own stock (part number and description words) plus catalogue fitment hits;
@@ -672,11 +730,13 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
         ...stockHits.map((h) => ({ ...h, category_name: h.category_name ?? null })),
         ...(catalog.ok ? catalog.data : []).filter((h) => !seen.has(h.oem_part_number.trim().toUpperCase())),
       ];
-      return { ok: true, data: await partsFromHits(merged) };
+      return { ok: true, data: await partsFromHits(merged, warehouseId) };
     },
 
-    async listBestSellers() {
-      const { data, error } = await rpc(client, "list_pos_popular_spares", { p_days: 90, p_limit: 24 });
+    async listBestSellers(warehouseId) {
+      const { data, error } = warehouseId
+        ? await rpc(client, "list_pos_popular_spares_at_warehouse", { p_days: 90, p_limit: 24, p_warehouse_id: warehouseId })
+        : await rpc(client, "list_pos_popular_spares", { p_days: 90, p_limit: 24 });
       if (error) return fail(error, "Could not load best sellers.");
       const rows = (data ?? []) as Array<{
         stock_item_id: string;
@@ -687,6 +747,7 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
         currency: string | null;
         image_storage_path: string | null;
       }>;
+      const meta = warehouseId ? await hydrate(rows.map((r) => r.oem_part_number), warehouseId) : null;
       return {
         ok: true,
         data: rows.map((r) => ({
@@ -695,6 +756,7 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
           name: r.description ?? r.oem_part_number,
           price: r.unit_price == null ? null : { amount: num(r.unit_price), currency: asCurrency(r.currency) },
           saleableQty: r.saleable_qty == null ? null : num(r.saleable_qty),
+          otherBranchesQty: meta?.get(r.oem_part_number.trim().toUpperCase())?.otherBranchesQty ?? null,
           imageUrl: imageUrl(r.image_storage_path),
         })),
       };
@@ -763,12 +825,18 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
     async listWarehouses() {
       const { data, error } = await client
         .from("warehouses")
-        .select("id, code, name")
+        .select("id, code, name, role_code")
         .eq("is_active", true)
         .eq("is_quarantine", false)
         .order("code");
       if (error) return fail(error, "Could not load warehouses.");
-      return { ok: true, data: (data ?? []) as Array<{ id: string; code: string; name: string }> };
+      const rows = ((data ?? []) as Array<{ id: string; code: string; name: string; role_code?: string | null }>).map((w) => ({
+        id: w.id,
+        code: w.code,
+        name: w.name,
+        roleCode: w.role_code ?? null,
+      }));
+      return { ok: true, data: sortSellingWarehouses(rows, process.env.NEXT_PUBLIC_DEFAULT_WAREHOUSE_ID?.trim() || null) };
     },
 
     async openCart(setup) {
@@ -812,20 +880,13 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
 
     async setLineQty(cartId, lineId, qty) {
       if (!(qty > 0)) return gateway.removeLine(cartId, lineId);
-      const current = await readCart(cartId);
-      if (!current.ok) return current;
-      const line = current.data.lines.find((l) => l.id === lineId);
-      if (!line) return { ok: false, error: "Line not found." };
-      const { error } = await client
-        .from("pos_cart_lines")
-        .update({ qty, line_total: roundMoney(line.unitPrice * qty) })
-        .eq("id", lineId);
+      const { error } = await rpc(client, "set_pos_cart_line_qty", { p_line_id: lineId, p_qty: qty });
       if (error) return fail(error, "Could not change quantity.");
       return readCart(cartId);
     },
 
     async removeLine(cartId, lineId) {
-      const { error } = await client.from("pos_cart_lines").delete().eq("id", lineId);
+      const { error } = await rpc(client, "set_pos_cart_line_qty", { p_line_id: lineId, p_qty: 0 });
       if (error) return fail(error, "Could not remove the line.");
       return readCart(cartId);
     },
@@ -1980,6 +2041,17 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
       return { ok: true, data: data ? tillFromRow(data as Record<string, unknown>) : null };
     },
 
+    async listMyTills(deviceId) {
+      const { data, error } = await rpc(client, "list_my_open_pos_till_sessions", { p_device_id: deviceId });
+      if (error) {
+        const single = await gateway.getMyTill(deviceId);
+        if (!single.ok) return single;
+        return { ok: true, data: single.data ? [single.data] : [] };
+      }
+      const rows = Array.isArray(data) ? (data as Record<string, unknown>[]) : [];
+      return { ok: true, data: rows.map(tillFromRow) };
+    },
+
     async openTill(warehouseId, deviceId, openingFloat, currency) {
       const { data, error } = await rpc(client, "open_pos_till_session", {
         p_warehouse_id: warehouseId,
@@ -1988,9 +2060,21 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
         p_currency: currency,
       });
       if (error || typeof data !== "string") return fail(error, "Could not open the till.");
-      const mine = await gateway.getMyTill(deviceId);
+      const mine = await gateway.listMyTills(deviceId);
       if (!mine.ok) return mine;
-      return mine.data ? { ok: true, data: mine.data } : { ok: false, error: "The till opened but could not be read back." };
+      const opened = mine.data.find((t) => t.id === data) ?? mine.data.find((t) => t.currency === currency) ?? mine.data[0];
+      return opened ? { ok: true, data: opened } : { ok: false, error: "The till opened but could not be read back." };
+    },
+
+    async openDualTill(warehouseId, deviceId, usdOpeningFloat, zigOpeningFloat) {
+      const { data, error } = await rpc(client, "open_pos_dual_till_session", {
+        p_warehouse_id: warehouseId,
+        p_device_id: deviceId,
+        p_usd_opening_float: roundMoney(usdOpeningFloat),
+        p_zig_opening_float: roundMoney(zigOpeningFloat),
+      });
+      if (error || !Array.isArray(data)) return fail(error, "Could not open both currency drawers.");
+      return { ok: true, data: (data as Record<string, unknown>[]).map(tillFromRow) };
     },
 
     async attachCartToTill(cartId, sessionId) {
@@ -2026,9 +2110,11 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
     },
 
     async closeTill(sessionId, counts, varianceReasonCode, notes) {
+      const nonZero = counts.filter((c) => c.quantity > 0).map((c) => ({ denomination: c.denomination, quantity: c.quantity }));
+      const payload = nonZero.length > 0 ? nonZero : [{ denomination: counts[0]?.denomination ?? 1, quantity: 0 }];
       const { data, error } = await rpc(client, "submit_pos_till_denominated_close", {
         p_session_id: sessionId,
-        p_denominations: counts.filter((c) => c.quantity > 0).map((c) => ({ denomination: c.denomination, quantity: c.quantity })),
+        p_denominations: payload,
         p_variance_reason_code: varianceReasonCode,
         p_notes: notes,
       });
@@ -2058,11 +2144,22 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
       if (error) return fail(error, "Could not load operators.");
       return {
         ok: true,
-        data: ((data ?? []) as Array<{ user_id: string; employee_code: string | null; full_name: string | null; roles: string[] | null }>).map((r) => ({
+        data: (
+          (data ?? []) as Array<{
+            user_id: string;
+            employee_code: string | null;
+            full_name: string | null;
+            roles: string[] | null;
+            is_clocked_in?: boolean | null;
+            has_logged_in?: boolean | null;
+          }>
+        ).map((r) => ({
           userId: r.user_id,
           employeeCode: r.employee_code ?? "",
           fullName: r.full_name ?? r.employee_code ?? "Staff",
           roles: r.roles ?? [],
+          isClockedIn: r.is_clocked_in === true,
+          hasLoggedIn: r.has_logged_in !== false,
         })),
       };
     },

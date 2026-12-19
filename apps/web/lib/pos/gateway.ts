@@ -85,8 +85,8 @@ export interface PosGateway {
   listVariants(modelSlug: string): Promise<PosResult<VehicleVariant[]>>;
 
   // Discovery
-  searchParts(query: string, vehicle: SelectedVehicle | null): Promise<PosResult<PosPart[]>>;
-  listBestSellers(): Promise<PosResult<PosPart[]>>;
+  searchParts(query: string, vehicle: SelectedVehicle | null, warehouseId?: string | null): Promise<PosResult<PosPart[]>>;
+  listBestSellers(warehouseId?: string | null): Promise<PosResult<PosPart[]>>;
   listPins(): Promise<PosResult<PopularPin[]>>;
   pin(pin: PopularPin): Promise<PosResult<true>>;
   unpin(pin: PopularPin): Promise<PosResult<true>>;
@@ -284,9 +284,11 @@ export interface PosGateway {
   getEpcThumbnail(diagram: EpcDiagramRef): Promise<PosResult<string | null>>;
   getEpcDiagram(modelSlug: string, variantSlug: string, sectionSlug: string, diagram: EpcDiagramRef): Promise<PosResult<EpcDiagram>>;
 
-  // Till (cash drawer) — one open till per device and per operator; blind close count.
+  // Till (cash drawer) — up to one open USD and one open ZiG drawer per device/operator; blind close count.
   getMyTill(deviceId: string): Promise<PosResult<TillSession | null>>;
+  listMyTills(deviceId: string): Promise<PosResult<TillSession[]>>;
   openTill(warehouseId: string, deviceId: string, openingFloat: number, currency: PosCurrency): Promise<PosResult<TillSession>>;
+  openDualTill(warehouseId: string, deviceId: string, usdOpeningFloat: number, zigOpeningFloat: number): Promise<PosResult<TillSession[]>>;
   attachCartToTill(cartId: string, sessionId: string): Promise<PosResult<true>>;
   /** Reasons for a governed action (`till_variance`, `cash_out`, `void_cart`, …). */
   listReasons(action: string): Promise<PosResult<ReasonCode[]>>;

@@ -131,8 +131,11 @@ function VehicleButton({ pos, sheet }: { pos: PosStore; sheet: boolean }) {
 /** Till state under the operator name: the drawer is part of who is selling. */
 function tillLabel(pos: PosStore): string {
   if (!pos.tillLoaded) return "POS";
-  if (!pos.till) return "Till closed";
-  return pos.till.status === "open" ? `Till open · ${pos.till.currency}` : "Till variance pending";
+  if (pos.openTills.length === 0) return "Till closed";
+  const open = pos.openTills.filter((t) => t.status === "open");
+  if (open.length >= 2) return "Till open · USD & ZiG";
+  if (open.length === 1) return `Till open · ${open[0]!.currency === "USD" ? "USD" : "ZiG"}`;
+  return "Till variance pending";
 }
 
 /**

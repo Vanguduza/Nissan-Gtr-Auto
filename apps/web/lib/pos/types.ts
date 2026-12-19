@@ -13,6 +13,7 @@ export type PosPart = {
   name: string;
   price: Money | null;
   saleableQty: number | null;
+  otherBranchesQty?: number | null;
   imageUrl: string | null;
   categoryName?: string | null;
 };
@@ -92,7 +93,7 @@ export type PosResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
 // ───────── Sale setup (Quick Sale) ─────────
 export type FulfillmentMode = "immediate" | "dispatch";
-export type Warehouse = { id: string; code: string; name: string };
+export type Warehouse = { id: string; code: string; name: string; roleCode?: string | null };
 export type SaleSetup = { warehouseId: string | null; currency: PosCurrency; fulfillmentMode: FulfillmentMode };
 
 // ───────── Customers + garage ─────────
@@ -656,6 +657,7 @@ export type EpcDiagram = {
 };
 
 // ───────── Till sessions (cash drawer) ─────────
+export type TillCurrencyMode = "USD" | "ZIG" | "BOTH";
 export type TillStatus = "open" | "variance_pending" | "closed";
 export type TillSession = {
   id: string;
@@ -665,6 +667,7 @@ export type TillSession = {
   operatorUserId: string;
   openingFloat: number;
   status: TillStatus;
+  drawerGroupId?: string | null;
   /** Known only once the till is closed (blind count). */
   expectedCash: number | null;
   countedCash: number | null;
@@ -697,4 +700,11 @@ export type ApprovalPolicy = {
 };
 /** A governed action: the configured reason and, when policy asks for one, the manager who approved. */
 export type Governed = { reasonCode: string; notes: string | null; manager: ManagerCredentials | null };
-export type HandoverOperator = { userId: string; employeeCode: string; fullName: string; roles: string[] };
+export type HandoverOperator = {
+  userId: string;
+  employeeCode: string;
+  fullName: string;
+  roles: string[];
+  isClockedIn?: boolean;
+  hasLoggedIn?: boolean;
+};

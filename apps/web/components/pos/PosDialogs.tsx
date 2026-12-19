@@ -152,13 +152,16 @@ function promptDetail(prompt: NonNullable<PosStore["managerPrompt"]>, pos: PosSt
     case "refund":
       return `Refund ${prompt.documentNumber ?? "this sale"} through the finance refund pipeline.`;
     case "cashOut":
-      return `${prompt.label}: ${formatMoney(prompt.amount, pos.till?.currency ?? pos.currency)} out of the till.`;
+      return `${prompt.label}: ${formatMoney(prompt.amount, prompt.currency)} out of the till.`;
     case "tillVariance":
       return prompt.variance == null
         ? "The counted cash does not match the till. Approving closes the till with the variance recorded."
-        : `The till is ${formatMoney(Math.abs(prompt.variance), pos.till?.currency ?? pos.currency)} ${prompt.variance < 0 ? "short" : "over"}. Approving closes the till with the variance recorded.`;
-    case "handover":
-      return `Hand this till to ${prompt.name}. The current operator stops selling on it.`;
+        : `The till is ${formatMoney(Math.abs(prompt.variance), prompt.currency)} ${prompt.variance < 0 ? "short" : "over"}. Approving closes the till with the variance recorded.`;
+    case "handover": {
+      const which = (prompt.drawerCount ?? 1) > 1 ? `both drawers (${prompt.drawerCount})` : "this till";
+      const clock = prompt.isClockedIn === false ? " and automatically clock them in" : "";
+      return `Hand ${which} to ${prompt.name}${clock}. The current operator stops selling on it.`;
+    }
   }
 }
 

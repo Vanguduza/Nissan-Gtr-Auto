@@ -3,7 +3,7 @@
 import { ArrowDownToLine, ArrowUpFromLine, Lock, LockOpen, ShieldCheck, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { formatMoney } from "@/lib/pos/money";
-import type { CashMovementKind, DenominationCount, HandoverOperator, PosCurrency, ReasonCode, TillCloseResult } from "@/lib/pos/types";
+import type { CashMovementKind, DenominationCount, HandoverOperator, PosCurrency, ReasonCode, TillCloseResult, TillCurrencyMode, TillSession } from "@/lib/pos/types";
 import type { PosStore } from "@/lib/pos/use-pos";
 import { Modal } from "./PosDialogs";
 import { Segment } from "./PosScreens";
@@ -46,18 +46,31 @@ const STATUS_LABEL = { open: "Open", variance_pending: "Variance awaiting manage
 
 function OpenTillCard({ pos }: { pos: PosStore }) {
   const [warehouseId, setWarehouseId] = useState(pos.setup.warehouseId ?? pos.warehouses[0]?.id ?? "");
-  const [currency, setCurrency] = useState<PosCurrency>(pos.setup.currency);
+  const [mode, setMode] = useState<TillCurrencyMode>("BOTH");
   const [float, setFloat] = useState("");
+  const [usdFloat, setUsdFloat] = useState("");
+  const [zigFloat, setZigFloat] = useState("");
   useEffect(() => {
     if (!warehouseId && pos.warehouses[0]) setWarehouseId(pos.warehouses[0].id);
   }, [pos.warehouses, warehouseId]);
-  const amount = Number(float);
+  const amount = float === "" ? NaN : Number(float);
+  const usdAmount = usdFloat === "" ? 0 : Number(usdFloat);
+  const zigAmount = zigFloat === "" ? 0 : Number(zigFloat);
+  const validSingle = float !== "" && Number.isFinite(amount) && amount >= 0;
+  const validBoth = Number.isFinite(usdAmount) && usdAmount >= 0 && Number.isFinite(zigAmount) && zigAmount >= 0;
   return (
     <form
       className={styles.list}
       onSubmit={async (e) => {
         e.preventDefault();
-        if (await pos.openTill(warehouseId, amount, currency)) setFloat("");
+        if (mode === "BOTH") {
+          if (await pos.openDualTill(warehouseId, usdAmount, zigAmount)) {
+            setUsdFloat("");
+            setZigFloat("");
+          }
+          return;
+        }
+        if (await pos.openTill(warehouseId, amount, mode)) setFloat("");
       }}
     >
       <div className={styles.listRow}>
@@ -65,7 +78,9 @@ function OpenTillCard({ pos }: { pos: PosStore }) {
           <div className={styles.listTitle}>
             <LockOpen size={14} aria-hidden /> Open the till
           </div>
-          <div className={styles.muted}>Count the float into the drawer, then open the till to start selling.</div>
+          <div className={styles.muted}>
+            Count the float into the drawer, then open the till to start selling. Choose USD, ZiG, or both currencies together.
+          </div>
         </span>
       </div>
       <div className={styles.formGrid}>
@@ -79,37 +94,129 @@ function OpenTillCard({ pos }: { pos: PosStore }) {
             ))}
           </select>
         </label>
-        <label className={styles.field}>
-          <span className={styles.fieldLabel}>Opening float</span>
-          <input
-            className={styles.input}
-            inputMode="decimal"
-            value={float}
-            onChange={(e) => setFloat(e.target.value.replace(/[^0-9.]/g, ""))}
-            placeholder="0.00"
-            aria-label="Opening float"
-          />
-        </label>
+        {mode === "BOTH" ? (
+          <>
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>USD opening float</span>
+              <input
+                className={styles.input}
+                inputMode="decimal"
+                value={usdFloat}
+                onChange={(e) => setUsdFloat(e.target.value.replace(/[^0-9.]/g, ""))}
+                placeholder="0.00"
+                aria-label="USD opening float"
+              />
+            </label>
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>ZiG opening float</span>
+              <input
+                className={styles.input}
+                inputMode="decimal"
+                value={zigFloat}
+                onChange={(e) => setZigFloat(e.target.value.replace(/[^0-9.]/g, ""))}
+                placeholder="0.00"
+                aria-label="ZiG opening float"
+              />
+            </label>
+          </>
+        ) : (
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>Opening float ({mode === "USD" ? "USD" : "ZiG"})</span>
+            <input
+              className={styles.input}
+              inputMode="decimal"
+              value={float}
+              onChange={(e) => setFloat(e.target.value.replace(/[^0-9.]/g, ""))}
+              placeholder="0.00"
+              aria-label="Opening float"
+            />
+          </label>
+        )}
       </div>
-      <div className={styles.rowEnd}>
+      <div className={styles.rowEnd} style={{ flexWrap: "wrap" }}>
         <Segment
           label="Till currency"
-          value={currency}
+          value={mode}
           options={[
             { id: "USD", label: "USD" },
             { id: "ZIG", label: "ZiG" },
+            { id: "BOTH", label: "Both (USD & ZiG)" },
           ]}
-          onChange={setCurrency}
+          onChange={setMode}
         />
-        <button type="submit" className={styles.primaryButton} disabled={pos.busy || !warehouseId || float === "" || !(amount >= 0)}>
-          Open till
+        <button
+          type="submit"
+          className={styles.primaryButton}
+          disabled={pos.busy || !warehouseId || (mode === "BOTH" ? !validBoth : !validSingle)}
+        >
+          {mode === "BOTH" ? "Open both drawers" : "Open till"}
         </button>
       </div>
     </form>
   );
 }
 
-function CashMovementDialog({ pos, direction, onClose }: { pos: PosStore; direction: "in" | "out"; onClose: () => void }) {
+function SecondDrawerBar({ pos, existing }: { pos: PosStore; existing: TillSession }) {
+  const missing: PosCurrency = existing.currency === "USD" ? "ZIG" : "USD";
+  const [float, setFloat] = useState("");
+  const [expanded, setExpanded] = useState(false);
+  const amount = float === "" ? 0 : Number(float);
+  if (!expanded) {
+    return (
+      <div className={styles.listRow}>
+        <span className={styles.muted}>Need to take {missing === "USD" ? "USD" : "ZiG"} cash too? Open a second drawer at this warehouse.</span>
+        <button type="button" className={`${styles.softButton} ${styles.inlineButton}`} onClick={() => setExpanded(true)}>
+          <LockOpen size={14} aria-hidden /> Open {missing === "USD" ? "USD" : "ZiG"} drawer
+        </button>
+      </div>
+    );
+  }
+  return (
+    <form
+      className={styles.listRow}
+      style={{ flexWrap: "wrap", gap: 10 }}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (await pos.openTill(existing.warehouseId, amount, missing)) {
+          setFloat("");
+          setExpanded(false);
+        }
+      }}
+    >
+      <label className={styles.field} style={{ minWidth: 160 }}>
+        <span className={styles.fieldLabel}>{missing === "USD" ? "USD" : "ZiG"} opening float</span>
+        <input
+          className={styles.input}
+          inputMode="decimal"
+          value={float}
+          onChange={(e) => setFloat(e.target.value.replace(/[^0-9.]/g, ""))}
+          placeholder="0.00"
+          autoFocus
+        />
+      </label>
+      <div className={styles.row}>
+        <button type="button" className={`${styles.softButton} ${styles.inlineButton}`} onClick={() => setExpanded(false)}>
+          Cancel
+        </button>
+        <button type="submit" className={styles.primaryButton} disabled={pos.busy || !Number.isFinite(amount) || amount < 0}>
+          Open {missing === "USD" ? "USD" : "ZiG"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function CashMovementDialog({
+  pos,
+  session,
+  direction,
+  onClose,
+}: {
+  pos: PosStore;
+  session: TillSession;
+  direction: "in" | "out";
+  onClose: () => void;
+}) {
   const [reasons, setReasons] = useState<ReasonCode[]>(direction === "in" ? CASH_IN_REASONS : []);
   const [reason, setReason] = useState("");
   const [amount, setAmount] = useState("");
@@ -119,15 +226,15 @@ function CashMovementDialog({ pos, direction, onClose }: { pos: PosStore; direct
   }, [direction, pos.gateway]);
   const chosen = reasons.find((r) => r.code === reason) ?? null;
   const value = Number(amount);
-  const currency = pos.till?.currency ?? "USD";
+  const currency = session.currency;
   return (
-    <Modal title={direction === "in" ? "Cash in" : "Cash out"} onClose={onClose}>
+    <Modal title={`${direction === "in" ? "Cash in" : "Cash out"} · ${currency === "USD" ? "USD" : "ZiG"}`} onClose={onClose}>
       <form
         onSubmit={async (e) => {
           e.preventDefault();
           if (!chosen) return;
           const kind = direction === "in" ? "cash_in" : cashOutKind(chosen.code);
-          if (await pos.cashMovement(kind, value, chosen.code, chosen.label, notes.trim() || null)) onClose();
+          if (await pos.cashMovement(kind, value, chosen.code, chosen.label, notes.trim() || null, session.id)) onClose();
         }}
       >
         <p className={styles.muted}>
@@ -141,7 +248,7 @@ function CashMovementDialog({ pos, direction, onClose }: { pos: PosStore; direct
         </p>
         <div className={styles.formGrid}>
           <label className={styles.field}>
-            <span className={styles.fieldLabel}>Amount ({currency})</span>
+            <span className={styles.fieldLabel}>Amount ({currency === "USD" ? "USD" : "ZiG"})</span>
             <input className={styles.input} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} autoFocus />
           </label>
           <label className={styles.field}>
@@ -178,40 +285,50 @@ function CashMovementDialog({ pos, direction, onClose }: { pos: PosStore; direct
   );
 }
 
-function HandoverDialog({ pos, onClose }: { pos: PosStore; onClose: () => void }) {
+function HandoverDialog({ pos, session, onClose }: { pos: PosStore; session: TillSession; onClose: () => void }) {
   const [operators, setOperators] = useState<HandoverOperator[]>([]);
   const [userId, setUserId] = useState("");
   useEffect(() => {
     void pos.loadHandoverOperators().then(setOperators);
   }, [pos]);
-  const till = pos.till;
-  const others = operators.filter((o) => o.userId !== till?.operatorUserId);
+  const others = operators.filter((o) => o.userId !== session.operatorUserId);
   const chosen = others.find((o) => o.userId === userId) ?? null;
+  const openDrawerCount = pos.openTills.filter((t) => t.status === "open").length;
   return (
     <Modal title="Hand over the till" onClose={onClose}>
       <p className={styles.muted}>
-        The drawer and its cash move to the next operator without closing. A manager approves the handover.
+        {openDrawerCount > 1
+          ? "Both currency drawers and their cash move to the next operator without closing"
+          : "The drawer and its cash move to the next operator without closing"}{" "}
+        — even if they have not logged in yet. Completing the handover automatically clocks them in. A manager approves the handover.
       </p>
       <div className={styles.list} role="radiogroup" aria-label="Next operator">
         {others.length === 0 ? <div className={styles.emptyCard}>No other active sales staff.</div> : null}
-        {others.map((o) => (
-          <button
-            key={o.userId}
-            type="button"
-            role="radio"
-            aria-checked={userId === o.userId}
-            className={`${styles.listRow} ${userId === o.userId ? styles.listRowSelected : ""}`}
-            style={{ textAlign: "left", border: 0, font: "inherit", cursor: "pointer" }}
-            onClick={() => setUserId(o.userId)}
-          >
-            <span>
-              <span className={styles.listTitle}>{o.fullName}</span>
-              <div className={styles.muted}>
-                {o.employeeCode} · {o.roles.join(", ")}
-              </div>
-            </span>
-          </button>
-        ))}
+        {others.map((o) => {
+          const clockLabel = o.isClockedIn
+            ? "Clocked in"
+            : o.hasLoggedIn === false
+              ? "Not logged in yet · will auto clock in"
+              : "Not clocked in · will auto clock in";
+          return (
+            <button
+              key={o.userId}
+              type="button"
+              role="radio"
+              aria-checked={userId === o.userId}
+              className={`${styles.listRow} ${userId === o.userId ? styles.listRowSelected : ""}`}
+              style={{ textAlign: "left", border: 0, font: "inherit", cursor: "pointer" }}
+              onClick={() => setUserId(o.userId)}
+            >
+              <span>
+                <span className={styles.listTitle}>{o.fullName}</span>
+                <div className={styles.muted}>
+                  {o.employeeCode} · {o.roles.join(", ")} · {clockLabel}
+                </div>
+              </span>
+            </button>
+          );
+        })}
       </div>
       <div className={styles.rowEnd}>
         <button type="button" className={`${styles.softButton} ${styles.inlineButton}`} onClick={onClose}>
@@ -220,10 +337,17 @@ function HandoverDialog({ pos, onClose }: { pos: PosStore; onClose: () => void }
         <button
           type="button"
           className={styles.primaryButton}
-          disabled={!chosen || !till}
+          disabled={!chosen}
           onClick={() => {
-            if (!chosen || !till) return;
-            pos.requestManager({ kind: "handover", sessionId: till.id, userId: chosen.userId, name: chosen.fullName });
+            if (!chosen) return;
+            pos.requestManager({
+              kind: "handover",
+              sessionId: session.id,
+              userId: chosen.userId,
+              name: chosen.fullName,
+              isClockedIn: chosen.isClockedIn,
+              drawerCount: openDrawerCount,
+            });
             onClose();
           }}
         >
@@ -235,8 +359,8 @@ function HandoverDialog({ pos, onClose }: { pos: PosStore; onClose: () => void }
 }
 
 /** Blind count by denomination: the expected cash stays hidden until the count is submitted. */
-function CloseTillDialog({ pos, onClose }: { pos: PosStore; onClose: () => void }) {
-  const currency = pos.till?.currency ?? "USD";
+function CloseTillDialog({ pos, session, onClose }: { pos: PosStore; session: TillSession; onClose: () => void }) {
+  const currency = session.currency;
   const [qty, setQty] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState("");
   const [needsReason, setNeedsReason] = useState(false);
@@ -256,7 +380,7 @@ function CloseTillDialog({ pos, onClose }: { pos: PosStore; onClose: () => void 
   if (result) {
     const over = result.variance > 0;
     return (
-      <Modal title={result.status === "closed" ? "Till closed" : "Variance awaiting manager"} onClose={onClose}>
+      <Modal title={result.status === "closed" ? `${currency === "USD" ? "USD" : "ZiG"} till closed` : "Variance awaiting manager"} onClose={onClose}>
         <div className={styles.list}>
           <div className={styles.listRow}>
             <span className={styles.listTitle}>Counted</span>
@@ -275,7 +399,7 @@ function CloseTillDialog({ pos, onClose }: { pos: PosStore; onClose: () => void 
         </div>
         <p className={styles.muted}>
           {result.status === "closed"
-            ? "The till is closed. Open a new till to sell again."
+            ? "The till is closed. Open a new till to sell again in this currency."
             : "A manager must approve the variance before this till is closed."}
         </p>
         <div className={styles.rowEnd}>
@@ -284,7 +408,7 @@ function CloseTillDialog({ pos, onClose }: { pos: PosStore; onClose: () => void 
               type="button"
               className={styles.primaryButton}
               onClick={() => {
-                pos.requestManager({ kind: "tillVariance", sessionId: result.sessionId, variance: result.variance });
+                pos.requestManager({ kind: "tillVariance", sessionId: result.sessionId, currency, variance: result.variance });
                 onClose();
               }}
             >
@@ -300,16 +424,18 @@ function CloseTillDialog({ pos, onClose }: { pos: PosStore; onClose: () => void 
   }
 
   return (
-    <Modal title="Close the till" onClose={onClose} wide>
+    <Modal title={`Close ${currency === "USD" ? "USD" : "ZiG"} till`} onClose={onClose} wide>
       <form
         onSubmit={async (e) => {
           e.preventDefault();
-          const res = await pos.closeTill(counts, needsReason ? reason || null : null, notes.trim() || null);
+          const res = await pos.closeTill(counts, needsReason ? reason || null : null, notes.trim() || null, session.id);
           if (res === "needs_reason") setNeedsReason(true);
           else if (res) setResult(res);
         }}
       >
-        <p className={styles.muted}>Count every note and coin in the drawer. The expected amount is shown after you submit.</p>
+        <p className={styles.muted}>
+          Count every note and coin in the drawer (leave all blank if empty). The expected amount is shown after you submit.
+        </p>
         <div className={styles.formGrid} style={{ gridTemplateColumns: "repeat(auto-fill, minmax(120px, 1fr))" }}>
           {DENOMINATIONS[currency].map((d) => (
             <label key={d} className={styles.field}>
@@ -359,7 +485,7 @@ function CloseTillDialog({ pos, onClose }: { pos: PosStore; onClose: () => void 
           <button
             type="submit"
             className={styles.primaryButton}
-            disabled={pos.busy || counted <= 0 || (needsReason && (!reason || Boolean(chosen?.requiresNotes && !notes.trim())))}
+            disabled={pos.busy || counted < 0 || (needsReason && (!reason || Boolean(chosen?.requiresNotes && !notes.trim())))}
           >
             Submit count
           </button>
@@ -369,74 +495,97 @@ function CloseTillDialog({ pos, onClose }: { pos: PosStore; onClose: () => void 
   );
 }
 
-/** Till destination: open, cash movements, handover, blind close, variance approval, history. */
+/** Till destination: open (USD, ZiG, or both), cash movements, handover, blind close, variance approval, history. */
 export function TillScreen({ pos }: { pos: PosStore }) {
-  const [dialog, setDialog] = useState<"in" | "out" | "handover" | "close" | null>(null);
-  const till = pos.till;
-  const warehouse = pos.warehouses.find((w) => w.id === till?.warehouseId);
+  const [dialog, setDialog] = useState<{ kind: "in" | "out" | "handover" | "close"; session: TillSession } | null>(null);
+  const active = pos.openTills;
+  const openSessions = active.filter((t) => t.status === "open");
+  const primaryOpen = openSessions[0] ?? null;
+  const statusKey = active.map((t) => `${t.id}:${t.status}`).join(",");
   useEffect(() => {
     void pos.refreshTillHistory();
-    // Reload when the till changes state.
+    // Reload when any active till changes state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [till?.id, till?.status]);
+  }, [statusKey]);
 
   return (
     <section className={styles.panel}>
       <div className={styles.sectionHead}>
         <h2 className={styles.panelTitle}>Till</h2>
-        {till ? <span className={styles.badge}>{STATUS_LABEL[till.status]}</span> : null}
+        {active.length > 0 ? (
+          <span className={styles.badge}>
+            {openSessions.length === 2
+              ? "Open · USD & ZiG"
+              : active.length === 1
+                ? STATUS_LABEL[active[0]!.status]
+                : `${openSessions.length} open · ${active.length - openSessions.length} pending`}
+          </span>
+        ) : null}
       </div>
 
       {!pos.tillLoaded ? <div className={styles.emptyCard}>Checking the till…</div> : null}
-      {pos.tillLoaded && !till ? <OpenTillCard pos={pos} /> : null}
+      {pos.tillLoaded && active.length === 0 ? <OpenTillCard pos={pos} /> : null}
 
-      {till ? (
+      {active.length > 0 ? (
         <div className={styles.list}>
-          <div className={styles.listRow}>
-            <span>
-              <div className={styles.listTitle}>
-                {till.status === "open" ? <LockOpen size={14} aria-hidden /> : <Lock size={14} aria-hidden />}{" "}
-                {warehouse ? `${warehouse.name} (${warehouse.code})` : "Till"} · {till.currency}
-              </div>
-              <div className={styles.muted}>
-                Opened {when(till.openedAt)} · float {formatMoney(till.openingFloat, till.currency)}
-              </div>
-            </span>
-          </div>
-          {till.status === "open" ? (
-            <div className={styles.rowEnd} style={{ flexWrap: "wrap" }}>
-              <button type="button" className={`${styles.softButton} ${styles.inlineButton}`} onClick={() => setDialog("in")}>
-                <ArrowDownToLine size={16} aria-hidden /> Cash in
-              </button>
-              <button type="button" className={`${styles.softButton} ${styles.inlineButton}`} onClick={() => setDialog("out")}>
-                <ArrowUpFromLine size={16} aria-hidden /> Cash out
-              </button>
-              <button type="button" className={`${styles.softButton} ${styles.inlineButton}`} onClick={() => setDialog("handover")}>
-                <Users size={16} aria-hidden /> Hand over
-              </button>
-              <button type="button" className={styles.primaryButton} onClick={() => setDialog("close")}>
-                Close till
-              </button>
-            </div>
-          ) : (
-            <div className={styles.listRow}>
-              <span>
-                <div className={styles.listTitle}>Counted {formatMoney(till.countedCash ?? 0, till.currency)}</div>
-                <div className={styles.muted}>
-                  {till.variance != null
-                    ? `${formatMoney(Math.abs(till.variance), till.currency)} ${till.variance < 0 ? "short" : "over"} — a manager must approve before the till closes.`
-                    : "A manager must approve the variance before the till closes."}
+          {active.map((t) => {
+            const warehouse = pos.warehouses.find((w) => w.id === t.warehouseId);
+            return (
+              <div key={t.id} className={styles.list} style={{ gap: 6 }}>
+                <div className={styles.listRow}>
+                  <span>
+                    <div className={styles.listTitle}>
+                      {t.status === "open" ? <LockOpen size={14} aria-hidden /> : <Lock size={14} aria-hidden />}{" "}
+                      {warehouse ? `${warehouse.name} (${warehouse.code})` : "Till"} · {t.currency === "USD" ? "USD" : "ZiG"}
+                    </div>
+                    <div className={styles.muted}>
+                      Opened {when(t.openedAt)} · float {formatMoney(t.openingFloat, t.currency)}
+                    </div>
+                  </span>
+                  <span className={styles.badge}>{STATUS_LABEL[t.status]}</span>
                 </div>
-              </span>
-              <button
-                type="button"
-                className={styles.primaryButton}
-                onClick={() => pos.requestManager({ kind: "tillVariance", sessionId: till.id, variance: till.variance })}
-              >
-                Manager approval
+                {t.status === "open" ? (
+                  <div className={styles.rowEnd} style={{ flexWrap: "wrap" }}>
+                    <button type="button" className={`${styles.softButton} ${styles.inlineButton}`} onClick={() => setDialog({ kind: "in", session: t })}>
+                      <ArrowDownToLine size={16} aria-hidden /> Cash in
+                    </button>
+                    <button type="button" className={`${styles.softButton} ${styles.inlineButton}`} onClick={() => setDialog({ kind: "out", session: t })}>
+                      <ArrowUpFromLine size={16} aria-hidden /> Cash out
+                    </button>
+                    <button type="button" className={styles.primaryButton} onClick={() => setDialog({ kind: "close", session: t })}>
+                      Close {t.currency === "USD" ? "USD" : "ZiG"}
+                    </button>
+                  </div>
+                ) : (
+                  <div className={styles.listRow}>
+                    <span>
+                      <div className={styles.listTitle}>Counted {formatMoney(t.countedCash ?? 0, t.currency)}</div>
+                      <div className={styles.muted}>
+                        {t.variance != null
+                          ? `${formatMoney(Math.abs(t.variance), t.currency)} ${t.variance < 0 ? "short" : "over"} — a manager must approve before the till closes.`
+                          : "A manager must approve the variance before the till closes."}
+                      </div>
+                    </span>
+                    <button
+                      type="button"
+                      className={styles.primaryButton}
+                      onClick={() => pos.requestManager({ kind: "tillVariance", sessionId: t.id, currency: t.currency, variance: t.variance })}
+                    >
+                      Manager approval
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {active.length === 1 && active[0]!.status === "open" ? <SecondDrawerBar pos={pos} existing={active[0]!} /> : null}
+          {primaryOpen ? (
+            <div className={styles.rowEnd} style={{ flexWrap: "wrap" }}>
+              <button type="button" className={`${styles.softButton} ${styles.inlineButton}`} onClick={() => setDialog({ kind: "handover", session: primaryOpen })}>
+                <Users size={16} aria-hidden /> {openSessions.length > 1 ? "Hand over both drawers" : "Hand over"}
               </button>
             </div>
-          )}
+          ) : null}
         </div>
       ) : null}
 
@@ -448,7 +597,9 @@ export function TillScreen({ pos }: { pos: PosStore }) {
         {pos.tillHistory.map((t) => (
           <div key={t.id} className={styles.listRow}>
             <span>
-              <div className={styles.listTitle}>{when(t.openedAt)}</div>
+              <div className={styles.listTitle}>
+                {when(t.openedAt)} · {t.currency === "USD" ? "USD" : "ZiG"}
+              </div>
               <div className={styles.muted}>
                 {STATUS_LABEL[t.status]} · float {formatMoney(t.openingFloat, t.currency)}
                 {t.countedCash != null ? ` · counted ${formatMoney(t.countedCash, t.currency)}` : ""}
@@ -461,9 +612,11 @@ export function TillScreen({ pos }: { pos: PosStore }) {
         ))}
       </div>
 
-      {dialog === "in" || dialog === "out" ? <CashMovementDialog pos={pos} direction={dialog} onClose={() => setDialog(null)} /> : null}
-      {dialog === "handover" ? <HandoverDialog pos={pos} onClose={() => setDialog(null)} /> : null}
-      {dialog === "close" ? <CloseTillDialog pos={pos} onClose={() => setDialog(null)} /> : null}
+      {dialog?.kind === "in" || dialog?.kind === "out" ? (
+        <CashMovementDialog pos={pos} session={dialog.session} direction={dialog.kind} onClose={() => setDialog(null)} />
+      ) : null}
+      {dialog?.kind === "handover" ? <HandoverDialog pos={pos} session={dialog.session} onClose={() => setDialog(null)} /> : null}
+      {dialog?.kind === "close" ? <CloseTillDialog pos={pos} session={dialog.session} onClose={() => setDialog(null)} /> : null}
     </section>
   );
 }

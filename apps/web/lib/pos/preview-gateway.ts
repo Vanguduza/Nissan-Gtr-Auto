@@ -156,10 +156,15 @@ export function createPreviewPosGateway(): PosGateway {
     tillSessionId: null,
   });
   const carts = new Map<string, PosCart>();
-  // Till: one preview drawer; cash sales and movements feed its expected cash.
+  // Till: up to one open USD drawer and one open ZiG drawer; cash sales and movements feed each drawer's expected cash.
   const tills: TillSession[] = [];
-  let tillCash = 0;
-  const openTillOf = () => tills.find((t) => t.status !== "closed") ?? null;
+  const tillCash = new Map<string, number>();
+  const operatorClockedIn = new Map<string, boolean>([["preview-operator", true], ["op-2", false]]);
+  const openTillsOf = () =>
+    tills
+      .filter((t) => t.status !== "closed")
+      .sort((a, b) => (a.currency === "USD" ? -1 : 1) - (b.currency === "USD" ? -1 : 1));
+  const openTillOf = () => openTillsOf()[0] ?? null;
   const customers: PosCustomer[] = [
     { id: "c-1", kind: "individual", displayName: "Tendai Moyo", businessName: null, email: "tendai@example.com", phoneE164: "+263771000001", whatsappE164: "+263771000001" },
     { id: "c-2", kind: "business", displayName: "Rumbi Chari", businessName: "Harare Fleet Services", email: "fleet@example.com", phoneE164: "+263242000002", whatsappE164: null },
@@ -330,7 +335,10 @@ export function createPreviewPosGateway(): PosGateway {
     const c = get(cartId);
     const due = total(c);
     const id = `inv-${seq++}`;
-    if (c.tillSessionId) tillCash += tenders.filter((t) => t.tender === "cash").reduce((sum, t) => sum + t.amount, 0);
+    if (c.tillSessionId) {
+      const added = tenders.filter((t) => t.tender === "cash").reduce((sum, t) => sum + t.amount, 0);
+      tillCash.set(c.tillSessionId, (tillCash.get(c.tillSessionId) ?? 0) + added);
+    }
     const vehicleLabel = c.vehicle ? `${c.vehicle.modelName} ${c.vehicle.chassisCode} ${c.vehicle.engineCode}` : null;
     invoices.set(id, {
       invoiceId: id,
@@ -919,7 +927,8 @@ export function createPreviewPosGateway(): PosGateway {
       }
       if (rc.resolution === "cash_refund") {
         const amount = rc.lines.reduce((sum, l) => sum + (inv.lines.find((x) => x.id === l.lineId)?.unitPrice ?? 0) * l.qty, 0);
-        tillCash -= amount;
+        const sid = inv.tillSessionId ?? openTillOf()?.id;
+        if (sid) tillCash.set(sid, (tillCash.get(sid) ?? 0) - amount);
       }
       rc.posted = true;
       return ok(true as const);
@@ -934,7 +943,10 @@ export function createPreviewPosGateway(): PosGateway {
       if (r.qty > returnable(r.invoiceId, line)) return no("core return qty exceeds remaining eligible core qty");
       if (!r.reasonCode.trim()) return no("core return reason required");
       if (r.resolution !== "cash_refund" && !inv.customerId) return no(`${r.resolution.replace("_", " ")} requires named customer`);
-      if (r.resolution === "cash_refund") tillCash -= roundMoney(r.qty * line.unitPrice);
+      if (r.resolution === "cash_refund") {
+        const sid = r.tillSessionId ?? inv.tillSessionId ?? openTillOf()?.id;
+        if (sid) tillCash.set(sid, (tillCash.get(sid) ?? 0) - roundMoney(r.qty * line.unitPrice));
+      }
       coreReturned.set(line.id, (coreReturned.get(line.id) ?? 0) + r.qty);
       return ok(true as const);
     },
@@ -1129,9 +1141,14 @@ export function createPreviewPosGateway(): PosGateway {
     getEpcDiagram: () => ok(DIAGRAM),
 
     getMyTill: () => ok(openTillOf()),
+    listMyTills: () => ok(openTillsOf()),
     openTill: (warehouseId, deviceId, openingFloat, currency) => {
-      if (openTillOf()) return no("device or operator already has an open till session");
+      const active = openTillsOf();
+      if (active.some((t) => t.currency === currency)) return no(`device or operator already has an open ${currency} till session`);
       if (!(openingFloat >= 0)) return no("opening_float must be >= 0");
+      if (active[0] && active[0].warehouseId !== warehouseId) return no("second currency till must use the same warehouse as the active till");
+      const group = active[0] ? (active[0].drawerGroupId ?? `grp-${seq++}`) : null;
+      if (active[0] && !active[0].drawerGroupId) active[0].drawerGroupId = group;
       const t: TillSession = {
         id: `till-${seq++}`,
         deviceId,
@@ -1140,6 +1157,7 @@ export function createPreviewPosGateway(): PosGateway {
         operatorUserId: "preview-operator",
         openingFloat: roundMoney(openingFloat),
         status: "open",
+        drawerGroupId: group,
         expectedCash: null,
         countedCash: null,
         variance: null,
@@ -1148,8 +1166,35 @@ export function createPreviewPosGateway(): PosGateway {
         closedAt: null,
       };
       tills.unshift(t);
-      tillCash = t.openingFloat;
+      tillCash.set(t.id, t.openingFloat);
       return ok(t);
+    },
+    openDualTill: (warehouseId, deviceId, usdOpeningFloat, zigOpeningFloat) => {
+      if (openTillsOf().length > 0) return no("device or operator already has an open till session");
+      if (!(usdOpeningFloat >= 0) || !(zigOpeningFloat >= 0)) return no("opening floats must be >= 0");
+      const group = `grp-${seq++}`;
+      const make = (currency: PosCurrency, float: number): TillSession => {
+        const t: TillSession = {
+          id: `till-${seq++}`,
+          deviceId,
+          warehouseId,
+          currency,
+          operatorUserId: "preview-operator",
+          openingFloat: roundMoney(float),
+          status: "open",
+          drawerGroupId: group,
+          expectedCash: null,
+          countedCash: null,
+          variance: null,
+          varianceReasonCode: null,
+          openedAt: new Date().toISOString(),
+          closedAt: null,
+        };
+        tills.unshift(t);
+        tillCash.set(t.id, t.openingFloat);
+        return t;
+      };
+      return ok([make("USD", usdOpeningFloat), make("ZIG", zigOpeningFloat)]);
     },
     attachCartToTill: (cartId, sessionId) => {
       const c = get(cartId);
@@ -1224,7 +1269,7 @@ export function createPreviewPosGateway(): PosGateway {
       if (kind !== "cash_in" && (!manager || !managerOk(manager))) return no("manager approval required for cash-out movement");
       if (!(amount > 0)) return no("amount must be > 0");
       if (!reasonCode.trim()) return no("reason_code required");
-      tillCash += kind === "cash_in" ? amount : -amount;
+      tillCash.set(sessionId, (tillCash.get(sessionId) ?? 0) + (kind === "cash_in" ? amount : -amount));
       return ok(true as const);
     },
     closeTill: (sessionId, counts, reason) => {
@@ -1232,7 +1277,7 @@ export function createPreviewPosGateway(): PosGateway {
       if (!t || t.status !== "open") return no("open operator till session required");
       if (counts.length === 0) return no("denomination count required");
       const counted = roundMoney(counts.reduce((s, c) => s + c.denomination * c.quantity, 0));
-      const expected = roundMoney(tillCash);
+      const expected = roundMoney(tillCash.get(sessionId) ?? 0);
       const variance = roundMoney(counted - expected);
       if (Math.abs(variance) > 0.009 && !reason) return no("variance reason required");
       const pending = Math.abs(variance) > 0.009;
@@ -1255,15 +1300,33 @@ export function createPreviewPosGateway(): PosGateway {
     },
     listHandoverOperators: () =>
       ok([
-        { userId: "preview-operator", employeeCode: "EMP-0001", fullName: "Preview operator", roles: ["sales"] },
-        { userId: "op-2", employeeCode: "EMP-0002", fullName: "Farai Ncube", roles: ["sales"] },
+        {
+          userId: "preview-operator",
+          employeeCode: "EMP-0001",
+          fullName: "Preview operator",
+          roles: ["sales"],
+          isClockedIn: operatorClockedIn.get("preview-operator") ?? true,
+          hasLoggedIn: true,
+        },
+        {
+          userId: "op-2",
+          employeeCode: "EMP-0002",
+          fullName: "Farai Ncube",
+          roles: ["sales"],
+          isClockedIn: operatorClockedIn.get("op-2") ?? false,
+          hasLoggedIn: false,
+        },
       ]),
     handoverTill: (sessionId, newOperatorUserId, _notes, manager) => {
       if (!manager || !managerOk(manager)) return no("POS manager approval required");
       const t = tills.find((x) => x.id === sessionId);
       if (!t || t.status !== "open") return no("open till session required");
       if (newOperatorUserId === t.operatorUserId) return no("different operator required");
-      t.operatorUserId = newOperatorUserId;
+      const targets = t.drawerGroupId
+        ? tills.filter((x) => x.status === "open" && x.drawerGroupId === t.drawerGroupId && x.operatorUserId === t.operatorUserId)
+        : [t];
+      for (const row of targets) row.operatorUserId = newOperatorUserId;
+      operatorClockedIn.set(newOperatorUserId, true);
       return ok(true as const);
     },
     listTillSessions: (status) => ok(tills.filter((t) => !status || t.status === status)),

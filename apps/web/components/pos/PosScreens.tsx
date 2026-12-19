@@ -707,7 +707,7 @@ export function EpcScreen({ pos }: { pos: PosStore }) {
       for (let i = 0; i < parts.length && !cancelled; i += 4) {
         const batch = await Promise.all(parts.slice(i, i + 4).map(async (part) => {
           try {
-            const res = await pos.gateway.searchParts(part.oemPartNumber, vehicle);
+            const res = await pos.gateway.searchParts(part.oemPartNumber, vehicle, pos.till?.warehouseId ?? pos.setup.warehouseId);
             const live = res.ok ? res.data.find((p) => sameOem(p.oemPartNumber, part.oemPartNumber) && p.stockItemId && p.price && p.saleableQty != null && p.saleableQty > 0) : undefined;
             if (!live?.stockItemId || !pos.till?.warehouseId) return [part.oemPartNumber, null] as const;
             const availability = await pos.gateway.listStockAvailability(live.stockItemId);
