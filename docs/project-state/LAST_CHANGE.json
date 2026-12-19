@@ -1,16 +1,18 @@
 {
   "actor": "agy-tapiwa",
   "branch_at_record": "feat/android-management-delivery-parity",
-  "change_id": "8fedad553d92fcef131c",
+  "change_id": "44d3f5ceac981fba96be",
   "changed_files": [
-    "apps/android-management/feature/pos-domain/src/test/kotlin/co/zw/nissangtr/pos/domain/PosTillTest.kt"
+    "apps/android-management/feature/pos-data/src/main/java/co/zw/nissangtr/pos/data/RpcPosGateways.kt",
+    "apps/android-management/feature/pos-data/src/test/java/co/zw/nissangtr/pos/data/LiveEpcGatewayTest.kt",
+    "apps/android-management/feature/pos-ui/src/main/res/values/strings.xml"
   ],
-  "diff_sha256": "8fedad553d92fcef131c96ca6878249595c8325485c4190c2bfde187d07109d1",
+  "diff_sha256": "44d3f5ceac981fba96be664894c359d9310dba4c3aaaa0e1f94fd3ea282c60b1",
   "domains": [
     "management-android"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-19T21:51:52.859088+00:00",
+  "recorded_at_utc": "2026-12-19T21:59:55.194949+00:00",
   "schema_version": 2,
-  "source_parent": "8c1d2855f32c062e57205ea24b208d4305255f4a"
+  "source_parent": "9d7bcb43276d21e1cc0ab1507c97a850cfbd7be6"
 }

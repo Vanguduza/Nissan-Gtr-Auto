@@ -103,7 +103,7 @@ class RpcPosGateways(private val rpc: RpcClient) {
             val targetWh = warehouseId?.takeIf { it.isNotBlank() } ?: runCatching { shopWarehouseId(rpc) }.getOrNull()
             // Full catalogue first: the R2 fitment shard for this exact vehicle, joined to shop stock.
             // R2 not serving yet (or vehicle not in the published master): Supabase fitment rows below.
-            vehicle?.let { liveVehicleSearch(it, q, targetWh) }?.let { return@call it }
+            vehicle?.let { liveVehicleSearch(it, q, warehouseId?.takeIf { wh -> wh.isNotBlank() }) }?.let { return@call it }
             val hits = when {
                 vehicle != null -> rpc.searchCatalogForVehicle(vehicle.toRpc(), q).parts
                 q.length < 2 -> emptyList()
@@ -146,7 +146,7 @@ class RpcPosGateways(private val rpc: RpcClient) {
                     val oem = r.text("internal_catalog_ref") ?: name
                     val meta = hydrated[oem.trim().uppercase()]
                     CatalogPart(
-                        stockItemId = meta?.stockItemId ?: r.text("stock_item_id"),
+                        stockItemId = r.text("stock_item_id") ?: meta?.stockItemId,
                         oemPartNumber = oem,
                         name = meta?.description ?: name,
                         price = price?.let { p ->

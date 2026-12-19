@@ -585,18 +585,6 @@
     <!-- Card machine (ECR, Blueprint §10.7) -->
     <string name="pos_ct_machine">Card machine</string>
     <string name="pos_ct_title">Card machine</string>
-    <string name="pos_ct_zw_presets">Zimbabwe bank swipe machines</string>
-    <string name="pos_ct_zw_presets_hint">Add a standalone / Bluetooth ZimSwitch, Visa or Mastercard swipe terminal for this counter.</string>
-    <string name="pos_ct_swipe_title">Confirm swipe on %1$s</string>
-    <string name="pos_ct_swipe_hint">Swipe the customer\'s card on the paired bank machine, then enter the RRN or Auth Code from the approved slip.</string>
-    <string name="pos_ct_swipe_rrn">RRN</string>
-    <string name="pos_ct_swipe_auth">Auth code</string>
-    <string name="pos_ct_swipe_last4">Card last 4 (optional)</string>
-    <string name="pos_ct_swipe_confirm">Confirm approved swipe</string>
-    <string name="pos_epc_search_hint">Search model, chassis or engine</string>
-    <string name="pos_epc_all_regions">All regions</string>
-    <string name="pos_epc_all_years">All years</string>
-    <string name="pos_epc_root_make">Nissan</string>
     <string name="pos_ct_not_set">Choose this tablet\'s card machine in Settings.</string>
     <string name="pos_ct_app_missing">The card machine app is not installed on this tablet.</string>
     <string name="pos_ct_not_paired">An admin must pair this tablet with the card machine (Settings).</string>
