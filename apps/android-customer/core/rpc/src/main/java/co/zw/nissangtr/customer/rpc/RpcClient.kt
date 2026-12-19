@@ -119,6 +119,20 @@ interface RpcClient {
         qty: Double,
     ): String
 
+    suspend fun listPublicCollectionWarehouses(): List<CollectionWarehouse> = emptyList()
+
+    suspend fun listPublicItemCollectionStock(stockItemIds: List<String>): Map<String, Map<String, Double>> = emptyMap()
+
+    suspend fun setCustomerCartWarehouse(cartId: String, warehouseId: String): String = warehouseId
+
+    suspend fun setCustomerCartLineQty(lineId: String, qty: Double): String = lineId
+
+    suspend fun cancelCustomerCommerceOrder(orderId: String): String = "cancelled"
+
+    suspend fun listStorefrontHomeCarousel(limit: Int = 6): List<StorefrontCarouselSlide> = emptyList()
+
+    suspend fun listStorefrontHomeRails(limit: Int = 12): StorefrontHomeRails = StorefrontHomeRails()
+
     suspend fun checkoutCustomerCart(cartId: String): String
 
     /** Saves pay-on-delivery (or back to [DeliveryPaymentMethod.PREPAY]) on a dispatch cart. */

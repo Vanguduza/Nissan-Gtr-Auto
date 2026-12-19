@@ -579,12 +579,16 @@ fun PremiumProductCard(
                     Spacer(Modifier.height(6.dp))
                     Button(
                         onClick = onAddToCart,
-                        colors = ButtonDefaults.buttonColors(containerColor = GtrPremiumColors.Red),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = GtrPremiumColors.SurfaceSoft,
+                            contentColor = GtrPremiumColors.TextPrimary,
+                        ),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, GtrPremiumColors.Border),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth().height(38.dp),
                         contentPadding = PaddingValues(horizontal = 6.dp),
                     ) {
-                        Text("Add to Cart", color = Color.White)
+                        Text("Add to Cart", color = GtrPremiumColors.TextPrimary, fontWeight = FontWeight.Medium)
                     }
                 }
             }

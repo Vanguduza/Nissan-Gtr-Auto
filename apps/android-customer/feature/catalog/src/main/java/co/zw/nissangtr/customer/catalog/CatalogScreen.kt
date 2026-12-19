@@ -156,6 +156,8 @@ fun CatalogScreen(
                         onConfirmCascade = viewModel::confirmCascadeVehicle,
                         onConfirmVin = viewModel::confirmVinVehicle,
                         onClearVehicle = viewModel::clearSelectedVehicle,
+                        onSeeAllModels = viewModel::openModelsDirectory,
+                        onSelectModel = viewModel::selectModelFromDirectory,
                     )
                 } else PremiumCatalogHome(
                     state = state,
@@ -174,6 +176,8 @@ fun CatalogScreen(
                     onConfirmVin = viewModel::confirmVinVehicle,
                     onClearVehicle = viewModel::clearSelectedVehicle,
                     onTrackOrder = onTrackOrder,
+                    onSeeAllModels = viewModel::openModelsDirectory,
+                    onSelectModel = viewModel::selectModelFromDirectory,
                 )
                 CatalogLanding.Shop -> PremiumShopBrowse(
                     state = state,
@@ -191,6 +195,11 @@ fun CatalogScreen(
             CatalogScreenRoute.Categories -> CategoriesGridScreen(
                 onBack = viewModel::navigateHome,
                 onCategoryClick = viewModel::openCategoryBrowse,
+            )
+            CatalogScreenRoute.Models -> AllModelsScreen(
+                vehicleRows = state.vehicleRows,
+                onBack = viewModel::navigateHome,
+                onSelectModel = viewModel::selectModelFromDirectory,
             )
             CatalogScreenRoute.CategoryBrowse -> CategoryPlpScreen(
                 title = state.categoryBrowseTitle ?: state.activeCategory ?: "Parts",

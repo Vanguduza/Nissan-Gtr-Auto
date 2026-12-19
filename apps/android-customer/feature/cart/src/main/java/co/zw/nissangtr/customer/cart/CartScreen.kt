@@ -2,6 +2,7 @@ package co.zw.nissangtr.customer.cart
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,11 +21,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import co.zw.nissangtr.customer.rpc.CartLineSummary
 import co.zw.nissangtr.customer.rpc.CatalogProduct
+import co.zw.nissangtr.customer.rpc.CollectionWarehouse
 import co.zw.nissangtr.customer.rpc.CurrencyCode
 import co.zw.nissangtr.customer.rpc.DeliveryPaymentMethod
 import co.zw.nissangtr.customer.rpc.FulfillmentMode
@@ -56,6 +62,7 @@ import co.zw.nissangtr.customer.visual.PremiumMessageBanner
 import co.zw.nissangtr.customer.visual.PremiumMessageKind
 import co.zw.nissangtr.customer.visual.PremiumPrimaryButton
 import co.zw.nissangtr.customer.visual.PremiumScreenHeader
+import co.zw.nissangtr.customer.visual.PremiumSecondaryButton
 import co.zw.nissangtr.customer.visual.PremiumSectionHeader
 import co.zw.nissangtr.customer.visual.R
 import co.zw.nissangtr.ui.shop.ShopGtrPayMethod
@@ -76,6 +83,7 @@ fun CartScreen(
     onPay: (invoiceId: String) -> Unit,
     onManageAddresses: (() -> Unit)? = null,
     onManageOrders: (() -> Unit)? = null,
+    onCartChanged: () -> Unit = {},
     refreshKey: Int = 0,
     modifier: Modifier = Modifier,
     viewModel: CartViewModel = viewModel(
@@ -87,6 +95,7 @@ fun CartScreen(
     val cart = state.cart
     val lines = cart?.lines.orEmpty()
     val hasLines = lines.isNotEmpty()
+    val totalUnits = lines.filterNot { it.isCoreDeposit }.sumOf { it.qty.toInt().coerceAtLeast(1) }
     var payMethod by remember { mutableStateOf(ShopGtrPayMethod.Paynow) }
     val productByLine = remember { mutableStateMapOf<String, CatalogProduct?>() }
 
@@ -108,7 +117,7 @@ fun CartScreen(
     ) {
         PremiumScreenHeader(
             title = "Your Cart",
-            subtitle = if (hasLines) "${lines.size} item(s)" else null,
+            subtitle = if (hasLines) "$totalUnits item(s)" else null,
             onBack = onBack,
             trailing = {
                 if (onManageOrders != null) {
@@ -150,10 +159,31 @@ fun CartScreen(
             contentPadding = PaddingValues(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (cart?.checkoutOrderId != null) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PremiumMessageBanner(
+                            "This cart has an active checkout reservation. Cancel it before changing items.",
+                            PremiumMessageKind.Info,
+                        )
+                        PremiumSecondaryButton(
+                            text = if (state.busy) "Cancelling…" else "Cancel reservation",
+                            onClick = { viewModel.cancelCheckoutReservation(onCartChanged) },
+                            enabled = !state.busy,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+
             items(lines, key = { it.id }) { line ->
                 PremiumCartLine(
                     line = line,
                     product = productByLine[line.id],
+                    busy = state.busy,
+                    onRemove = { viewModel.removeLine(line, onCartChanged) },
+                    onDecrement = { viewModel.updateLineQty(line, line.qty - 1.0, onCartChanged) },
+                    onIncrement = { viewModel.updateLineQty(line, line.qty + 1.0, onCartChanged) },
                 )
             }
 
@@ -178,6 +208,38 @@ fun CartScreen(
                         onClick = { viewModel.onFulfillmentChange(FulfillmentMode.DISPATCH) },
                         modifier = Modifier.weight(1f),
                     )
+                }
+            }
+
+            if (state.fulfillmentMode == FulfillmentMode.IMMEDIATE && state.warehouses.size > 1) {
+                item {
+                    val productLines = lines.filterNot { it.isCoreDeposit }
+                    Spacer(Modifier.height(10.dp))
+                    PremiumSectionHeader(title = "Collection point")
+                    Spacer(Modifier.height(6.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        state.warehouses.forEach { wh ->
+                            val selected = state.selectedWarehouseId == wh.id
+                            val inStockCount = if (productLines.isEmpty()) 0 else productLines.count { line ->
+                                val available = state.stockByItemWarehouse[line.stockItemId]?.get(wh.id) ?: 0.0
+                                available >= line.qty
+                            }
+                            val availability = when {
+                                productLines.isEmpty() || state.stockByItemWarehouse.isEmpty() -> null
+                                inStockCount == productLines.size -> "All items in stock"
+                                inStockCount == 0 -> "Out of stock here"
+                                else -> "$inStockCount/${productLines.size} items in stock"
+                            }
+                            CollectionPointCard(
+                                warehouse = wh,
+                                availabilityLabel = availability,
+                                allInStock = productLines.isNotEmpty() && state.stockByItemWarehouse.isNotEmpty() && inStockCount == productLines.size,
+                                selected = selected,
+                                enabled = !state.busy,
+                                onClick = { viewModel.selectCollectionWarehouse(wh.id) },
+                            )
+                        }
+                    }
                 }
             }
 
@@ -335,7 +397,7 @@ fun CartScreen(
                     ) {
                         Text("Total", color = GtrPremiumColors.TextSecondary)
                         Text(
-                            "${cart?.currency?.rpcValue ?: "USD"} · ${lines.size} item(s)",
+                            "${cart?.currency?.rpcValue ?: "USD"} · $totalUnits item(s)",
                             color = GtrPremiumColors.TextPrimary,
                             fontWeight = FontWeight.Bold,
                         )
@@ -376,6 +438,10 @@ fun CartScreen(
 private fun PremiumCartLine(
     line: CartLineSummary,
     product: CatalogProduct?,
+    busy: Boolean,
+    onRemove: () -> Unit,
+    onDecrement: () -> Unit,
+    onIncrement: () -> Unit,
 ) {
     Card(
         colors = CardDefaults.cardColors(containerColor = GtrPremiumColors.SurfaceRaised),
@@ -401,18 +467,13 @@ private fun PremiumCartLine(
                     placeholderLabel = null,
                 )
             }
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     product?.name ?: if (line.isCoreDeposit) "Refundable core deposit" else "Part in your cart",
                     color = GtrPremiumColors.TextPrimary,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    "Qty ${line.qty}",
-                    color = GtrPremiumColors.TextSecondary,
-                    style = MaterialTheme.typography.bodySmall,
                 )
                 line.unitPriceUsd?.let {
                     Text(
@@ -421,10 +482,144 @@ private fun PremiumCartLine(
                         fontWeight = FontWeight.Bold,
                     )
                 }
+                if (line.isCoreDeposit) {
+                    Text(
+                        "Qty ${formatCartQty(line.qty)}",
+                        color = GtrPremiumColors.TextSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        IconButton(
+                            onClick = onRemove,
+                            enabled = !busy,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .background(GtrPremiumColors.SurfaceSoft, RoundedCornerShape(8.dp)),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.DeleteOutline,
+                                contentDescription = "Remove item",
+                                tint = if (!busy) GtrPremiumColors.TextSecondary else GtrPremiumColors.TextSecondary.copy(alpha = 0.4f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .background(GtrPremiumColors.SurfaceSoft, RoundedCornerShape(8.dp))
+                                .border(1.dp, GtrPremiumColors.Border, RoundedCornerShape(8.dp)),
+                        ) {
+                            IconButton(
+                                onClick = onDecrement,
+                                enabled = !busy,
+                                modifier = Modifier.size(34.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Remove,
+                                    contentDescription = "Decrease quantity",
+                                    tint = if (!busy) GtrPremiumColors.TextPrimary else GtrPremiumColors.TextSecondary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                            Text(
+                                formatCartQty(line.qty),
+                                color = GtrPremiumColors.TextPrimary,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp),
+                            )
+                            IconButton(
+                                onClick = onIncrement,
+                                enabled = !busy,
+                                modifier = Modifier.size(34.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Add,
+                                    contentDescription = "Increase quantity",
+                                    tint = if (!busy) GtrPremiumColors.TextPrimary else GtrPremiumColors.TextSecondary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 }
+
+@Composable
+private fun CollectionPointCard(
+    warehouse: CollectionWarehouse,
+    availabilityLabel: String?,
+    allInStock: Boolean,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = GtrPremiumColors.SurfaceRaised),
+        border = BorderStroke(
+            if (selected) 2.dp else 1.dp,
+            if (selected) GtrPremiumColors.Red else GtrPremiumColors.Border,
+        ),
+        shape = RoundedCornerShape(12.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    warehouse.name,
+                    color = GtrPremiumColors.TextPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                warehouse.collectionPoint?.takeIf { it.isNotBlank() }?.let { point ->
+                    Text(
+                        point,
+                        color = GtrPremiumColors.TextSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                availabilityLabel?.let { label ->
+                    Text(
+                        label,
+                        color = if (allInStock) GtrPremiumColors.TextPrimary else GtrPremiumColors.RedBright,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
+            if (selected) {
+                Box(
+                    Modifier
+                        .size(22.dp)
+                        .background(GtrPremiumColors.Red, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = "Selected",
+                        tint = androidx.compose.ui.graphics.Color.White,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun formatCartQty(qty: Double): String =
+    if (qty % 1.0 == 0.0) qty.toInt().toString() else qty.toString()
 
 @Composable
 private fun FulfillmentCard(

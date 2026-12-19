@@ -15,8 +15,10 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
@@ -40,7 +42,7 @@ internal object CatalogRpcLive {
         @SerialName("sort_order") val sortOrder: Int = 0,
     )
 
-    private suspend fun loadPrimaryImagePathByItem(
+    internal suspend fun loadPrimaryImagePathByItem(
         client: SupabaseClient,
         stockItemIds: List<String>,
     ): Map<String, String> {
@@ -56,7 +58,8 @@ internal object CatalogRpcLive {
 
         return buildMap {
             for (row in rows) {
-                val path = row.storagePath.trim().trimStart('/')
+                val raw = row.storagePath.trim()
+                val path = if (raw.startsWith("https://", true) || raw.startsWith("http://", true)) raw else raw.trimStart('/')
                 if (path.isNotEmpty() && !containsKey(row.stockItemId)) {
                     put(row.stockItemId, path)
                 }
@@ -475,7 +478,131 @@ internal object CatalogRpcLive {
             .distinct()
     }
 
-    private suspend fun resolveMainWarehouseId(client: SupabaseClient): String {
+    internal suspend fun listPublicCollectionWarehouses(client: SupabaseClient): List<CollectionWarehouse> {
+        val raw = runCatching {
+            client.postgrest.rpc(RpcNames.LIST_PUBLIC_COLLECTION_WAREHOUSES, buildJsonObject {})
+                .decodeAs<JsonElement>()
+        }.getOrNull()
+        val arr = raw as? JsonArray ?: return emptyList()
+        return arr.mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            val id = o["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val code = o["code"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val name = o["name"]?.jsonPrimitive?.contentOrNull.orEmpty().ifBlank { code }
+            val isRemote = o["is_remote"]?.jsonPrimitive?.booleanOrNull == true
+            val point = o["collection_point"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: name
+            CollectionWarehouse(id = id, code = code, name = name, isRemote = isRemote, collectionPoint = point)
+        }.sortedWith(
+            compareBy<CollectionWarehouse> {
+                when {
+                    !it.isRemote && it.code.equals("MAIN", ignoreCase = true) -> 0
+                    !it.isRemote -> 1
+                    else -> 2
+                }
+            }.thenBy { it.code },
+        )
+    }
+
+    private fun applyDiscount(listUsd: Double?, kind: String?, value: Double?): Double? {
+        if (listUsd == null) return null
+        val v = value ?: return listUsd
+        return when (kind?.lowercase()) {
+            "percent" -> (listUsd * (1.0 - (v / 100.0).coerceIn(0.0, 1.0))).coerceAtLeast(0.0)
+            "amount" -> (listUsd - v).coerceAtLeast(0.0)
+            else -> listUsd
+        }
+    }
+
+    suspend fun listStorefrontHomeRails(client: SupabaseClient, limit: Int = 12): StorefrontHomeRails {
+        val raw = client.postgrest.rpc(
+            RpcNames.LIST_STOREFRONT_HOME_RAILS,
+            buildJsonObject { put("p_limit", limit.coerceIn(1, 24)) },
+        ).decodeAs<JsonElement>()
+        val rows = (raw as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+        if (rows.isEmpty()) return StorefrontHomeRails()
+        val ids = rows.mapNotNull { it["stock_item_id"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank) }.distinct()
+        val imageByItem = runCatching { loadPrimaryImagePathByItem(client, ids) }.getOrDefault(emptyMap())
+        val featured = mutableListOf<CatalogListItem>()
+        val movers = mutableListOf<CatalogListItem>()
+        val newest = mutableListOf<CatalogListItem>()
+        for (o in rows) {
+            val rail = o["rail"]?.jsonPrimitive?.contentOrNull?.lowercase() ?: continue
+            val oem = o["oem_part_number"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            val stockId = o["stock_item_id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            if (oem.isEmpty()) continue
+            val title = o["catalog_title"]?.jsonPrimitive?.contentOrNull?.trim()
+            val currency = o["currency"]?.jsonPrimitive?.contentOrNull?.uppercase()
+            val unitPrice = o["unit_price"]?.jsonPrimitive?.doubleOrNull
+            val listUsd = if (currency == "ZIG") null else unitPrice
+            val discountKind = o["discount_kind"]?.jsonPrimitive?.contentOrNull
+            val discountVal = o["discount_value"]?.jsonPrimitive?.doubleOrNull
+            val qty = o["qty_saleable"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+            val reorder = o["reorder_point"]?.jsonPrimitive?.doubleOrNull
+            val item = CatalogListItem(
+                stockItemId = stockId.ifEmpty { oem },
+                oem = oem,
+                name = if (!title.isNullOrEmpty() && !title.equals(oem, ignoreCase = true)) title else "Nissan part",
+                stock = stockStateFromQty(qty, reorder),
+                usd = applyDiscount(listUsd, discountKind, discountVal),
+                category = null,
+                imagePath = if (stockId.isNotEmpty()) imageByItem[stockId] else null,
+            )
+            when (rail) {
+                "featured" -> featured += item
+                "movers" -> movers += item
+                "newest" -> newest += item
+            }
+        }
+        return StorefrontHomeRails(featured = featured, movers = movers, newest = newest)
+    }
+
+    suspend fun listStorefrontHomeCarousel(client: SupabaseClient, limit: Int = 6): List<StorefrontCarouselSlide> {
+        val raw = client.postgrest.rpc(
+            RpcNames.LIST_STOREFRONT_HOME_CAROUSEL,
+            buildJsonObject { put("p_limit", limit.coerceIn(1, 12)) },
+        ).decodeAs<JsonElement>()
+        val rows = (raw as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+        if (rows.isEmpty()) return emptyList()
+        val ids = rows.mapNotNull { it["stock_item_id"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank) }.distinct()
+        val oemById = runCatching {
+            if (ids.isEmpty()) emptyMap()
+            else client.from("stock_items")
+                .select(Columns.list("id", "oem_part_number")) { filter { isIn("id", ids) } }
+                .decodeList<StockItemOemLookupRow>()
+                .associate { it.id to it.oemPartNumber }
+        }.getOrDefault(emptyMap())
+        val imageByItem = runCatching { loadPrimaryImagePathByItem(client, ids) }.getOrDefault(emptyMap())
+        return rows.mapNotNull { o ->
+            val id = o["stock_item_id"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf(String::isNotEmpty) ?: return@mapNotNull null
+            val currency = o["currency"]?.jsonPrimitive?.contentOrNull?.uppercase()
+            val unitPrice = o["unit_price"]?.jsonPrimitive?.doubleOrNull
+            val listUsd = if (currency == "ZIG") null else unitPrice
+            val discountKind = o["discount_kind"]?.jsonPrimitive?.contentOrNull
+            val discountVal = o["discount_value"]?.jsonPrimitive?.doubleOrNull
+            val discountDesc = o["discount_description"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank)
+            val qty = o["qty_saleable"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+            val img = o["image_path"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf(String::isNotEmpty) ?: imageByItem[id]
+            StorefrontCarouselSlide(
+                stockItemId = id,
+                oem = oemById[id],
+                name = o["title"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty().ifEmpty { "Nissan part" },
+                caption = o["caption"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf(String::isNotEmpty),
+                imagePath = img,
+                usd = applyDiscount(listUsd, discountKind, discountVal),
+                stock = stockStateFromQty(qty, null),
+                discountDescription = discountDesc,
+            )
+        }
+    }
+
+    internal suspend fun resolveMainWarehouseId(client: SupabaseClient): String {
+        val collection = listPublicCollectionWarehouses(client)
+        if (collection.isNotEmpty()) {
+            val preferred = collection.firstOrNull { !it.isRemote && it.code.equals("MAIN", ignoreCase = true) }
+                ?: collection.firstOrNull { !it.isRemote }
+                ?: collection.first()
+            return preferred.id
+        }
         val main = client.from("warehouses")
             .select(Columns.list("id")) {
                 filter {
@@ -566,6 +693,12 @@ private data class CustomerVehicleStockRpcRow(
     val name: String,
     @SerialName("fitment_evidence") val fitmentEvidence: String,
     @SerialName("catalog_release_id") val catalogReleaseId: String? = null,
+)
+
+@Serializable
+private data class StockItemOemLookupRow(
+    val id: String,
+    @SerialName("oem_part_number") val oemPartNumber: String,
 )
 
 @Serializable

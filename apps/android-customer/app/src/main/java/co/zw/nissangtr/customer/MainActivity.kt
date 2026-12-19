@@ -154,7 +154,7 @@ private enum class ProfileDest(val title: String, val subtitle: String) {
     Kits("Service kits", "Bundles"),
     Addresses("Addresses", "Delivery · map pick"),
     Compare("Compare", "Attribute matrix"),
-    Pay("Pay", "ContiPay · Paynow · EcoCash"),
+    Pay("Pay", "Paynow"),
     Chat("Live chat", "Counter support"),
     Track("Live delivery", "Last point · ETA only"),
     Notifications("Notifications", "Inbox"),
@@ -623,6 +623,7 @@ private fun CustomerApp(
                 },
                 onManageAddresses = { openAccount(ProfileDest.Addresses) },
                 onManageOrders = { overlay = ShellOverlay.Orders },
+                onCartChanged = ::refreshCartBadge,
             )
         }
         ShellOverlay.Pay -> {

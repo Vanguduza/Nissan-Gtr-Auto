@@ -24,8 +24,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import co.zw.nissangtr.customer.rpc.InvoiceSummary
 import co.zw.nissangtr.customer.rpc.CustomerCaseKind
+import co.zw.nissangtr.customer.rpc.CustomerOrder
+import co.zw.nissangtr.customer.rpc.FulfillmentMode
+import co.zw.nissangtr.customer.rpc.InvoiceSummary
 import co.zw.nissangtr.customer.rpc.RpcClient
 import co.zw.nissangtr.customer.visual.GtrPremiumColors
 import co.zw.nissangtr.customer.visual.PremiumEmptyState
@@ -103,9 +105,18 @@ fun OrdersScreen(
                             }
 
                             PremiumOrderTimeline(
-                                labels = listOf("Placed", "Preparing", "Ready / dispatched", "Delivered"),
-                                activeIndex = statusIndex(order.status),
+                                labels = orderStageLabels(order),
+                                activeIndex = orderStageIndex(order),
                             )
+
+                            if (canCancelUnpaidOrder(order)) {
+                                PremiumSecondaryButton(
+                                    text = if (state.busy) "Cancelling…" else "Cancel unpaid order",
+                                    onClick = { viewModel.cancelUnpaidOrder(order.invoiceId) },
+                                    enabled = !state.busy,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
 
                             state.deliveryCode?.let { c ->
                                 DeliveryCodeCard(c.code)
@@ -248,12 +259,40 @@ private fun statusTone(status: String): PremiumStatusTone {
     }
 }
 
-private fun statusIndex(status: String): Int {
-    val s = status.lowercase()
+private fun orderStageLabels(order: CustomerOrder): List<String> =
+    when (order.fulfillmentMode) {
+        FulfillmentMode.IMMEDIATE -> listOf(
+            "Order received",
+            "Picked",
+            "Ready for counter pickup",
+            "Collected",
+        )
+        FulfillmentMode.DISPATCH -> listOf(
+            "Order received",
+            "Picked",
+            "Out for delivery",
+            "Delivered",
+        )
+    }
+
+private fun orderStageIndex(order: CustomerOrder): Int {
+    val status = order.status.lowercase()
+    val pickStatus = order.pickListStatus.orEmpty().lowercase()
+    val noteStatus = order.deliveryNoteStatus.orEmpty().lowercase()
     return when {
-        "deliver" in s || "complete" in s -> 3
-        "dispatch" in s || "ready" in s -> 2
-        "process" in s || "prepar" in s -> 1
+        "deliver" in status || "collect" in status || "complete" in status -> 3
+        order.activeDeliveryJobId != null ||
+            "dispatch" in status ||
+            "ready" in status ||
+            noteStatus in setOf("submitted", "dispatched", "ready", "ready_for_pickup") -> 2
+        "process" in status ||
+            "prepar" in status ||
+            "pick" in status ||
+            pickStatus in setOf("picked", "completed", "in_progress", "packed") -> 1
         else -> 0
     }
 }
+
+private fun canCancelUnpaidOrder(order: CustomerOrder): Boolean =
+    order.status.lowercase() in setOf("awaiting_payment", "payment_pending", "payment_failed") &&
+        order.amountPaid <= 0.0

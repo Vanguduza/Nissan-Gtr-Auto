@@ -8,6 +8,8 @@ import co.zw.nissangtr.customer.rpc.GarageVehicle
 import co.zw.nissangtr.customer.rpc.RpcClient
 import co.zw.nissangtr.customer.rpc.SearchCatalogResponse
 import co.zw.nissangtr.customer.rpc.SearchMode
+import co.zw.nissangtr.customer.rpc.StorefrontCarouselSlide
+import co.zw.nissangtr.customer.rpc.StorefrontHomeRails
 import co.zw.nissangtr.customer.rpc.SupabaseRpcClient
 import co.zw.nissangtr.customer.rpc.VehicleMasterRow
 
@@ -74,4 +76,10 @@ class CatalogRepositoryImpl(
         oem: String?,
     ): co.zw.nissangtr.customer.rpc.ProductReviewStats? =
         rpc.getProductReviewStats(stockItemId = stockItemId, oem = oem)
+
+    override suspend fun listHomeCarousel(limit: Int): List<StorefrontCarouselSlide> =
+        rpc.listStorefrontHomeCarousel(limit)
+
+    override suspend fun listHomeRails(limit: Int): StorefrontHomeRails =
+        rpc.listStorefrontHomeRails(limit)
 }

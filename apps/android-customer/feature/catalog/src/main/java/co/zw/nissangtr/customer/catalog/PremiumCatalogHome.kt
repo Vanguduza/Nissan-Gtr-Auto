@@ -59,6 +59,8 @@ fun PremiumCatalogHome(
     onTrackOrder: () -> Unit,
     modifier: Modifier = Modifier,
     startVehicleSheetOpen: Boolean = false,
+    onSeeAllModels: () -> Unit = {},
+    onSelectModel: (String) -> Unit = {},
 ) {
     var vehicleSheetOpen by remember { mutableStateOf(startVehicleSheetOpen) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -76,8 +78,9 @@ fun PremiumCatalogHome(
         }
     }
 
-    val popular = state.browseItems.take(8)
-    val newest = state.browseItems.drop(8).take(8).ifEmpty { state.browseItems.take(8) }
+    val popular = state.popularItems.ifEmpty { state.browseItems.take(8) }
+    val newest = state.newestItems.ifEmpty { state.browseItems.drop(8).take(8).ifEmpty { state.browseItems.take(8) } }
+    val shopModels = remember(state.vehicleRows) { buildShopByModels(state.vehicleRows, excludeGtr = true).take(12) }
     val vehicleName = state.selectedFitment
         ?.model
         ?.removePrefix("Nissan ")
@@ -106,6 +109,23 @@ fun PremiumCatalogHome(
             },
             modifier = Modifier.padding(horizontal = 16.dp),
         )
+
+        if (state.carouselSlides.isNotEmpty()) {
+            Spacer(Modifier.height(18.dp))
+            StorefrontCarouselRail(
+                slides = state.carouselSlides,
+                onOpenSlide = { slide -> slide.oem?.let(onOpenProduct) },
+            )
+        }
+
+        if (shopModels.isNotEmpty()) {
+            Spacer(Modifier.height(22.dp))
+            ShopByModelRail(
+                models = shopModels,
+                onSelectModel = onSelectModel,
+                onSeeAllModels = onSeeAllModels,
+            )
+        }
 
         Spacer(Modifier.height(22.dp))
         PremiumSectionHeader(

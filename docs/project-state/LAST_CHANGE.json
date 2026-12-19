@@ -1,17 +1,41 @@
 {
   "actor": "agy-tapiwa",
-  "branch_at_record": "feat/android-management-delivery-parity",
-  "change_id": "f07526ba733d7729ed8c",
+  "branch_at_record": "feat/android-customer-parity",
+  "change_id": "84e7e1a89a539da0f17f",
   "changed_files": [
-    "apps/android-management/feature/pos-ui/src/main/java/co/zw/nissangtr/pos/ui/sale/PosCardTerminal.kt",
-    "apps/android-management/feature/pos-ui/src/main/java/co/zw/nissangtr/pos/ui/sale/PosReservedPayment.kt"
+    "apps/android-customer/app/src/main/java/co/zw/nissangtr/customer/MainActivity.kt",
+    "apps/android-customer/core/rpc/src/main/java/co/zw/nissangtr/customer/rpc/CatalogModels.kt",
+    "apps/android-customer/core/rpc/src/main/java/co/zw/nissangtr/customer/rpc/CatalogR2Live.kt",
+    "apps/android-customer/core/rpc/src/main/java/co/zw/nissangtr/customer/rpc/CatalogRpcLive.kt",
+    "apps/android-customer/core/rpc/src/main/java/co/zw/nissangtr/customer/rpc/FakeRpcClient.kt",
+    "apps/android-customer/core/rpc/src/main/java/co/zw/nissangtr/customer/rpc/RpcClient.kt",
+    "apps/android-customer/core/rpc/src/main/java/co/zw/nissangtr/customer/rpc/RpcModels.kt",
+    "apps/android-customer/core/rpc/src/main/java/co/zw/nissangtr/customer/rpc/RpcNames.kt",
+    "apps/android-customer/core/rpc/src/main/java/co/zw/nissangtr/customer/rpc/SupabaseRpcClient.kt",
+    "apps/android-customer/core/rpc/src/test/java/co/zw/nissangtr/customer/rpc/CustomerParityRpcTest.kt",
+    "apps/android-customer/core/visual/src/main/java/co/zw/nissangtr/customer/visual/PremiumComponents.kt",
+    "apps/android-customer/core/visual/src/main/java/co/zw/nissangtr/customer/visual/VehicleArtworkUrl.kt",
+    "apps/android-customer/core/visual/src/test/java/co/zw/nissangtr/customer/visual/ProductImageStorageTest.kt",
+    "apps/android-customer/feature/cart/src/main/java/co/zw/nissangtr/customer/cart/CartScreen.kt",
+    "apps/android-customer/feature/cart/src/main/java/co/zw/nissangtr/customer/cart/CartViewModel.kt",
+    "apps/android-customer/feature/catalog/src/main/java/co/zw/nissangtr/customer/catalog/AllModelsScreen.kt",
+    "apps/android-customer/feature/catalog/src/main/java/co/zw/nissangtr/customer/catalog/CatalogScreen.kt",
+    "apps/android-customer/feature/catalog/src/main/java/co/zw/nissangtr/customer/catalog/CatalogViewModel.kt",
+    "apps/android-customer/feature/catalog/src/main/java/co/zw/nissangtr/customer/catalog/ExpressCatalogHome.kt",
+    "apps/android-customer/feature/catalog/src/main/java/co/zw/nissangtr/customer/catalog/PremiumCatalogHome.kt",
+    "apps/android-customer/feature/catalog/src/main/java/co/zw/nissangtr/customer/catalog/data/CatalogRepositoryImpl.kt",
+    "apps/android-customer/feature/catalog/src/main/java/co/zw/nissangtr/customer/catalog/domain/CatalogRepository.kt",
+    "apps/android-customer/feature/catalog/src/main/java/co/zw/nissangtr/customer/catalog/domain/usecase/CatalogUseCases.kt",
+    "apps/android-customer/feature/orders/src/main/java/co/zw/nissangtr/customer/orders/OrdersScreen.kt",
+    "apps/android-customer/feature/orders/src/main/java/co/zw/nissangtr/customer/orders/OrdersViewModel.kt",
+    "apps/android-customer/feature/pay/src/main/java/co/zw/nissangtr/customer/pay/PayIntentScreen.kt"
   ],
-  "diff_sha256": "f07526ba733d7729ed8cc7f4de114ab3490c93e944315be062858b0fd065fda1",
+  "diff_sha256": "84e7e1a89a539da0f17fccef0769004dd3500ea6e2d196e2c23a7b5af61fff4e",
   "domains": [
-    "management-android"
+    "customer-android"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-19T22:06:49.563456+00:00",
+  "recorded_at_utc": "2026-12-19T22:26:04.011606+00:00",
   "schema_version": 2,
-  "source_parent": "2e433d44948427774bc135131b6be07ce0aa146f"
+  "source_parent": "f46d77565d5d58a94d740b6c51d0420ab9e089c0"
 }

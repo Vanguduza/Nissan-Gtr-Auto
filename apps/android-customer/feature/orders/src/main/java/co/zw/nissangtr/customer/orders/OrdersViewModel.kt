@@ -77,6 +77,30 @@ class OrdersViewModel(
         }
     }
 
+    fun cancelUnpaidOrder(orderId: String) {
+        if (_state.value.busy) return
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, error = null, message = null) }
+            try {
+                rpc.cancelCustomerCommerceOrder(orderId)
+                val list = runCatching { rpc.listOwnInvoices() }.getOrDefault(_state.value.invoices)
+                val updatedSelected = runCatching { rpc.getCustomerOrder(orderId) }.getOrNull()
+                    ?: _state.value.selected?.takeIf { it.invoiceId == orderId }?.copy(status = "cancelled")
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        invoices = list,
+                        selected = updatedSelected,
+                        deliveryCode = if (updatedSelected?.status?.lowercase() == "cancelled") null else it.deliveryCode,
+                        message = "Unpaid order cancelled.",
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(busy = false, error = e.message ?: "cancel order failed") }
+            }
+        }
+    }
+
     fun loadCases(kind: CustomerCaseKind, more: Boolean = false) {
         val actor = rpc.currentUserId()
         val previous = _state.value

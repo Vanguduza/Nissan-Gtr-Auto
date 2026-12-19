@@ -7,6 +7,8 @@ import co.zw.nissangtr.customer.rpc.CatalogProduct
 import co.zw.nissangtr.customer.rpc.GarageVehicle
 import co.zw.nissangtr.customer.rpc.SearchCatalogResponse
 import co.zw.nissangtr.customer.rpc.SearchMode
+import co.zw.nissangtr.customer.rpc.StorefrontCarouselSlide
+import co.zw.nissangtr.customer.rpc.StorefrontHomeRails
 import co.zw.nissangtr.customer.rpc.VehicleMasterRow
 
 /** One use case per customer catalog action. */
@@ -86,6 +88,14 @@ class GetReviewStatsUseCase(private val repository: CatalogRepository) {
     suspend operator fun invoke(stockItemId: String?, oem: String?) = repository.getReviewStats(stockItemId, oem)
 }
 
+class ListHomeCarouselUseCase(private val repository: CatalogRepository) {
+    suspend operator fun invoke(limit: Int = 6): List<StorefrontCarouselSlide> = repository.listHomeCarousel(limit)
+}
+
+class ListHomeRailsUseCase(private val repository: CatalogRepository) {
+    suspend operator fun invoke(limit: Int = 12): StorefrontHomeRails = repository.listHomeRails(limit)
+}
+
 /** Honest placeholder until an active-deals endpoint exists. */
 class GetActiveDealsUseCase {
     suspend operator fun invoke(): List<DealTile> = emptyList()
@@ -103,6 +113,8 @@ class CatalogUseCases(
     val listCatalogForVehicle: ListCatalogForVehicleUseCase,
     val getActiveDeals: GetActiveDealsUseCase,
     val reviewStats: GetReviewStatsUseCase,
+    val listHomeCarousel: ListHomeCarouselUseCase,
+    val listHomeRails: ListHomeRailsUseCase,
 ) {
     companion object {
         fun from(repository: CatalogRepository): CatalogUseCases = CatalogUseCases(
@@ -117,6 +129,8 @@ class CatalogUseCases(
             listCatalogForVehicle = ListCatalogForVehicleUseCase(repository),
             getActiveDeals = GetActiveDealsUseCase(),
             reviewStats = GetReviewStatsUseCase(repository),
+            listHomeCarousel = ListHomeCarouselUseCase(repository),
+            listHomeRails = ListHomeRailsUseCase(repository),
         )
     }
 }

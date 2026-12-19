@@ -200,6 +200,7 @@ class FakeRpcClient : RpcClient {
         const val SEED_STARTER_ID = "00000000-0000-4000-8000-0000000000a3"
         const val SEED_CORE_DEPOSIT_ID = "00000000-0000-4000-8000-0000000000a4"
         const val SEED_WAREHOUSE_ID = "00000000-0000-4000-8000-0000000000w1"
+        const val SEED_REMOTE_WAREHOUSE_ID = "00000000-0000-4000-8000-0000000000w2"
         /** Fake ZiG per 1 USD — mirrors a typical staff-posted daily rate. */
         const val SEED_ZIG_RATE = 26.5
         const val SEED_UOM_ID = "00000000-0000-4000-8000-0000000000u1"
@@ -482,6 +483,74 @@ class FakeRpcClient : RpcClient {
 
     override suspend fun resolveMainWarehouseId(): String = SEED_WAREHOUSE_ID
 
+    override suspend fun listPublicCollectionWarehouses(): List<CollectionWarehouse> = listOf(
+        CollectionWarehouse(
+            id = SEED_WAREHOUSE_ID,
+            code = "MAIN",
+            name = "Shop Stock",
+            isRemote = false,
+            collectionPoint = "Shop counter (main store)",
+        ),
+        CollectionWarehouse(
+            id = SEED_REMOTE_WAREHOUSE_ID,
+            code = "WH2",
+            name = "Warehouse 2 (Remote)",
+            isRemote = true,
+            collectionPoint = "Warehouse 2 (Remote collection point)",
+        ),
+    )
+
+    override suspend fun listPublicItemCollectionStock(stockItemIds: List<String>): Map<String, Map<String, Double>> =
+        stockItemIds.distinct().associateWith {
+            mapOf(SEED_WAREHOUSE_ID to 10.0, SEED_REMOTE_WAREHOUSE_ID to 0.0)
+        }
+
+    override suspend fun setCustomerCartWarehouse(cartId: String, warehouseId: String): String {
+        val cart = openCart
+        if (cart != null && cart.id == cartId) {
+            openCart = cart.copy(warehouseId = warehouseId)
+        }
+        return warehouseId
+    }
+
+    override suspend fun setCustomerCartLineQty(lineId: String, qty: Double): String {
+        require(qty >= 0.0) { "qty must be >= 0" }
+        val cart = openCart ?: return lineId
+        val target = cart.lines.firstOrNull { it.id == lineId } ?: return lineId
+        val coreOem = target.oemPartNumber?.let { "$it · CORE" }
+        val nextLines = if (qty <= 0.0) {
+            cart.lines.filterNot { it.id == lineId || (coreOem != null && it.isCoreDeposit && it.oemPartNumber == coreOem) }
+        } else {
+            cart.lines.map { line ->
+                when {
+                    line.id == lineId -> line.copy(qty = qty)
+                    coreOem != null && line.isCoreDeposit && line.oemPartNumber == coreOem -> line.copy(qty = qty)
+                    else -> line
+                }
+            }
+        }
+        openCart = cart.copy(lines = nextLines, checkoutOrderId = null)
+        return lineId
+    }
+
+    internal fun attachCheckoutOrderForTest(orderId: String?) {
+        openCart = openCart?.copy(checkoutOrderId = orderId)
+    }
+
+    override suspend fun cancelCustomerCommerceOrder(orderId: String): String {
+        openCart = openCart?.let { if (it.checkoutOrderId == orderId) it.copy(checkoutOrderId = null) else it }
+        orders[orderId]?.let { existing ->
+            if (existing.amountPaid <= 0.0) {
+                orders[orderId] = existing.copy(status = "cancelled")
+            }
+        }
+        val idx = invoices.indexOfFirst { it.id == orderId }
+        if (idx >= 0 && invoices[idx].amountPaid <= 0.0) {
+            invoices[idx] = invoices[idx].copy(status = "cancelled")
+        }
+        return "cancelled"
+    }
+
     override suspend fun ensureOpenCart(
         currency: CurrencyCode,
         fulfillmentMode: FulfillmentMode,
@@ -511,6 +580,7 @@ class FakeRpcClient : RpcClient {
             currency = currency,
             fulfillmentMode = fulfillmentMode,
             status = "open",
+            warehouseId = warehouseId,
         )
         // TODO(live): supabase.rpc(RpcNames.CREATE_CUSTOMER_CART, …)
         return id
@@ -548,6 +618,16 @@ class FakeRpcClient : RpcClient {
         require(cart != null && cart.id == cartId && cart.status == "open") {
             "open cart $cartId required for ${RpcNames.ADD_CUSTOMER_CART_LINE}"
         }
+        val existingIdx = cart.lines.indexOfFirst {
+            it.stockItemId == stockItemId && it.isCoreDeposit == isCoreDeposit && it.oemPartNumber == oem
+        }
+        if (existingIdx >= 0) {
+            val prev = cart.lines[existingIdx]
+            val updated = cart.lines.toMutableList()
+            updated[existingIdx] = prev.copy(qty = prev.qty + qty)
+            openCart = cart.copy(lines = updated, checkoutOrderId = null)
+            return prev.id
+        }
         val lineId = UUID.randomUUID().toString()
         openCart = cart.copy(
             lines = cart.lines + CartLineSummary(
@@ -559,6 +639,7 @@ class FakeRpcClient : RpcClient {
                 isCoreDeposit = isCoreDeposit,
                 unitPriceUsd = unitPriceUsd,
             ),
+            checkoutOrderId = null,
         )
         // TODO(live): supabase.rpc(RpcNames.ADD_CUSTOMER_CART_LINE, …)
         return lineId

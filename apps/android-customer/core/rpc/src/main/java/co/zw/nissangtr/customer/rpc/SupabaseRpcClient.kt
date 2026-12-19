@@ -30,10 +30,16 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import java.io.File
@@ -228,33 +234,94 @@ class SupabaseRpcClient(
         }
     }
 
-    override suspend fun resolveMainWarehouseId(): String {
-        val main = client.from("warehouses")
-            .select(Columns.list("id")) {
-                filter {
-                    eq("is_active", true)
-                    eq("is_quarantine", false)
-                    eq("code", "MAIN")
-                }
-                limit(1)
-            }
-            .decodeList<WarehouseIdRow>()
-            .firstOrNull()
-        if (main != null) return main.id
-        return client.from("warehouses")
-            .select(Columns.list("id")) {
-                filter {
-                    eq("is_active", true)
-                    eq("is_quarantine", false)
-                }
-                order("code", Order.ASCENDING)
-                limit(1)
-            }
-            .decodeList<WarehouseIdRow>()
-            .firstOrNull()
-            ?.id
-            ?: error("no active warehouse")
+    override suspend fun resolveMainWarehouseId(): String =
+        CatalogRpcLive.resolveMainWarehouseId(client)
+
+    override suspend fun listPublicCollectionWarehouses(): List<CollectionWarehouse> =
+        CatalogRpcLive.listPublicCollectionWarehouses(client)
+
+    override suspend fun listPublicItemCollectionStock(stockItemIds: List<String>): Map<String, Map<String, Double>> {
+        val ids = stockItemIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(100)
+        if (ids.isEmpty()) return emptyMap()
+        val raw = runCatching {
+            client.postgrest.rpc(
+                RpcNames.LIST_PUBLIC_ITEM_COLLECTION_STOCK,
+                buildJsonObject {
+                    putJsonArray("p_stock_item_ids") { ids.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } }
+                },
+            ).decodeAs<JsonElement>()
+        }.getOrNull()
+        val arr = raw as? JsonArray ?: return emptyMap()
+        val out = mutableMapOf<String, MutableMap<String, Double>>()
+        for (el in arr) {
+            val o = el as? JsonObject ?: continue
+            val itemId = o["stock_item_id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: continue
+            val whId = o["warehouse_id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: continue
+            val qty = o["qty_available"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+            out.getOrPut(itemId) { mutableMapOf() }[whId] = qty
+        }
+        return out
     }
+
+    override suspend fun setCustomerCartWarehouse(cartId: String, warehouseId: String): String {
+        require(cartId.isNotBlank() && warehouseId.isNotBlank())
+        val raw = client.postgrest.rpc(
+            RpcNames.SET_CUSTOMER_CART_WAREHOUSE,
+            buildJsonObject {
+                put("p_cart_id", cartId)
+                put("p_warehouse_id", warehouseId)
+            },
+        ).decodeAs<JsonElement>()
+        return raw.takeUnless { it is JsonNull }?.jsonPrimitive?.contentOrNull ?: warehouseId
+    }
+
+    override suspend fun setCustomerCartLineQty(lineId: String, qty: Double): String {
+        require(lineId.isNotBlank())
+        require(qty >= 0.0) { "qty must be >= 0" }
+        val raw = client.postgrest.rpc(
+            RpcNames.SET_CUSTOMER_CART_LINE_QTY,
+            buildJsonObject {
+                put("p_line_id", lineId)
+                put("p_qty", qty)
+            },
+        ).decodeAs<JsonElement>()
+        return raw.takeUnless { it is JsonNull }?.jsonPrimitive?.contentOrNull ?: lineId
+    }
+
+    override suspend fun cancelCustomerCommerceOrder(orderId: String): String {
+        val trimmed = orderId.trim()
+        require(trimmed.isNotEmpty()) { "Order reference is missing." }
+        val raw = client.postgrest.rpc(
+            RpcNames.CANCEL_CUSTOMER_COMMERCE_ORDER,
+            buildJsonObject { put("p_order_id", trimmed) },
+        ).decodeAs<JsonElement>()
+        val obj = raw as? JsonObject
+        if (obj != null) {
+            if (obj["ok"]?.jsonPrimitive?.booleanOrNull == true) return "cancelled"
+            if (obj["state"]?.jsonPrimitive?.contentOrNull == "paid") return "paid"
+        }
+        val response = client.functions.invoke("paynow-initiate") {
+            setBody(
+                buildJsonObject {
+                    put("action", "cancel_unpaid_order")
+                    put("commerce_order_id", trimmed)
+                },
+            )
+        }
+        val bodyText = runCatching { response.bodyAsText() }.getOrDefault("")
+        val payload = runCatching { Json.parseToJsonElement(bodyText) as? JsonObject }.getOrNull()
+        if (payload?.get("ok")?.jsonPrimitive?.booleanOrNull == true) return "cancelled"
+        if (payload?.get("state")?.jsonPrimitive?.contentOrNull == "paid") return "paid"
+        val detail = payload?.get("provider_reason")?.jsonPrimitive?.contentOrNull
+            ?: payload?.get("error")?.jsonPrimitive?.contentOrNull
+        error(detail?.takeIf { it.isNotBlank() } ?: "Unable to cancel the active payment reservation right now.")
+    }
+
+    override suspend fun listStorefrontHomeCarousel(limit: Int): List<StorefrontCarouselSlide> =
+        runCatching { CatalogRpcLive.listStorefrontHomeCarousel(client, limit) }.getOrDefault(emptyList())
+
+    override suspend fun listStorefrontHomeRails(limit: Int): StorefrontHomeRails =
+        runCatching { CatalogRpcLive.listStorefrontHomeRails(client, limit) }.getOrDefault(StorefrontHomeRails())
 
     override suspend fun ensureOpenCart(
         currency: CurrencyCode,
@@ -308,14 +375,14 @@ class SupabaseRpcClient(
         ).decodeAs<String>()
     }
 
-    // Reserve-first, keyed on the cart id: a retry returns the same order (same as the
-    // one-argument `checkout_customer_cart`).
+    // Reserve-first with a fresh request id per attempt so retrying after an expired/failed
+    // checkout never collides with a stale failed reservation.
     override suspend fun checkoutCustomerCart(cartId: String): String =
         client.postgrest.rpc(
             RpcNames.PREPARE_CUSTOMER_CHECKOUT,
             buildJsonObject {
                 put("p_cart_id", cartId)
-                put("p_checkout_request_id", cartId)
+                put("p_checkout_request_id", UUID.randomUUID().toString())
                 put("p_reservation_ttl", "20 minutes")
             },
         ).decodeAs<String>()
@@ -364,18 +431,29 @@ class SupabaseRpcClient(
     }
 
     override suspend fun getOpenCart(): CartSummary? {
-        val cart = client.from("pos_carts")
-            .select(Columns.list("id", "currency", "fulfillment_mode", "status")) {
-                filter {
-                    eq("status", "open")
-                    eq("channel", "storefront")
+        val cart = (try {
+            client.from("pos_carts")
+                .select(Columns.list("id", "currency", "fulfillment_mode", "status", "warehouse_id", "checkout_order_id")) {
+                    filter {
+                        eq("status", "open")
+                        eq("channel", "storefront")
+                    }
+                    order("created_at", Order.DESCENDING)
+                    limit(1)
                 }
-                order("created_at", Order.DESCENDING)
-                limit(1)
-            }
-            .decodeList<PosCartRow>()
-            .firstOrNull()
-            ?: return null
+                .decodeList<PosCartRow>()
+        } catch (_: Exception) {
+            client.from("pos_carts")
+                .select(Columns.list("id", "currency", "fulfillment_mode", "status")) {
+                    filter {
+                        eq("status", "open")
+                        eq("channel", "storefront")
+                    }
+                    order("created_at", Order.DESCENDING)
+                    limit(1)
+                }
+                .decodeList<PosCartRow>()
+        }).firstOrNull() ?: return null
 
         val lines = client.from("pos_cart_lines")
             .select(
@@ -401,6 +479,8 @@ class SupabaseRpcClient(
                     oemPartNumber = it.stockItems?.oemPartNumber,
                 )
             },
+            warehouseId = cart.warehouseId,
+            checkoutOrderId = cart.checkoutOrderId,
         )
     }
 
@@ -1201,6 +1281,8 @@ private data class PosCartRow(
     val currency: String = "USD",
     @SerialName("fulfillment_mode") val fulfillmentMode: String = "immediate",
     val status: String = "open",
+    @SerialName("warehouse_id") val warehouseId: String? = null,
+    @SerialName("checkout_order_id") val checkoutOrderId: String? = null,
 )
 
 @Serializable

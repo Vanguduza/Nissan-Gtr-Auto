@@ -132,18 +132,6 @@ fun PayIntentScreen(
                         enabled=!state.busy, modifier=Modifier.fillMaxWidth())
                 } }
             }
-            if (payMethod == ShopGtrPayMethod.EcoCash) {
-                item {
-                    OutlinedTextField(
-                        value = state.ecocashMsisdn,
-                        onValueChange = viewModel::onEcocashMsisdnChange,
-                        label = { Text("EcoCash number") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        enabled = !state.busy,
-                    )
-                }
-            }
 
             item {
                 ShopPaynowButton(

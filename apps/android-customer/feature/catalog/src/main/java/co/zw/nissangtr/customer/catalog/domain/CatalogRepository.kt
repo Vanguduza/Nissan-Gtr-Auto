@@ -5,6 +5,8 @@ import co.zw.nissangtr.customer.rpc.CatalogProduct
 import co.zw.nissangtr.customer.rpc.GarageVehicle
 import co.zw.nissangtr.customer.rpc.SearchCatalogResponse
 import co.zw.nissangtr.customer.rpc.SearchMode
+import co.zw.nissangtr.customer.rpc.StorefrontCarouselSlide
+import co.zw.nissangtr.customer.rpc.StorefrontHomeRails
 import co.zw.nissangtr.customer.rpc.VehicleMasterRow
 
 /**
@@ -45,6 +47,10 @@ interface CatalogRepository {
     suspend fun getPrimaryVehicle(): GarageVehicle?
 
     suspend fun getReviewStats(stockItemId: String?, oem: String?): co.zw.nissangtr.customer.rpc.ProductReviewStats?
+
+    suspend fun listHomeCarousel(limit: Int = 6): List<StorefrontCarouselSlide> = emptyList()
+
+    suspend fun listHomeRails(limit: Int = 12): StorefrontHomeRails = StorefrontHomeRails()
 }
 
 /**

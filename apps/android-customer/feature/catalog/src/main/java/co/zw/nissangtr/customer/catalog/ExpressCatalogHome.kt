@@ -61,6 +61,8 @@ fun ExpressCatalogHome(
     onConfirmVin: (String) -> Unit,
     onClearVehicle: () -> Unit,
     modifier: Modifier = Modifier,
+    onSeeAllModels: () -> Unit = {},
+    onSelectModel: (String) -> Unit = {},
 ) {
     var vehicleSheetOpen by remember { mutableStateOf(false) }
     var selectionAtOpen by remember { mutableStateOf(state.selectedFitment) }
@@ -77,8 +79,9 @@ fun ExpressCatalogHome(
         vehicleSheetOpen = true
     }
 
-    val popular = state.browseItems.take(8)
-    val newest = state.browseItems.drop(8).take(8)
+    val popular = state.popularItems.ifEmpty { state.browseItems.take(8) }
+    val newest = state.newestItems.ifEmpty { state.browseItems.drop(8).take(8) }
+    val shopModels = remember(state.vehicleRows) { buildShopByModels(state.vehicleRows, excludeGtr = true).take(12) }
     val vehicleLabel = state.selectedFitment?.headerLabel()
     val fits = state.selectedFitment?.shortName()
 
@@ -104,6 +107,19 @@ fun ExpressCatalogHome(
             },
         )
         ExpressSheet {
+            if (state.carouselSlides.isNotEmpty()) {
+                StorefrontCarouselRail(
+                    slides = state.carouselSlides,
+                    onOpenSlide = { slide -> slide.oem?.let(onOpenProduct) },
+                )
+            }
+            if (shopModels.isNotEmpty()) {
+                ShopByModelRail(
+                    models = shopModels,
+                    onSelectModel = onSelectModel,
+                    onSeeAllModels = onSeeAllModels,
+                )
+            }
             if (popular.isEmpty()) {
                 PremiumEmptyState(
                     title = if (state.selectedFitment != null) "Nothing in stock for your vehicle" else "No items currently in stock",
