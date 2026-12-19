@@ -1,16 +1,17 @@
 {
   "actor": "agy-tapiwa",
-  "branch_at_record": "feat/two-warehouse-shop-stock-and-remote-wh2",
-  "change_id": "84117069c224f2626369",
+  "branch_at_record": "fix/db-authoritative-shop-stock-default",
+  "change_id": "5aa65c0d90e34ce4ff0c",
   "changed_files": [
-    "supabase/tests/two_warehouse_collection_points_smoke.sql"
+    "apps/web/lib/customer-storefront.ts",
+    "apps/web/lib/pos/supabase-gateway.ts"
   ],
-  "diff_sha256": "84117069c224f2626369c0107445a9f29b6d4c2c49dc8ab9292ca8ede709cb24",
+  "diff_sha256": "5aa65c0d90e34ce4ff0ca2bf8d9c14b8e562d77ad8e3ac6ff3e4a0b3ce213c2d",
   "domains": [
-    "backend"
+    "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-19T20:55:53.807968+00:00",
+  "recorded_at_utc": "2026-12-19T21:08:28.282639+00:00",
   "schema_version": 2,
-  "source_parent": "3cd833ae40df9e5845d958439de26c49f15724b4"
+  "source_parent": "e4036ac42ab6023c41f3bb774e688bdfa6d0fdb4"
 }

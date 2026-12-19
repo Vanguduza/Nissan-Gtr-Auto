@@ -859,22 +859,42 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
         isRemote: w.is_remote ?? (w.code.toUpperCase() === "WH2" || (w.role_code ?? "").toUpperCase() === "WH2"),
         collectionPoint: w.collection_point ?? null,
       }));
-      return { ok: true, data: sortSellingWarehouses(rows, process.env.NEXT_PUBLIC_DEFAULT_WAREHOUSE_ID?.trim() || null) };
+      const envId = process.env.NEXT_PUBLIC_DEFAULT_WAREHOUSE_ID?.trim() || null;
+      const preferredId = envId && rows.some((w) => w.id === envId && w.isRemote !== true) ? envId : null;
+      return { ok: true, data: sortSellingWarehouses(rows, preferredId) };
     },
 
     async openCart(setup) {
       let warehouseId = setup.warehouseId;
       if (!warehouseId) {
-        const { data: wh, error: whErr } = await client
+        let { data: whRows, error: whErr } = await client
           .from("warehouses")
-          .select("id")
+          .select("id, code, name, role_code, is_remote")
           .eq("is_active", true)
           .eq("is_quarantine", false)
-          .order("code")
-          .limit(1)
-          .maybeSingle();
-        if (whErr || !wh) return fail(whErr, "No saleable warehouse is configured.");
-        warehouseId = (wh as { id: string }).id;
+          .order("code");
+        if (whErr && /is_remote|role_code/i.test(whErr.message ?? "")) {
+          const fallback = await client
+            .from("warehouses")
+            .select("id, code, name")
+            .eq("is_active", true)
+            .eq("is_quarantine", false)
+            .order("code");
+          whRows = fallback.data as typeof whRows;
+          whErr = fallback.error;
+        }
+        const sorted = sortSellingWarehouses(
+          ((whRows ?? []) as Array<{ id: string; code: string; name: string; role_code?: string | null; is_remote?: boolean | null }>).map((w) => ({
+            id: w.id,
+            code: w.code,
+            name: w.name,
+            roleCode: w.role_code ?? null,
+            isRemote: w.is_remote ?? (w.code.toUpperCase() === "WH2" || (w.role_code ?? "").toUpperCase() === "WH2"),
+          })),
+          null,
+        );
+        if (whErr || !sorted[0]) return fail(whErr, "No saleable warehouse is configured.");
+        warehouseId = sorted[0].id;
       }
       const { data, error } = await rpc(client, "create_pos_cart", {
         p_warehouse_id: warehouseId,

@@ -347,8 +347,14 @@ export async function setCustomerCartWarehouse(
 export async function resolveMainWarehouseId(
   client: SupabaseClient,
 ): Promise<StorefrontResult<string>> {
-  const envId = process.env.NEXT_PUBLIC_DEFAULT_WAREHOUSE_ID?.trim();
-  if (envId) return { ok: true, data: envId };
+  const collection = await listCollectionWarehouses(client);
+  if (collection.ok && collection.data.length > 0) {
+    const preferred =
+      collection.data.find((w) => !w.is_remote && w.code.toUpperCase() === "MAIN") ??
+      collection.data.find((w) => !w.is_remote) ??
+      collection.data[0];
+    if (preferred?.id) return { ok: true, data: preferred.id };
+  }
 
   const { data, error } = await client
     .from("warehouses")
@@ -358,13 +364,17 @@ export async function resolveMainWarehouseId(
     .eq("code", "MAIN")
     .maybeSingle();
 
-  if (error) return { ok: false, error: error.message };
   if (data?.id) return { ok: true, data: data.id };
+
+  const envId = process.env.NEXT_PUBLIC_DEFAULT_WAREHOUSE_ID?.trim();
+  if (envId) return { ok: true, data: envId };
+
+  if (error) return { ok: false, error: error.message };
 
   return {
     ok: false,
     error:
-      "Storefront warehouse is not configured. Set NEXT_PUBLIC_DEFAULT_WAREHOUSE_ID or activate the canonical MAIN warehouse.",
+      "Storefront warehouse is not configured. Activate the canonical Shop Stock (MAIN) warehouse or set NEXT_PUBLIC_DEFAULT_WAREHOUSE_ID.",
   };
 }
 
