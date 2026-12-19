@@ -410,13 +410,42 @@ private fun SendQuoteDialog(quote: Quotation, onDismiss: () -> Unit, onSend: (Qu
 
 // ---------------------------------------------------------------- EPC Browse
 
+private enum class EpcYearEra(val labelRes: Int, val range: IntRange?) {
+    All(R.string.pos_epc_all_years, null),
+    Y2020s(R.string.pos_epc_era_2020s, 2020..2029),
+    Y2010s(R.string.pos_epc_era_2010s, 2010..2019),
+    Y2000s(R.string.pos_epc_era_2000s, 2000..2009),
+    Y1990s(R.string.pos_epc_era_1990s, 1990..1999),
+    Classic(R.string.pos_epc_era_classic, 1950..1989),
+}
+
+private fun epcModelInEra(yearStart: Int?, yearEnd: Int?, era: EpcYearEra): Boolean {
+    val range = era.range ?: return true
+    if (yearStart == null && yearEnd == null) return false
+    val start = yearStart ?: yearEnd!!
+    val end = yearEnd ?: yearStart!!
+    return start <= range.last && end >= range.first
+}
+
+private fun epcYearLabel(yearStart: Int?, yearEnd: Int?): String? = when {
+    yearStart != null && yearEnd != null && yearStart != yearEnd -> "$yearStart–$yearEnd"
+    yearStart != null -> "$yearStart"
+    yearEnd != null -> "$yearEnd"
+    else -> null
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EpcScreen(state: PosState, dispatch: (PosIntent) -> Unit) {
     val epc = state.epc
     val palette = PosTheme.palette
+    var modelSearch by rememberSaveable { mutableStateOf("") }
+    var selectedRegion by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedEraName by rememberSaveable { mutableStateOf(EpcYearEra.All.name) }
+    val selectedEra = EpcYearEra.entries.firstOrNull { it.name == selectedEraName } ?: EpcYearEra.All
+    val rootMake = stringResource(R.string.pos_epc_root_make)
     PosPanel(stringResource(R.string.pos_nav_epc)) {
-        // Breadcrumb + back
+        // Clickable root breadcrumb + back
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (epc.model != null) {
                 Box(Modifier.clip(PosTheme.shape.sm).clickable(role = Role.Button) { dispatch(PosSaleIntent.EpcBack) }.padding(6.dp)) {
@@ -424,42 +453,167 @@ fun EpcScreen(state: PosState, dispatch: (PosIntent) -> Unit) {
                 }
             }
             PosText(
-                listOfNotNull(epc.model?.name, epc.variant?.label, epc.section?.name, epc.detail?.diagram?.title).joinToString(" › ")
-                    .ifBlank { stringResource(R.string.pos_epc_pick_model) },
-                PosTheme.type.labelAction,
-                palette.textSecondary,
+                rootMake,
+                PosTheme.type.labelAction.copy(fontWeight = if (epc.model == null) FontWeight.SemiBold else FontWeight.Medium),
+                if (epc.model == null) palette.textPrimary else palette.textSecondary,
+                modifier = if (epc.model != null) {
+                    Modifier.clip(PosTheme.shape.sm).clickable(role = Role.Button) {
+                        val depth = listOfNotNull(epc.model, epc.variant, epc.section, epc.detail).size
+                        repeat(depth) { dispatch(PosSaleIntent.EpcBack) }
+                    }.padding(horizontal = 4.dp, vertical = 2.dp)
+                } else Modifier,
             )
-        }
-        Spacer(Modifier.height(10.dp))
-        val chips: List<Pair<String, () -> Unit>> = when {
-            epc.model == null -> state.cascade.models.map { m -> m.name to { dispatch(PosSaleIntent.EpcPickModel(m)) } }
-            epc.variant == null -> epc.variants.orEmpty().map { v -> v.label to { dispatch(PosSaleIntent.EpcPickVariant(v)) } }
-            epc.section == null -> epc.sections.orEmpty().map { s -> s.name to { dispatch(PosSaleIntent.EpcPickSection(s)) } }
-            epc.detail == null -> epc.diagrams.orEmpty().map { d -> d.title to { dispatch(PosSaleIntent.EpcPickDiagram(d)) } }
-            else -> emptyList()
-        }
-        if (epc.loading) EmptyCard(stringResource(R.string.pos_loading))
-        else if (epc.detail == null && chips.isEmpty()) EmptyCard(stringResource(R.string.pos_epc_empty))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            chips.forEach { (label, onClick) ->
+            val trail = listOfNotNull(epc.model?.name, epc.variant?.label, epc.section?.name, epc.detail?.diagram?.title)
+            if (trail.isNotEmpty()) {
                 PosText(
-                    label,
+                    "› " + trail.joinToString(" › "),
                     PosTheme.type.labelAction,
-                    palette.textPrimary,
+                    palette.textSecondary,
                     maxLines = 2,
-                    modifier = Modifier
-                        .widthIn(min = 120.dp, max = 260.dp)
-                        .clip(PosTheme.shape.md)
-                        .background(palette.canvas)
-                        .clickable(role = Role.Button, onClick = onClick)
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                )
+            } else {
+                PosText(
+                    "· " + stringResource(R.string.pos_epc_pick_model),
+                    PosTheme.type.labelAction,
+                    palette.textMuted,
+                    maxLines = 1,
                 )
             }
         }
-        epc.detail?.let { detail ->
-            EpcDiagramDetailView(detail, epc.image, epc.activeOem, dispatch)
+        Spacer(Modifier.height(10.dp))
+        if (epc.model == null) {
+            val allModels = state.cascade.models
+            val allRegions = allModels.flatMap { it.regions }.filter(String::isNotBlank).distinct().sorted()
+            val needle = modelSearch.trim().lowercase()
+            val filtered = allModels.filter { m ->
+                val matchesSearch = needle.isEmpty() ||
+                    m.name.lowercase().contains(needle) ||
+                    m.slug.lowercase().contains(needle) ||
+                    m.searchTokens.any { it.lowercase().contains(needle) }
+                val matchesRegion = selectedRegion == null || m.regions.any { it.equals(selectedRegion, ignoreCase = true) }
+                val matchesEra = epcModelInEra(m.yearStart, m.yearEnd, selectedEra)
+                matchesSearch && matchesRegion && matchesEra
+            }.sortedBy { it.name.uppercase() }
+
+            PosField(
+                stringResource(R.string.pos_epc_search_models),
+                modelSearch,
+                { modelSearch = it },
+                placeholder = stringResource(R.string.pos_epc_search_hint),
+            )
+            if (allRegions.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    EpcFilterChip(stringResource(R.string.pos_epc_all_regions), selected = selectedRegion == null) {
+                        selectedRegion = null
+                    }
+                    allRegions.forEach { region ->
+                        EpcFilterChip(region, selected = selectedRegion == region) {
+                            selectedRegion = if (selectedRegion == region) null else region
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                EpcYearEra.entries.forEach { era ->
+                    EpcFilterChip(stringResource(era.labelRes), selected = selectedEra == era) {
+                        selectedEraName = era.name
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            if (epc.loading) {
+                EmptyCard(stringResource(R.string.pos_loading))
+            } else if (allModels.isEmpty()) {
+                EmptyCard(stringResource(R.string.pos_epc_empty))
+            } else if (filtered.isEmpty()) {
+                EmptyCard(stringResource(R.string.pos_epc_no_model_matches))
+            } else {
+                val grouped = filtered.groupBy { m ->
+                    val first = m.name.trim().firstOrNull()?.uppercaseChar() ?: '#'
+                    if (first.isLetterOrDigit()) first.toString() else "#"
+                }.toSortedMap()
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    grouped.forEach { (bucket, models) ->
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PosText(
+                                bucket,
+                                PosTheme.type.labelMeta.copy(fontWeight = FontWeight.SemiBold),
+                                palette.textMuted,
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                models.forEach { m ->
+                                    val meta = listOfNotNull(
+                                        epcYearLabel(m.yearStart, m.yearEnd),
+                                        m.regions.takeIf { it.isNotEmpty() }?.joinToString(", "),
+                                    ).joinToString(" · ")
+                                    Column(
+                                        Modifier
+                                            .widthIn(min = 160.dp, max = 260.dp)
+                                            .clip(PosTheme.shape.md)
+                                            .background(palette.canvas)
+                                            .clickable(role = Role.Button) { dispatch(PosSaleIntent.EpcPickModel(m)) }
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        PosText(m.name, PosTheme.type.labelAction.copy(fontWeight = FontWeight.SemiBold), palette.textPrimary, maxLines = 2)
+                                        if (meta.isNotEmpty()) {
+                                            PosText(meta, PosTheme.type.labelMeta, palette.textMuted, maxLines = 2)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            val chips: List<Pair<String, () -> Unit>> = when {
+                epc.variant == null -> epc.variants.orEmpty().map { v -> v.label to { dispatch(PosSaleIntent.EpcPickVariant(v)) } }
+                epc.section == null -> epc.sections.orEmpty().map { s -> s.name to { dispatch(PosSaleIntent.EpcPickSection(s)) } }
+                epc.detail == null -> epc.diagrams.orEmpty().map { d -> d.title to { dispatch(PosSaleIntent.EpcPickDiagram(d)) } }
+                else -> emptyList()
+            }
+            if (epc.loading) EmptyCard(stringResource(R.string.pos_loading))
+            else if (epc.detail == null && chips.isEmpty()) EmptyCard(stringResource(R.string.pos_epc_empty))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                chips.forEach { (label, onClick) ->
+                    PosText(
+                        label,
+                        PosTheme.type.labelAction,
+                        palette.textPrimary,
+                        maxLines = 2,
+                        modifier = Modifier
+                            .widthIn(min = 120.dp, max = 260.dp)
+                            .clip(PosTheme.shape.md)
+                            .background(palette.canvas)
+                            .clickable(role = Role.Button, onClick = onClick)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                    )
+                }
+            }
+            epc.detail?.let { detail ->
+                EpcDiagramDetailView(detail, epc.image, epc.activeOem, dispatch)
+            }
         }
     }
+}
+
+@Composable
+private fun EpcFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val palette = PosTheme.palette
+    PosText(
+        label,
+        PosTheme.type.labelMeta.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium),
+        if (selected) palette.textOnBrand else palette.textPrimary,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(PosTheme.shape.sm)
+            .background(if (selected) palette.brandRed else palette.canvas)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    )
 }
 
 // ---------------------------------------------------------------- Settings

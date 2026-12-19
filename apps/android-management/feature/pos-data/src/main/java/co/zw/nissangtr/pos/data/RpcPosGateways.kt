@@ -58,8 +58,22 @@ class RpcPosGateways(private val rpc: RpcClient) {
     val fitment: FitmentGateway = object : FitmentGateway {
         override suspend fun models() = call {
             rpc.listVehicleMaster()
-                .distinctBy { it.familySlug }
-                .map { VehicleModel(it.familySlug, it.modelFamily) }
+                .groupBy { it.familySlug }
+                .values
+                .map { rows ->
+                    val first = rows.first()
+                    val years = rows.flatMap { listOfNotNull(it.yearStart, it.yearEnd) }
+                    val regions = rows.mapNotNull { it.salesRegion?.takeIf(String::isNotBlank) }.distinct().sorted()
+                    val tokens = rows.flatMap { listOfNotNull(it.chassisCode, it.engineCode) }.distinct()
+                    VehicleModel(
+                        slug = first.familySlug,
+                        name = first.modelFamily,
+                        yearStart = years.minOrNull(),
+                        yearEnd = years.maxOrNull(),
+                        regions = regions,
+                        searchTokens = tokens,
+                    )
+                }
                 .sortedBy { it.name }
         }
 
@@ -82,17 +96,20 @@ class RpcPosGateways(private val rpc: RpcClient) {
     }
 
     val catalog: CatalogGateway = object : CatalogGateway {
-        override suspend fun search(query: String, vehicle: VehicleSelection?) = call {
+        override suspend fun search(query: String, vehicle: VehicleSelection?) = search(query, vehicle, null)
+
+        override suspend fun search(query: String, vehicle: VehicleSelection?, warehouseId: String?) = call {
             val q = query.trim()
+            val targetWh = warehouseId?.takeIf { it.isNotBlank() } ?: runCatching { shopWarehouseId(rpc) }.getOrNull()
             // Full catalogue first: the R2 fitment shard for this exact vehicle, joined to shop stock.
             // R2 not serving yet (or vehicle not in the published master): Supabase fitment rows below.
-            vehicle?.let { liveVehicleSearch(it, q) }?.let { return@call it }
+            vehicle?.let { liveVehicleSearch(it, q, warehouseId?.takeIf { wh -> wh.isNotBlank() }) }?.let { return@call it }
             val hits = when {
                 vehicle != null -> rpc.searchCatalogForVehicle(vehicle.toRpc(), q).parts
                 q.length < 2 -> emptyList()
                 else -> rpc.searchCatalog(CatalogSearchMode.PART, q).parts
             }
-            val meta = rpc.hydratePosParts(hits.map { it.oemPartNumber }).associateBy { it.oemPartNumber.trim().uppercase() }
+            val meta = rpc.hydratePosParts(hits.map { it.oemPartNumber }, targetWh).associateBy { it.oemPartNumber.trim().uppercase() }
             hits.distinctBy { it.oemPartNumber.trim().uppercase() }.map { hit ->
                 val m = meta[hit.oemPartNumber.trim().uppercase()]
                 m?.toPart(hit.description) ?: CatalogPart(
@@ -107,33 +124,41 @@ class RpcPosGateways(private val rpc: RpcClient) {
         }
 
         /** Vehicle-filtered search over the full catalogue; null when it is not available. */
-        private suspend fun liveVehicleSearch(vehicle: VehicleSelection, q: String): List<CatalogPart>? = try {
+        private suspend fun liveVehicleSearch(vehicle: VehicleSelection, q: String, warehouseId: String?): List<CatalogPart>? = try {
             rpc.resolveVehicleMasterId(vehicle.chassisCode, vehicle.engineCode)?.let { id ->
                 val params = buildMap {
                     put("vehicle_id", id)
                     put("limit", "100")
                     if (q.isNotEmpty()) put("q", q)
                 }
-                rpc.catalogLive(if (q.isEmpty()) "customer-stock" else "customer-search", params)["results"]
+                val raw = rpc.catalogLive(if (q.isEmpty()) "customer-stock" else "customer-search", params)["results"]
                     ?.jsonArray.orEmpty()
                     .mapNotNull { it as? JsonObject }
-                    .map { r ->
-                        val price = r["price"] as? JsonObject
-                        val stock = r["stock"] as? JsonObject
-                        val name = r.text("name") ?: "Nissan part"
-                        CatalogPart(
-                            stockItemId = r.text("stock_item_id"),
-                            oemPartNumber = r.text("internal_catalog_ref") ?: name,
-                            name = name,
-                            price = price?.let { p ->
-                                p["amount"]?.jsonPrimitive?.doubleOrNull?.let { amount ->
-                                    Money.ofMajor(amount, CurrencyCode((p.text("currency") ?: "USD").uppercase()))
-                                }
-                            },
-                            saleableQty = stock?.get("qty")?.jsonPrimitive?.doubleOrNull,
-                            imageUrl = null,
-                        )
-                    }
+                val oems = raw.mapNotNull { it.text("internal_catalog_ref") }.distinct()
+                val hydrated = if (!warehouseId.isNullOrBlank() && oems.isNotEmpty()) {
+                    runCatching { rpc.hydratePosParts(oems, warehouseId) }.getOrDefault(emptyList())
+                        .associateBy { it.oemPartNumber.trim().uppercase() }
+                } else emptyMap()
+                raw.map { r ->
+                    val price = r["price"] as? JsonObject
+                    val stock = r["stock"] as? JsonObject
+                    val name = r.text("name") ?: "Nissan part"
+                    val oem = r.text("internal_catalog_ref") ?: name
+                    val meta = hydrated[oem.trim().uppercase()]
+                    CatalogPart(
+                        stockItemId = r.text("stock_item_id") ?: meta?.stockItemId,
+                        oemPartNumber = oem,
+                        name = meta?.description ?: name,
+                        price = price?.let { p ->
+                            p["amount"]?.jsonPrimitive?.doubleOrNull?.let { amount ->
+                                Money.ofMajor(amount, CurrencyCode((p.text("currency") ?: "USD").uppercase()))
+                            }
+                        },
+                        saleableQty = meta?.saleableQty ?: stock?.get("qty")?.jsonPrimitive?.doubleOrNull,
+                        imageUrl = meta?.imageUrl,
+                        otherBranchesQty = meta?.otherBranchesQty,
+                    )
+                }
             }
         } catch (e: CancellationException) {
             throw e
@@ -141,8 +166,11 @@ class RpcPosGateways(private val rpc: RpcClient) {
             null
         }
 
-        override suspend fun bestSellers() = call {
-            rpc.listPosPopularSpares(days = 90, limit = 24).map { s ->
+        override suspend fun bestSellers() = bestSellers(null)
+
+        override suspend fun bestSellers(warehouseId: String?) = call {
+            val targetWh = warehouseId?.takeIf { it.isNotBlank() } ?: runCatching { shopWarehouseId(rpc) }.getOrNull()
+            rpc.listPosPopularSparesAtWarehouse(days = 90, limit = 24, warehouseId = targetWh).map { s ->
                 CatalogPart(
                     stockItemId = s.stockItemId,
                     oemPartNumber = s.oemPartNumber,
@@ -160,8 +188,11 @@ class RpcPosGateways(private val rpc: RpcClient) {
 
         private suspend fun warehouse(): String = warehouseId ?: shopWarehouseId(rpc).also { warehouseId = it }
 
-        override suspend fun open(currency: CurrencyCode) = call {
-            val cartId = rpc.createPosCart(warehouseId = warehouse(), currency = currency.toRpc())
+        override suspend fun open(currency: CurrencyCode) = open(currency, null)
+
+        override suspend fun open(currency: CurrencyCode, warehouseId: String?) = call {
+            val wh = warehouseId?.takeIf { it.isNotBlank() } ?: warehouse()
+            val cartId = rpc.createPosCart(warehouseId = wh, currency = currency.toRpc())
             projection(cartId, currency)
         }
 
@@ -219,10 +250,13 @@ class RpcPosGateways(private val rpc: RpcClient) {
     }
 }
 
-/** The shop's selling warehouse: `MAIN`, else the first active one. Carts and tills share it. */
+/** The shop's selling warehouse: `Shop Stock` (`MAIN`, non-remote), else first non-remote, else first active one. */
 internal suspend fun shopWarehouseId(rpc: RpcClient): String {
     val all = rpc.listWarehouses()
-    val chosen = all.firstOrNull { it.code.equals("MAIN", ignoreCase = true) } ?: all.firstOrNull()
+    val chosen = all.firstOrNull { !it.isRemote && it.code.equals("MAIN", ignoreCase = true) }
+        ?: all.firstOrNull { !it.isRemote }
+        ?: all.firstOrNull { it.code.equals("MAIN", ignoreCase = true) }
+        ?: all.firstOrNull()
         ?: throw PosFailure(PosError.BusinessRule("no_warehouse", "No active warehouse is set up for this shop."))
     return chosen.id
 }
@@ -290,6 +324,7 @@ private fun PosPartMeta.toPart(fallbackName: String?) = CatalogPart(
     price = unitPrice?.let { Money.ofMajor(it, (currency ?: RpcCurrency.USD).toDomain()) },
     saleableQty = saleableQty,
     imageUrl = imageUrl,
+    otherBranchesQty = otherBranchesQty,
 )
 
 internal fun RpcCurrency.toDomain(): CurrencyCode = CurrencyCode(rpcValue.uppercase())

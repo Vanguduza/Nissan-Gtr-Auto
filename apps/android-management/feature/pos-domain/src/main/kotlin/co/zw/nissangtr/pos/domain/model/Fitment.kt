@@ -1,7 +1,14 @@
 package co.zw.nissangtr.pos.domain.model
 
 /** Header cascade levels (Blueprint §8). Make is never part of the cascade (owner D2, delta D-013). */
-data class VehicleModel(val slug: String, val name: String)
+data class VehicleModel(
+    val slug: String,
+    val name: String,
+    val yearStart: Int? = null,
+    val yearEnd: Int? = null,
+    val regions: List<String> = emptyList(),
+    val searchTokens: List<String> = emptyList(),
+)
 
 data class VehicleGeneration(val chassisCode: String, val label: String)
 

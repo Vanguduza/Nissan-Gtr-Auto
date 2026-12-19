@@ -6,6 +6,7 @@ import co.zw.nissangtr.pos.domain.model.CashMovementKind
 import co.zw.nissangtr.pos.domain.model.DenominationCount
 import co.zw.nissangtr.pos.domain.model.HandoverOperator
 import co.zw.nissangtr.pos.domain.model.Money
+import co.zw.nissangtr.pos.domain.model.PosWarehouse
 import co.zw.nissangtr.pos.domain.model.ReasonAction
 import co.zw.nissangtr.pos.domain.model.ReasonCode
 import co.zw.nissangtr.pos.domain.model.TillCloseResult
@@ -27,6 +28,10 @@ data class TillPanel(
     val enforced: Boolean = false,
     val loaded: Boolean = false,
     val session: TillSession? = null,
+    val sessions: List<TillSession> = emptyList(),
+    val warehouses: List<PosWarehouse> = emptyList(),
+    val selectedWarehouseId: String? = null,
+    val activeDialogSessionId: String? = null,
     val busy: Boolean = false,
     val history: List<TillSession>? = null,
     val reasons: Map<String, List<ReasonCode>> = emptyMap(),
@@ -36,7 +41,26 @@ data class TillPanel(
     /** The count did not match: the server wants a variance reason before it accepts the close. */
     val needsVarianceReason: Boolean = false,
 ) {
-    val isOpen: Boolean get() = session?.status == TillStatus.Open
+    val allSessions: List<TillSession>
+        get() = sessions.ifEmpty { listOfNotNull(session) }
+
+    val openSessions: List<TillSession>
+        get() = allSessions.filter { it.status == TillStatus.Open }
+
+    val isOpen: Boolean get() = openSessions.isNotEmpty()
+
+    val activeWarehouseId: String?
+        get() = openSessions.firstOrNull()?.warehouseId
+            ?: session?.warehouseId
+            ?: selectedWarehouseId
+            ?: warehouses.firstOrNull { !it.isRemote }?.id
+            ?: warehouses.firstOrNull()?.id
+
+    fun hasOpenCurrency(currency: co.zw.nissangtr.pos.domain.model.CurrencyCode): Boolean =
+        openSessions.any { it.currency == currency }
+
+    fun sessionById(id: String?): TillSession? =
+        if (id != null) allSessions.firstOrNull { it.id == id } ?: session else openSessions.firstOrNull() ?: session
 
     /** Online selling is allowed: no till backend, still loading, or an open till. */
     val canSell: Boolean get() = !enforced || !loaded || isOpen
@@ -44,20 +68,24 @@ data class TillPanel(
 
 sealed interface TillIntent : PosSaleIntent {
     data object Refresh : TillIntent
+    data class SelectWarehouse(val warehouseId: String) : TillIntent
     data class Open(val openingFloat: Money) : TillIntent
-    data class ShowDialog(val dialog: TillDialog?) : TillIntent
-    data class CashIn(val amount: Money, val reason: ReasonCode, val notes: String?) : TillIntent
+    data class OpenDual(val usdOpeningFloat: Money, val zigOpeningFloat: Money) : TillIntent
+    data class ShowDialog(val dialog: TillDialog?, val sessionId: String? = null) : TillIntent
+    data class CashIn(val amount: Money, val reason: ReasonCode, val notes: String?, val sessionId: String? = null) : TillIntent
     /** Cash leaving the drawer: asks for a manager first. */
-    data class CashOut(val amount: Money, val reason: ReasonCode, val notes: String?) : TillIntent
-    data class Handover(val to: HandoverOperator) : TillIntent
-    data class Close(val counts: List<DenominationCount>, val varianceReason: ReasonCode?, val notes: String?) : TillIntent
-    data class ApproveVariance(val reason: ReasonCode) : TillIntent
+    data class CashOut(val amount: Money, val reason: ReasonCode, val notes: String?, val sessionId: String? = null) : TillIntent
+    data class Handover(val to: HandoverOperator, val sessionId: String? = null) : TillIntent
+    data class Close(val counts: List<DenominationCount>, val varianceReason: ReasonCode?, val notes: String?, val sessionId: String? = null) : TillIntent
+    data class ApproveVariance(val reason: ReasonCode, val sessionId: String? = null) : TillIntent
     data object DismissCloseResult : TillIntent
 }
 
 sealed interface TillEvent : PosSaleEvent {
     data class Loaded(val session: TillSession?, val enforced: Boolean) : TillEvent
+    data class LoadedAll(val sessions: List<TillSession>, val enforced: Boolean, val warehouses: List<PosWarehouse> = emptyList()) : TillEvent
     data class Opened(val session: TillSession) : TillEvent
+    data class OpenedAll(val sessions: List<TillSession>) : TillEvent
     data class HistoryLoaded(val sessions: List<TillSession>) : TillEvent
     data class ReasonsLoaded(val action: String, val reasons: List<ReasonCode>) : TillEvent
     data class OperatorsLoaded(val operators: List<HandoverOperator>) : TillEvent
@@ -69,6 +97,8 @@ sealed interface TillEvent : PosSaleEvent {
 sealed interface TillEffect : PosSaleEffect {
     data object Load : TillEffect
     data class Open(val openingFloat: Money) : TillEffect
+    data class OpenAt(val warehouseId: String?, val openingFloat: Money) : TillEffect
+    data class OpenDual(val warehouseId: String?, val usdOpeningFloat: Money, val zigOpeningFloat: Money) : TillEffect
     data object LoadHistory : TillEffect
     data class LoadReasons(val action: String) : TillEffect
     data object LoadOperators : TillEffect
@@ -98,10 +128,29 @@ internal fun reduceTillIntent(state: PosState, intent: TillIntent): Reduction {
     return when (intent) {
         TillIntent.Refresh -> Reduction(state, listOf(TillEffect.Load, TillEffect.LoadHistory))
 
+        is TillIntent.SelectWarehouse -> Reduction(
+            state.withTill { copy(selectedWarehouseId = intent.warehouseId) },
+            listOf(PosEffect.LoadPopular),
+        )
+
         is TillIntent.Open -> when {
-            state.till.busy || state.till.isOpen -> Reduction(state)
+            state.till.busy || state.till.hasOpenCurrency(intent.openingFloat.currency) -> Reduction(state)
             intent.openingFloat.minor < 0 -> Reduction(state.copy(feedback = PosFeedback.Failure(PosError.Input("float", "amount"))))
-            else -> Reduction(state.withTill { copy(busy = true) }.copy(feedback = null), listOf(TillEffect.Open(intent.openingFloat)))
+            else -> {
+                val wh = state.till.selectedWarehouseId
+                val effect = if (wh != null) TillEffect.OpenAt(wh, intent.openingFloat) else TillEffect.Open(intent.openingFloat)
+                Reduction(state.withTill { copy(busy = true) }.copy(feedback = null), listOf(effect))
+            }
+        }
+
+        is TillIntent.OpenDual -> when {
+            state.till.busy || state.till.isOpen -> Reduction(state)
+            intent.usdOpeningFloat.minor < 0 || intent.zigOpeningFloat.minor < 0 ->
+                Reduction(state.copy(feedback = PosFeedback.Failure(PosError.Input("float", "amount"))))
+            else -> Reduction(
+                state.withTill { copy(busy = true) }.copy(feedback = null),
+                listOf(TillEffect.OpenDual(state.till.activeWarehouseId, intent.usdOpeningFloat, intent.zigOpeningFloat)),
+            )
         }
 
         is TillIntent.ShowDialog -> {
@@ -113,64 +162,87 @@ internal fun reduceTillIntent(state: PosState, intent: TillIntent): Reduction {
             }
             if (intent.dialog != null && !state.till.isOpen) Reduction(state)
             else Reduction(
-                state.withTill { copy(dialog = intent.dialog, needsVarianceReason = if (intent.dialog == null) false else needsVarianceReason) },
+                state.withTill {
+                    copy(
+                        dialog = intent.dialog,
+                        activeDialogSessionId = if (intent.dialog == null) null else (intent.sessionId ?: openSessions.firstOrNull()?.id ?: session?.id),
+                        needsVarianceReason = if (intent.dialog == null) false else needsVarianceReason,
+                    )
+                },
                 effects,
             )
         }
 
-        is TillIntent.CashIn -> when {
-            session == null || !state.till.isOpen || state.till.busy -> Reduction(state)
-            intent.amount.minor <= 0 -> Reduction(state.copy(feedback = PosFeedback.Failure(PosError.Input("amount", "positive"))))
-            intent.reason.requiresNotes && intent.notes.isNullOrBlank() ->
-                Reduction(state.copy(feedback = PosFeedback.Failure(PosError.Input("notes", "required"))))
-            else -> Reduction(
-                state.withTill { copy(busy = true) }.copy(feedback = null),
-                listOf(TillEffect.CashIn(session.id, intent.amount, intent.reason.code, intent.notes?.trim()?.ifBlank { null })),
-            )
+        is TillIntent.CashIn -> {
+            val target = state.till.sessionById(intent.sessionId ?: state.till.activeDialogSessionId)
+            when {
+                target == null || target.status != TillStatus.Open || state.till.busy -> Reduction(state)
+                intent.amount.minor <= 0 -> Reduction(state.copy(feedback = PosFeedback.Failure(PosError.Input("amount", "positive"))))
+                intent.reason.requiresNotes && intent.notes.isNullOrBlank() ->
+                    Reduction(state.copy(feedback = PosFeedback.Failure(PosError.Input("notes", "required"))))
+                else -> Reduction(
+                    state.withTill { copy(busy = true) }.copy(feedback = null),
+                    listOf(TillEffect.CashIn(target.id, intent.amount, intent.reason.code, intent.notes?.trim()?.ifBlank { null })),
+                )
+            }
         }
 
-        is TillIntent.CashOut -> when {
-            session == null || !state.till.isOpen -> Reduction(state)
-            intent.amount.minor <= 0 -> Reduction(state.copy(feedback = PosFeedback.Failure(PosError.Input("amount", "positive"))))
-            intent.reason.requiresNotes && intent.notes.isNullOrBlank() ->
-                Reduction(state.copy(feedback = PosFeedback.Failure(PosError.Input("notes", "required"))))
-            else -> openApproval(
-                state.withTill { copy(dialog = null) },
-                ApprovalRequest.CashOut(
-                    session.id,
-                    CashMovementKind.forCashOutReason(intent.reason.code),
-                    intent.amount,
-                    intent.reason,
-                    intent.notes?.trim()?.ifBlank { null },
-                ),
-            )
-        }
-
-        is TillIntent.Handover -> if (session == null || !state.till.isOpen) Reduction(state)
-        else openApproval(state.withTill { copy(dialog = null) }, ApprovalRequest.Handover(session.id, intent.to))
-
-        is TillIntent.Close -> when {
-            session == null || !state.till.isOpen || state.till.busy -> Reduction(state)
-            intent.counts.isEmpty() -> Reduction(state.copy(feedback = PosFeedback.Failure(PosError.Input("count", "required"))))
-            intent.varianceReason?.requiresNotes == true && intent.notes.isNullOrBlank() ->
-                Reduction(state.copy(feedback = PosFeedback.Failure(PosError.Input("notes", "required"))))
-            else -> Reduction(
-                state.withTill { copy(busy = true) }.copy(feedback = null),
-                listOf(
-                    TillEffect.Close(
-                        session.id,
-                        // An empty drawer is still a count: send one zero line rather than nothing.
-                        intent.counts.filter { it.quantity > 0 }.ifEmpty { intent.counts.take(1).map { it.copy(quantity = 0) } },
-                        intent.varianceReason?.code,
+        is TillIntent.CashOut -> {
+            val target = state.till.sessionById(intent.sessionId ?: state.till.activeDialogSessionId)
+            when {
+                target == null || target.status != TillStatus.Open -> Reduction(state)
+                intent.amount.minor <= 0 -> Reduction(state.copy(feedback = PosFeedback.Failure(PosError.Input("amount", "positive"))))
+                intent.reason.requiresNotes && intent.notes.isNullOrBlank() ->
+                    Reduction(state.copy(feedback = PosFeedback.Failure(PosError.Input("notes", "required"))))
+                else -> openApproval(
+                    state.withTill { copy(dialog = null, activeDialogSessionId = null) },
+                    ApprovalRequest.CashOut(
+                        target.id,
+                        CashMovementKind.forCashOutReason(intent.reason.code),
+                        intent.amount,
+                        intent.reason,
                         intent.notes?.trim()?.ifBlank { null },
                     ),
-                ),
+                )
+            }
+        }
+
+        is TillIntent.Handover -> {
+            val target = state.till.sessionById(intent.sessionId ?: state.till.activeDialogSessionId)
+            if (target == null || target.status != TillStatus.Open) Reduction(state)
+            else openApproval(
+                state.withTill { copy(dialog = null, activeDialogSessionId = null) },
+                ApprovalRequest.Handover(target.id, intent.to, drawerCount = state.till.openSessions.size.coerceAtLeast(1)),
             )
+        }
+
+        is TillIntent.Close -> {
+            val target = state.till.sessionById(intent.sessionId ?: state.till.activeDialogSessionId)
+            when {
+                target == null || target.status != TillStatus.Open || state.till.busy -> Reduction(state)
+                intent.counts.isEmpty() -> Reduction(state.copy(feedback = PosFeedback.Failure(PosError.Input("count", "required"))))
+                intent.varianceReason?.requiresNotes == true && intent.notes.isNullOrBlank() ->
+                    Reduction(state.copy(feedback = PosFeedback.Failure(PosError.Input("notes", "required"))))
+                else -> Reduction(
+                    state.withTill { copy(busy = true) }.copy(feedback = null),
+                    listOf(
+                        TillEffect.Close(
+                            target.id,
+                            // An empty drawer is still a count: send one zero line rather than nothing.
+                            intent.counts.filter { it.quantity > 0 }.ifEmpty { intent.counts.take(1).map { it.copy(quantity = 0) } },
+                            intent.varianceReason?.code,
+                            intent.notes?.trim()?.ifBlank { null },
+                        ),
+                    ),
+                )
+            }
         }
 
         is TillIntent.ApproveVariance -> {
-            val pending = session?.takeIf { it.status == TillStatus.VariancePending }
-            val variance = state.till.closeResult?.variance ?: pending?.variance
+            val pending = state.till.allSessions.firstOrNull {
+                (intent.sessionId == null || it.id == intent.sessionId) && it.status == TillStatus.VariancePending
+            } ?: session?.takeIf { it.status == TillStatus.VariancePending }
+            val variance = state.till.closeResult?.takeIf { pending == null || it.sessionId == pending.id }?.variance ?: pending?.variance
             if (pending == null || variance == null) Reduction(state)
             else openApproval(state, ApprovalRequest.TillVariance(pending.id, variance, intent.reason))
         }
@@ -179,9 +251,18 @@ internal fun reduceTillIntent(state: PosState, intent: TillIntent): Reduction {
     }
 }
 
+private fun pickPrimaryTill(list: List<TillSession>): TillSession? =
+    list.firstOrNull { it.status == TillStatus.Open && it.currency == co.zw.nissangtr.pos.domain.model.CurrencyCode.USD }
+        ?: list.firstOrNull { it.status == TillStatus.Open }
+        ?: list.firstOrNull { it.status == TillStatus.VariancePending }
+        ?: list.firstOrNull()
+
 internal fun reduceTillEvent(state: PosState, event: TillEvent): Reduction = when (event) {
     is TillEvent.Loaded -> Reduction(
-        state.withTill { copy(enforced = event.enforced, loaded = true, session = event.session, busy = false) },
+        state.withTill {
+            val list = listOfNotNull(event.session)
+            copy(enforced = event.enforced, loaded = true, session = event.session, sessions = list, busy = false)
+        },
         // A pending variance needs its reason list for the manager approval.
         if (event.session?.status == TillStatus.VariancePending && state.till.reasons[ReasonAction.TILL_VARIANCE] == null) {
             listOf(TillEffect.LoadReasons(ReasonAction.TILL_VARIANCE))
@@ -190,8 +271,42 @@ internal fun reduceTillEvent(state: PosState, event: TillEvent): Reduction = whe
         },
     )
 
-    is TillEvent.Opened -> Reduction(
-        state.withTill { copy(loaded = true, session = event.session, busy = false, closeResult = null) }
+    is TillEvent.LoadedAll -> {
+        val primary = pickPrimaryTill(event.sessions)
+        val defaultWh = event.warehouses.firstOrNull { !it.isRemote }?.id ?: event.warehouses.firstOrNull()?.id
+        val keepWh = state.till.selectedWarehouseId?.takeIf { id -> event.warehouses.any { it.id == id } }
+        val whList = event.warehouses.ifEmpty { state.till.warehouses }
+        Reduction(
+            state.withTill {
+                copy(
+                    enforced = event.enforced,
+                    loaded = true,
+                    session = primary,
+                    sessions = event.sessions,
+                    warehouses = whList,
+                    selectedWarehouseId = primary?.warehouseId ?: keepWh ?: defaultWh ?: selectedWarehouseId,
+                    busy = false,
+                )
+            },
+            if (event.sessions.any { it.status == TillStatus.VariancePending } && state.till.reasons[ReasonAction.TILL_VARIANCE] == null) {
+                listOf(TillEffect.LoadReasons(ReasonAction.TILL_VARIANCE))
+            } else {
+                emptyList()
+            },
+        )
+    }
+
+    is TillEvent.Opened -> {
+        val merged = (state.till.allSessions.filter { it.id != event.session.id && it.status != TillStatus.Closed } + event.session)
+        Reduction(
+            state.withTill { copy(loaded = true, session = pickPrimaryTill(merged), sessions = merged, busy = false, closeResult = null) }
+                .copy(feedback = PosFeedback.Notice(PosNotice.TillOpened)),
+            listOf(TillEffect.LoadHistory),
+        )
+    }
+
+    is TillEvent.OpenedAll -> Reduction(
+        state.withTill { copy(loaded = true, session = pickPrimaryTill(event.sessions), sessions = event.sessions, busy = false, closeResult = null) }
             .copy(feedback = PosFeedback.Notice(PosNotice.TillOpened)),
         listOf(TillEffect.LoadHistory),
     )

@@ -119,4 +119,51 @@ class PosTerminalTest {
         assertTrue(done.terminalSetup!!.paired)
         assertFalse(done.terminalPairing)
     }
+
+    @Test
+    fun `standalone Zimbabwe swipe machine skips appInstalled and Run effect`() {
+        val zwMachine = CardTerminal(
+            id = "t-zw",
+            label = "CBZ Bank",
+            acquirer = "CBZ Bank",
+            config = mapOf("preset_id" to "CBZ"),
+            adapterKey = "zw_paired_terminal_v1",
+        )
+        assertTrue(zwMachine.isStandaloneSwipe)
+
+        val zwNotPaired = TerminalSetup(listOf(zwMachine), zwMachine, appInstalled = false, paired = false)
+        assertEquals(
+            PosError.BusinessRule("terminal_not_paired", ""),
+            (reduce(reserved(zwNotPaired), TerminalIntent.Pay).state.feedback as PosFeedback.Failure).error,
+        )
+
+        val zwReady = TerminalSetup(listOf(zwMachine), zwMachine, appInstalled = false, paired = true)
+        val paying = reduce(reserved(zwReady), TerminalIntent.Pay)
+        assertEquals(TerminalEffect.Purchase("o1", "t-zw", null), paying.effects.single())
+
+        val started = reduce(paying.state, TerminalEvent.Started(attempt("initiated")))
+        assertTrue(started.effects.isEmpty())
+        assertFalse(started.state.terminalBusy)
+
+        val blankSlip = reduce(started.state, TerminalIntent.SubmitStandaloneSwipe(attempt("initiated"), " ", " ", "ZimSwitch", null))
+        assertTrue(blankSlip.effects.isEmpty())
+        assertEquals(PosError.Input("rrn", "required"), (blankSlip.state.feedback as PosFeedback.Failure).error)
+
+        val confirmed = reduce(started.state, TerminalIntent.SubmitStandaloneSwipe(attempt("initiated"), "123456", "", "ZimSwitch", "4242"))
+        assertEquals(
+            TerminalEffect.RecordStandaloneSwipe(attempt("initiated"), "123456", "", "ZimSwitch", "4242"),
+            confirmed.effects.single(),
+        )
+        assertTrue(confirmed.state.terminalBusy)
+    }
+
+    @Test
+    fun `adding a Zimbabwe preset dispatches RegisterZimbabwePreset`() {
+        val r = reduce(PosState(), TerminalIntent.AddZimbabwePreset("Stanbic Bank Zimbabwe", "Stanbic Bank Zimbabwe", "STANBIC"))
+        assertTrue(r.state.terminalPairing)
+        assertEquals(
+            TerminalEffect.RegisterZimbabwePreset(null, "Stanbic Bank Zimbabwe", "Stanbic Bank Zimbabwe", "STANBIC"),
+            r.effects.single(),
+        )
+    }
 }

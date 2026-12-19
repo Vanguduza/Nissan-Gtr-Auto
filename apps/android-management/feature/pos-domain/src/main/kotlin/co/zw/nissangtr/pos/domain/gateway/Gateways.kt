@@ -73,8 +73,15 @@ interface CatalogGateway {
     /** Fitment-aware search (`search_pos_vehicle_spares`); [vehicle] narrows results when set. */
     suspend fun search(query: String, vehicle: VehicleSelection?): PosResult<List<CatalogPart>>
 
+    /** Fitment-aware search scoped to [warehouseId] for stock availability + other-branch count. */
+    suspend fun search(query: String, vehicle: VehicleSelection?, warehouseId: String?): PosResult<List<CatalogPart>> =
+        search(query, vehicle)
+
     /** Server-ranked best sellers (`list_pos_popular_spares`). */
     suspend fun bestSellers(): PosResult<List<CatalogPart>>
+
+    /** Server-ranked best sellers scoped to [warehouseId]. */
+    suspend fun bestSellers(warehouseId: String?): PosResult<List<CatalogPart>> = bestSellers()
 }
 
 interface FitmentGateway {
@@ -85,6 +92,7 @@ interface FitmentGateway {
 
 interface CartGateway {
     suspend fun open(currency: CurrencyCode): PosResult<CartProjection>
+    suspend fun open(currency: CurrencyCode, warehouseId: String?): PosResult<CartProjection> = open(currency)
     suspend fun addLine(cartId: String, part: CatalogPart, qty: Double): PosResult<CartProjection>
     suspend fun setQuantity(cartId: String, lineId: String, qty: Double): PosResult<CartProjection>
     suspend fun removeLine(cartId: String, lineId: String): PosResult<CartProjection>
@@ -257,7 +265,21 @@ interface CompanionGateway {
 interface TillGateway {
     /** The till this operator (or this device) has open or waiting on a variance; null when none. */
     suspend fun current(): PosResult<TillSession?>
+    /** All open or variance-pending drawers (USD and/or ZiG) for this operator or device. */
+    suspend fun currentAll(): PosResult<List<TillSession>> =
+        when (val r = current()) {
+            is PosResult.Ok -> PosResult.Ok(listOfNotNull(r.value))
+            is PosResult.Err -> r
+        }
+    /** Active selling warehouses (Shop Stock first, Warehouse 2 (Remote) second). */
+    suspend fun warehouses(): PosResult<List<co.zw.nissangtr.pos.domain.model.PosWarehouse>> = PosResult.Ok(emptyList())
     suspend fun open(openingFloat: Money): PosResult<TillSession>
+    suspend fun openAt(warehouseId: String?, openingFloat: Money): PosResult<TillSession> = open(openingFloat)
+    suspend fun openDual(
+        warehouseId: String?,
+        usdOpeningFloat: Money,
+        zigOpeningFloat: Money,
+    ): PosResult<List<TillSession>> = PosResult.Err(PosError.BusinessRule("dual_till_unavailable", ""))
     suspend fun attachCart(cartId: String, sessionId: String): PosResult<Unit>
     suspend fun reasons(action: String): PosResult<List<ReasonCode>>
     /** Cash in only; cash leaving the drawer goes through manager approval. */
@@ -377,6 +399,23 @@ interface CardTerminalGateway {
         PosResult.Err(PosError.BusinessRule("terminal_unavailable", ""))
     suspend fun attempt(attemptId: String): PosResult<TerminalAttempt>
     suspend fun recovery(): PosResult<List<TerminalRecoveryItem>>
+
+    /** Record an approved swipe from a standalone/Bluetooth Zimbabwe terminal (`zw_paired_terminal_v1`). */
+    suspend fun recordStandaloneSwipe(
+        attempt: TerminalAttempt,
+        rrn: String,
+        authCode: String,
+        cardScheme: String,
+        cardLast4: String?,
+    ): PosResult<TerminalAttempt> = PosResult.Err(PosError.BusinessRule("terminal_unavailable", ""))
+
+    /** Register a Zimbabwe bank swipe preset (`zw_paired_terminal_v1`) for this counter. */
+    suspend fun registerZimbabwePreset(
+        warehouseId: String?,
+        label: String,
+        acquirerName: String,
+        bankCode: String,
+    ): PosResult<TerminalSetup> = PosResult.Err(PosError.BusinessRule("terminal_unavailable", ""))
 
     object None : CardTerminalGateway {
         override val enabled = false

@@ -58,20 +58,28 @@ class RpcCardTerminalGateway(
         )
     }
 
-    private fun PosCardTerminalRow.toDomain() = CardTerminal(id, label, acquirerName, adapterConfig)
+    private fun PosCardTerminalRow.toDomain() = CardTerminal(id, label, acquirerName, adapterConfig, adapterKey)
 
     private fun currentSetup(): TerminalSetup {
         val selectedId = prefs.getString(KEY_SELECTED, null)
             ?: terminals.singleOrNull()?.id
             ?: terminals.firstOrNull { it.deviceId == deviceId }?.id
         val selected = terminals.firstOrNull { it.id == selectedId }
-        val config = selected?.let { IntentTerminalConfig.from(it.adapterConfig) }
+        val standalone = selected?.adapterKey == "zw_paired_terminal_v1"
+        val config = selected?.takeUnless { standalone }?.let { IntentTerminalConfig.from(it.adapterConfig) }
         val paired = selected != null && prefs.getString(KEY_PAIRED_PREFIX + selected.id, null) != null
-        return TerminalSetup(terminals.map { it.toDomain() }, selected?.toDomain(), appInstalled = config != null && bridge.isAvailable(config), paired = paired)
+        return TerminalSetup(
+            terminals.map { it.toDomain() },
+            selected?.toDomain(),
+            appInstalled = standalone || (config != null && bridge.isAvailable(config)),
+            paired = paired,
+        )
     }
 
     override suspend fun setup() = call {
-        terminals = rpc.listPosCardTerminals(null, deviceId).filter { it.adapterKey == "android_intent_v1" }
+        terminals = rpc.listPosCardTerminals(null, deviceId).filter {
+            it.adapterKey == "android_intent_v1" || it.adapterKey == "zw_paired_terminal_v1"
+        }
         currentSetup()
     }
 
@@ -166,6 +174,59 @@ class RpcCardTerminalGateway(
                 it.finalizationError ?: it.responseMessage, it.updatedAt,
             )
         }
+    }
+
+    override suspend fun recordStandaloneSwipe(
+        attempt: TerminalAttempt,
+        rrn: String,
+        authCode: String,
+        cardScheme: String,
+        cardLast4: String?,
+    ) = call {
+        val cleanRrn = rrn.trim()
+        val cleanAuth = authCode.trim()
+        val cleanLast4 = cardLast4?.trim()?.takeIf { it.isNotEmpty() }
+        require(cleanRrn.isNotEmpty() || cleanAuth.isNotEmpty()) { "Enter the RRN or Auth Code from the swipe slip." }
+        if (cleanLast4 != null) require(cleanLast4.length == 4 && cleanLast4.all(Char::isDigit)) { "Card last 4 must be 4 digits." }
+        val txnRef = "ZW-${cleanRrn.ifEmpty { cleanAuth }}-${attempt.attemptId.take(6)}".take(96)
+        val result = TerminalResult(
+            outcome = TerminalOutcome.Approved,
+            transactionId = txnRef,
+            rrn = cleanRrn.ifEmpty { null },
+            authorizationCode = cleanAuth.ifEmpty { null },
+            cardLast4 = cleanLast4,
+            cardScheme = cardScheme.trim().ifEmpty { "ZimSwitch" },
+            responseCode = "00",
+            responseMessage = "Approved on paired Zimbabwe swipe terminal",
+        )
+        val evidence = TerminalEvidence(attempt.attemptId, deviceId, Instant.now().toString(), result)
+        val payload = evidence.canonicalJson()
+        rpc.submitCardTerminalEvidence(payload, key().signBase64(payload.toByteArray(Charsets.UTF_8))).toDomain()
+    }
+
+    override suspend fun registerZimbabwePreset(
+        warehouseId: String?,
+        label: String,
+        acquirerName: String,
+        bankCode: String,
+    ) = call {
+        val created = rpc.upsertPosCardTerminal(
+            warehouseId = warehouseId,
+            deviceId = deviceId,
+            label = label,
+            acquirerName = acquirerName,
+            adapterKey = "zw_paired_terminal_v1",
+            adapterConfig = mapOf(
+                "connection_mode" to "bluetooth_or_standalone",
+                "supported_schemes" to "ZimSwitch,Visa,Mastercard",
+                "preset_id" to bankCode,
+            ),
+        )
+        prefs.edit().putString(KEY_SELECTED, created.id).apply()
+        terminals = rpc.listPosCardTerminals(null, deviceId).filter {
+            it.adapterKey == "android_intent_v1" || it.adapterKey == "zw_paired_terminal_v1"
+        }
+        currentSetup()
     }
 
     private fun PosTerminalAttempt.amountMinor(): Long = Math.round(amount * 100)

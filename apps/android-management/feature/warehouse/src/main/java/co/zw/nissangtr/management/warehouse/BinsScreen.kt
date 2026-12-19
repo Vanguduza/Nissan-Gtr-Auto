@@ -50,7 +50,7 @@ fun BinsScreen(
                         FilterChip(
                             selected = state.warehouseId == wh.id,
                             onClick = { viewModel.selectWarehouse(wh) },
-                            label = { Text(wh.code) },
+                            label = { Text(wh.name) },
                             enabled = !state.busy,
                         )
                     }

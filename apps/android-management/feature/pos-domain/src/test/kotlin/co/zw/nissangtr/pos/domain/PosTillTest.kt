@@ -8,6 +8,7 @@ import co.zw.nissangtr.pos.domain.model.CurrencyCode
 import co.zw.nissangtr.pos.domain.model.DenominationCount
 import co.zw.nissangtr.pos.domain.model.HandoverOperator
 import co.zw.nissangtr.pos.domain.model.Money
+import co.zw.nissangtr.pos.domain.model.PosWarehouse
 import co.zw.nissangtr.pos.domain.model.ReasonCode
 import co.zw.nissangtr.pos.domain.model.TillCloseResult
 import co.zw.nissangtr.pos.domain.model.TillSession
@@ -143,5 +144,82 @@ class PosTillTest {
         val r = reduce(enforcedNoTill, PosSaleIntent.LoadOrders)
         assertTrue(r.effects.isNotEmpty())
         assertEquals(PosDestination.Till, reduce(enforcedNoTill, PosSaleIntent.Resume(co.zw.nissangtr.pos.domain.model.ParkedSale("c1", null, null, usd(1.0), 1))).state.destination)
+    }
+
+    private fun zig(v: Double) = Money.ofMajor(v, CurrencyCode.ZIG)
+    private fun tillSession(id: String, currency: CurrencyCode, wh: String = "w1", status: TillStatus = TillStatus.Open, group: String? = null) = TillSession(
+        id = id, warehouseId = wh, currency = currency, operatorUserId = "u1",
+        openingFloat = Money.ofMajor(50.0, currency), status = status, expectedCash = null, countedCash = null,
+        variance = null, varianceReasonCode = null, openedAtIso = "2026-10-03T08:00:00Z", closedAtIso = null,
+        drawerGroupId = group,
+    )
+
+    @Test
+    fun `selecting a warehouse scopes popular spares and till opening while null keeps legacy effect`() {
+        val legacy = reduce(enforcedNoTill, TillIntent.Open(usd(50.0)))
+        assertEquals(TillEffect.Open(usd(50.0)), legacy.effects.single())
+
+        val selected = reduce(enforcedNoTill, TillIntent.SelectWarehouse("w2"))
+        assertEquals("w2", selected.state.till.selectedWarehouseId)
+        assertEquals(listOf(PosEffect.LoadPopular), selected.effects)
+
+        val opened = reduce(selected.state, TillIntent.Open(usd(25.0)))
+        assertEquals(TillEffect.OpenAt("w2", usd(25.0)), opened.effects.single())
+    }
+
+    @Test
+    fun `dual open creates paired USD and ZiG drawers together`() {
+        val shop = PosWarehouse("w1", "MAIN", "Shop Stock", isRemote = false, collectionPoint = "Shop counter")
+        val loaded = reduce(enforcedNoTill, TillEvent.LoadedAll(emptyList(), enforced = true, warehouses = listOf(shop))).state
+        val opening = reduce(loaded, TillIntent.OpenDual(usd(50.0), zig(1000.0)))
+        assertEquals(TillEffect.OpenDual("w1", usd(50.0), zig(1000.0)), opening.effects.single())
+
+        val pair = listOf(
+            tillSession("t1", CurrencyCode.USD, group = "grp-1"),
+            tillSession("t2", CurrencyCode.ZIG, group = "grp-1"),
+        )
+        val both = reduce(opening.state, TillEvent.OpenedAll(pair)).state
+        assertTrue(both.till.hasOpenCurrency(CurrencyCode.USD))
+        assertTrue(both.till.hasOpenCurrency(CurrencyCode.ZIG))
+        assertEquals(2, both.till.openSessions.size)
+    }
+
+    @Test
+    fun `mid-shift second drawer allows missing currency and blocks duplicate currency`() {
+        val usdOnly = reduce(enforcedNoTill, TillEvent.LoadedAll(listOf(tillSession("t1", CurrencyCode.USD)), enforced = true)).state
+        assertTrue(reduce(usdOnly, TillIntent.Open(usd(20.0))).effects.isEmpty())
+
+        val openZig = reduce(usdOnly, TillIntent.Open(zig(500.0)))
+        assertEquals(TillEffect.OpenAt("w1", zig(500.0)), openZig.effects.single())
+
+        val merged = reduce(openZig.state, TillEvent.Opened(tillSession("t2", CurrencyCode.ZIG))).state
+        assertTrue(merged.till.hasOpenCurrency(CurrencyCode.USD))
+        assertTrue(merged.till.hasOpenCurrency(CurrencyCode.ZIG))
+        assertEquals(2, merged.till.openSessions.size)
+    }
+
+    @Test
+    fun `per-drawer close targets requested session id`() {
+        val dual = reduce(
+            enforcedNoTill,
+            TillEvent.LoadedAll(listOf(tillSession("t1", CurrencyCode.USD), tillSession("t2", CurrencyCode.ZIG)), enforced = true),
+        ).state
+        val counts = denominationsFor(CurrencyCode.ZIG).take(1).map { DenominationCount(it, 1) }
+        val r = reduce(dual, TillIntent.Close(counts, null, null, sessionId = "t2"))
+        val eff = r.effects.single() as TillEffect.Close
+        assertEquals("t2", eff.sessionId)
+    }
+
+    @Test
+    fun `handover carries dual drawer count and preserves auto clock-in metadata`() {
+        val dual = reduce(
+            enforcedNoTill,
+            TillEvent.LoadedAll(listOf(tillSession("t1", CurrencyCode.USD), tillSession("t2", CurrencyCode.ZIG)), enforced = true),
+        ).state
+        val op = HandoverOperator("u2", "E002", "Rudo", roles = listOf("sales"), isClockedIn = false, hasLoggedIn = false)
+        val req = reduce(dual, TillIntent.Handover(op, sessionId = "t1")).state.approval as ApprovalRequest.Handover
+        assertEquals(2, req.drawerCount)
+        assertEquals(false, req.to.isClockedIn)
+        assertEquals(false, req.to.hasLoggedIn)
     }
 }

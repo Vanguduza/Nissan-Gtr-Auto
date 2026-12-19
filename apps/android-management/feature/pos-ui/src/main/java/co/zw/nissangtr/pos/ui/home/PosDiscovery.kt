@@ -364,8 +364,14 @@ fun PartCard(
                 modifier = Modifier.weight(1f),
             )
             part.saleableQty?.let { qty ->
+                val other = part.otherBranchesQty ?: 0.0
+                val label = when {
+                    qty > 0 -> stringResource(R.string.pos_in_stock, formatQty(qty))
+                    other > 0 -> stringResource(R.string.pos_other_branch_stock, formatQty(other))
+                    else -> stringResource(R.string.pos_out_of_stock)
+                }
                 PosText(
-                    if (qty > 0) stringResource(R.string.pos_in_stock, formatQty(qty)) else stringResource(R.string.pos_out_of_stock),
+                    label,
                     type.labelMeta,
                     if (qty > 0) palette.success else palette.error,
                     maxLines = 1,

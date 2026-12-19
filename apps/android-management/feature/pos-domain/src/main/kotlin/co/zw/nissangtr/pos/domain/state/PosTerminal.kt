@@ -32,6 +32,18 @@ sealed interface TerminalIntent : PosSaleIntent {
     /** Approved on the machine but the sale cannot be posted: give the money back on the machine. */
     data class Reverse(val attemptId: String) : TerminalIntent
     data class OpenAttempt(val attemptId: String) : TerminalIntent
+    data class SubmitStandaloneSwipe(
+        val attempt: TerminalAttempt,
+        val rrn: String,
+        val authCode: String,
+        val cardScheme: String,
+        val cardLast4: String?,
+    ) : TerminalIntent
+    data class AddZimbabwePreset(
+        val label: String,
+        val acquirerName: String,
+        val bankCode: String,
+    ) : TerminalIntent
 }
 
 sealed interface TerminalEvent : PosSaleEvent {
@@ -64,6 +76,19 @@ sealed interface TerminalEffect : PosSaleEffect {
     data object LoadRecovery : TerminalEffect
     /** Posted whole-order card payment: build the receipt from the reserved sale. */
     data class Receipt(val attempt: TerminalAttempt, val customerName: String?, val vehicleLabel: String?, val operatorName: String?) : TerminalEffect
+    data class RecordStandaloneSwipe(
+        val attempt: TerminalAttempt,
+        val rrn: String,
+        val authCode: String,
+        val cardScheme: String,
+        val cardLast4: String?,
+    ) : TerminalEffect
+    data class RegisterZimbabwePreset(
+        val warehouseId: String?,
+        val label: String,
+        val acquirerName: String,
+        val bankCode: String,
+    ) : TerminalEffect
 }
 
 private fun refuse(state: PosState, rule: String) = Reduction(state.copy(feedback = PosFeedback.Failure(PosError.BusinessRule(rule, ""))))
@@ -74,7 +99,7 @@ fun PosState.terminalReason(): String? {
     return when {
         !online -> "online_only"
         setup.selected == null -> "terminal_not_set"
-        !setup.appInstalled -> "terminal_app_missing"
+        !setup.selected.isStandaloneSwipe && !setup.appInstalled -> "terminal_app_missing"
         !setup.paired -> "terminal_not_paired"
         else -> null
     }
@@ -142,19 +167,47 @@ internal fun reduceTerminalIntent(state: PosState, intent: TerminalIntent): Redu
         }
 
         is TerminalIntent.OpenAttempt -> Reduction(state, listOf(TerminalEffect.LoadAttempt(intent.attemptId)))
+
+        is TerminalIntent.SubmitStandaloneSwipe -> when {
+            state.terminalBusy -> Reduction(state)
+            intent.rrn.isBlank() && intent.authCode.isBlank() ->
+                Reduction(state.copy(feedback = PosFeedback.Failure(PosError.Input("rrn", "required"))))
+            else -> Reduction(
+                state.copy(terminalBusy = true, feedback = null),
+                listOf(
+                    TerminalEffect.RecordStandaloneSwipe(
+                        intent.attempt,
+                        intent.rrn.trim(),
+                        intent.authCode.trim(),
+                        intent.cardScheme.trim().ifBlank { "ZimSwitch" },
+                        intent.cardLast4?.trim()?.ifBlank { null },
+                    ),
+                ),
+            )
+        }
+
+        is TerminalIntent.AddZimbabwePreset -> when {
+            !state.online -> offlineRefusal(state, "online_only")
+            state.terminalPairing -> Reduction(state)
+            else -> Reduction(
+                state.copy(terminalPairing = true, feedback = null),
+                listOf(TerminalEffect.RegisterZimbabwePreset(state.till.activeWarehouseId, intent.label, intent.acquirerName, intent.bankCode)),
+            )
+        }
     }
 }
 
 internal fun reduceTerminalEvent(state: PosState, event: TerminalEvent): Reduction = when (event) {
-    is TerminalEvent.SetupLoaded -> Reduction(state.copy(terminalSetup = event.setup))
+    is TerminalEvent.SetupLoaded -> Reduction(state.copy(terminalSetup = event.setup, terminalPairing = false))
 
     is TerminalEvent.Paired -> Reduction(
         state.copy(terminalSetup = event.setup, terminalPairing = false, feedback = PosFeedback.Notice(PosNotice.TerminalPaired)),
     )
 
     is TerminalEvent.Started -> Reduction(
-        state.copy(terminalAttempt = event.attempt, terminalKey = null),
-        listOf(TerminalEffect.Run(event.attempt, statusOnly = false)),
+        state.copy(terminalAttempt = event.attempt, terminalKey = null, terminalBusy = state.terminalSetup?.selected?.isStandaloneSwipe != true),
+        if (state.terminalSetup?.selected?.isStandaloneSwipe == true) emptyList()
+        else listOf(TerminalEffect.Run(event.attempt, statusOnly = false)),
     )
 
     is TerminalEvent.Answered -> answered(state, event.attempt)

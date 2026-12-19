@@ -143,7 +143,7 @@ fun JobsListScreen(
     val distanceByJob = remember(state.optimizedStops) { state.optimizedStops.associate { it.deliveryJobId to it.distanceM } }
     fun matches(job: DeliveryJobSummary): Boolean {
         val q = query.trim()
-        return q.isEmpty() || listOfNotNull(job.documentNumber, job.dropoffAddressText, job.notes).any { it.contains(q, ignoreCase = true) }
+        return q.isEmpty() || listOfNotNull(job.documentNumber, job.orderDocumentNumber, job.dropoffAddressText, job.notes).any { it.contains(q, ignoreCase = true) }
     }
     val stops = remember(active) { active.mapNotNull { it.toMapStop() } }
     val driver = tracking.driverPosition()
@@ -206,7 +206,7 @@ fun JobsListScreen(
                 later.forEachIndexed { i, job ->
                     val meters = distanceByJob[job.id]
                     SlopesRow(
-                        title = job.documentNumber ?: "Job ${job.id.take(8)}",
+                        title = job.displayTitle(),
                         subtitle = job.dropoffAddressText ?: job.notes,
                         leading = {
                             if (meters != null) {
@@ -248,7 +248,7 @@ fun JobsListScreen(
                 done.forEachIndexed { i, job ->
                     val ok = job.status == "completed"
                     SlopesRow(
-                        title = job.documentNumber ?: job.id.take(8),
+                        title = job.displayTitle(prefixJob = false),
                         subtitle = if (ok) job.dropoffAddressText else job.failureReasonCode?.let(::failureLabel),
                         leading = {
                             SlopesIconBadge(
@@ -293,7 +293,7 @@ private fun NextStopCard(job: DeliveryJobSummary, meters: Double?, onOpen: () ->
     ) {
         Text("NEXT STOP", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = c.accent)
         Spacer(Modifier.height(6.dp))
-        Text(job.documentNumber ?: "Job ${job.id.take(8)}", style = MaterialTheme.typography.headlineSmall, color = c.label)
+        Text(job.displayTitle(), style = MaterialTheme.typography.headlineSmall, color = c.label)
         job.dropoffAddressText?.let {
             Text(it, style = MaterialTheme.typography.bodyMedium, color = c.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -452,7 +452,7 @@ fun DeliveryRouteTab(
                         label = (job.routeSequence ?: (i + 1)).toString(),
                     )
                 },
-                startLabel = "Depot",
+                startLabel = state.jobs.firstOrNull { !it.pickupWarehouseName.isNullOrBlank() }?.pickupWarehouseName ?: "Depot",
                 endLabel = "${ordered.count { !JobStatusGate.isActive(it.status) }} of ${ordered.size} done",
             )
         }
@@ -470,7 +470,7 @@ fun DeliveryRouteTab(
             ordered.forEachIndexed { i, job ->
                 val active = JobStatusGate.isActive(job.status)
                 SlopesRow(
-                    title = job.documentNumber ?: job.id.take(8),
+                    title = job.displayTitle(prefixJob = false),
                     subtitle = job.dropoffAddressText,
                     titleColor = if (active) null else c.tertiaryLabel,
                     leading = { SlopesLeadingCount("${job.routeSequence ?: i + 1}", "stop") },
@@ -743,7 +743,7 @@ fun JobDetailScreen(
         },
         sheetHeader = {
             SlopesLargeTitle(
-                title = job.documentNumber ?: "Job ${job.id.take(8)}",
+                title = job.displayTitle(),
                 subtitle = job.dropoffAddressText?.takeIf { it.isNotBlank() } ?: job.routeSequence?.let { "Stop #$it" },
             ) {
                 SlopesRoundButton(Icons.Filled.Close, "Close", onClick = onBack, tinted = false)
@@ -756,7 +756,7 @@ fun JobDetailScreen(
     when (popup) {
         StopPopup.Proof -> SlopesModalSheet(
             title = "Proof of delivery",
-            subtitle = job.documentNumber,
+            subtitle = job.displayReference(),
             onDismiss = { popup = null },
         ) {
             PodSection(
@@ -774,7 +774,7 @@ fun JobDetailScreen(
         }
         StopPopup.Issue -> SlopesModalSheet(
             title = "Report an issue",
-            subtitle = job.documentNumber,
+            subtitle = job.displayReference(),
             onDismiss = { popup = null },
         ) {
             StopIssueContent(job, state, vm)
@@ -1093,6 +1093,15 @@ private fun DeliveryJobSummary.dropoffPosition(): MapLatLng? {
 
 private fun DeliveryJobSummary.toMapStop(): MapStop? =
     dropoffPosition()?.let { MapStop(id = id, label = documentNumber ?: id.take(8), position = it, sequence = routeSequence) }
+
+private fun DeliveryJobSummary.displayReference(): String? =
+    listOfNotNull(orderDocumentNumber?.takeIf { it.isNotBlank() }, documentNumber?.takeIf { it.isNotBlank() })
+        .distinct()
+        .joinToString(" · ")
+        .ifBlank { null }
+
+private fun DeliveryJobSummary.displayTitle(prefixJob: Boolean = true): String =
+    displayReference() ?: if (prefixJob) "Job ${id.take(8)}" else id.take(8)
 
 private fun TrackingUiState.driverPosition(): MapLatLng? {
     val lat = lastLat ?: return null

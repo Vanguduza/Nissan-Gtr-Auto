@@ -448,7 +448,11 @@ fun ApprovalDialog(state: PosState, dispatch: (PosIntent) -> Unit) {
                     else stringResource(R.string.pos_till_over, formatMoney(request.variance)),
                     request.reason.label,
                 )
-                is ApprovalRequest.Handover -> stringResource(R.string.pos_approve_handover_detail, request.to.fullName)
+                is ApprovalRequest.Handover -> when {
+                    !request.to.isClockedIn -> stringResource(R.string.pos_approve_handover_detail_auto, request.to.fullName, request.drawerCount)
+                    request.drawerCount > 1 -> stringResource(R.string.pos_approve_handover_detail_multi, request.to.fullName, request.drawerCount)
+                    else -> stringResource(R.string.pos_approve_handover_detail, request.to.fullName)
+                }
                 is ApprovalRequest.RepairPaidOrder -> stringResource(R.string.pos_approve_repair_detail, request.orderId.take(8))
                 is ApprovalRequest.SplitRefund -> stringResource(R.string.pos_approve_split_refund_detail, formatMoney(request.amount))
                 is ApprovalRequest.ReturnPost -> stringResource(

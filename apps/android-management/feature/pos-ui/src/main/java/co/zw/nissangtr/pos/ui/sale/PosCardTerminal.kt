@@ -3,6 +3,8 @@ package co.zw.nissangtr.pos.ui.sale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +33,7 @@ import co.zw.nissangtr.pos.ui.R
 import co.zw.nissangtr.pos.ui.common.PosField
 import co.zw.nissangtr.pos.ui.common.PosPrimaryButton
 import co.zw.nissangtr.pos.ui.common.PosRowEnd
+import co.zw.nissangtr.pos.ui.common.PosSegmented
 import co.zw.nissangtr.pos.ui.common.PosText
 import co.zw.nissangtr.pos.ui.common.formatMoney
 import co.zw.nissangtr.pos.ui.home.SoftButton
@@ -64,6 +67,81 @@ internal fun TerminalWaiting(attempt: TerminalAttempt?) {
     }
 }
 
+/** Manual approval confirmation for standalone Zimbabwe bank swipe machines (`zw_paired_terminal_v1`). */
+@Composable
+internal fun StandaloneSwipeConfirmCard(state: PosState, attempt: TerminalAttempt, dispatch: (PosIntent) -> Unit) {
+    val palette = PosTheme.palette
+    var scheme by rememberSaveable(attempt.attemptId) { mutableStateOf("ZimSwitch") }
+    var rrn by rememberSaveable(attempt.attemptId) { mutableStateOf("") }
+    var authCode by rememberSaveable(attempt.attemptId) { mutableStateOf("") }
+    var last4 by rememberSaveable(attempt.attemptId) { mutableStateOf("") }
+    Spacer(Modifier.height(12.dp))
+    Column(
+        Modifier.fillMaxWidth().clip(PosTheme.shape.sm).background(palette.canvas).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        PosText(
+            stringResource(R.string.pos_ct_swipe_title, formatMoney(attempt.amount)),
+            PosTheme.type.bodyPrimary.copy(fontWeight = FontWeight.SemiBold),
+            palette.textPrimary,
+        )
+        PosText(
+            stringResource(R.string.pos_ct_swipe_hint, attempt.terminalLabel ?: stringResource(R.string.pos_ct_machine)),
+            PosTheme.type.bodySecondary,
+            palette.textSecondary,
+        )
+        PosSegmented(
+            options = listOf("ZimSwitch", "Visa", "Mastercard"),
+            selected = scheme,
+            label = { it },
+            onSelect = { scheme = it },
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PosField(stringResource(R.string.pos_ct_swipe_rrn), rrn, { rrn = it }, modifier = Modifier.weight(1f))
+            PosField(stringResource(R.string.pos_ct_swipe_auth), authCode, { authCode = it }, modifier = Modifier.weight(1f))
+        }
+        PosField(
+            stringResource(R.string.pos_ct_swipe_last4),
+            last4,
+            { last4 = it.filter(Char::isDigit).take(4) },
+            keyboard = KeyboardType.Number,
+        )
+        PosRowEnd {
+            PosPrimaryButton(
+                label = if (state.terminalBusy) stringResource(R.string.pos_loading) else stringResource(R.string.pos_ct_swipe_confirm),
+                enabled = !state.terminalBusy && state.online && (rrn.isNotBlank() || authCode.isNotBlank()),
+                onClick = {
+                    dispatch(
+                        TerminalIntent.SubmitStandaloneSwipe(
+                            attempt = attempt,
+                            rrn = rrn,
+                            authCode = authCode,
+                            cardScheme = scheme,
+                            cardLast4 = last4.ifBlank { null },
+                        ),
+                    )
+                },
+            )
+        }
+    }
+}
+
+private data class ZimbabweSwipePreset(val label: String, val acquirerName: String, val bankCode: String)
+
+private val ZIMBABWE_SWIPE_PRESETS = listOf(
+    ZimbabweSwipePreset("ZimSwitch", "ZimSwitch", "ZIMSWITCH"),
+    ZimbabweSwipePreset("CBZ Bank", "CBZ Bank", "CBZ"),
+    ZimbabweSwipePreset("Stanbic Bank Zimbabwe", "Stanbic Bank Zimbabwe", "STANBIC"),
+    ZimbabweSwipePreset("Steward Bank", "Steward Bank", "STEWARD"),
+    ZimbabweSwipePreset("FBC Bank", "FBC Bank", "FBC"),
+    ZimbabweSwipePreset("Nedbank Zimbabwe", "Nedbank Zimbabwe", "NEDBANK"),
+    ZimbabweSwipePreset("Ecobank Zimbabwe", "Ecobank Zimbabwe", "ECOBANK"),
+    ZimbabweSwipePreset("ZB Bank", "ZB Bank", "ZB"),
+    ZimbabweSwipePreset("BancABC Zimbabwe", "BancABC Zimbabwe", "BANCABC"),
+    ZimbabweSwipePreset("NMB Bank", "NMB Bank", "NMB"),
+    ZimbabweSwipePreset("POSB", "POSB", "POSB"),
+)
+
 /** After a lost answer: ask the machine again (current sale), before anything else. */
 @Composable
 internal fun TerminalCheckButton(state: PosState, attempt: TerminalAttempt, dispatch: (PosIntent) -> Unit) {
@@ -77,6 +155,7 @@ internal fun TerminalCheckButton(state: PosState, attempt: TerminalAttempt, disp
 }
 
 /** Settings → Card machine: choose this tablet's machine and pair the tablet with it (admin). */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CardMachineSettingsRow(state: PosState, dispatch: (PosIntent) -> Unit) {
     val palette = PosTheme.palette
@@ -88,7 +167,7 @@ internal fun CardMachineSettingsRow(state: PosState, dispatch: (PosIntent) -> Un
         setup == null -> stringResource(R.string.pos_loading)
         setup.terminals.isEmpty() -> stringResource(R.string.pos_ct_none_set_up)
         setup.selected == null -> stringResource(R.string.pos_ct_not_set)
-        !setup.appInstalled -> stringResource(R.string.pos_ct_app_missing)
+        setup.selected?.isStandaloneSwipe != true && !setup.appInstalled -> stringResource(R.string.pos_ct_app_missing)
         !setup.paired -> stringResource(R.string.pos_ct_not_paired)
         else -> stringResource(R.string.pos_ct_ready, setup.selected?.label.orEmpty())
     }
@@ -98,10 +177,36 @@ internal fun CardMachineSettingsRow(state: PosState, dispatch: (PosIntent) -> Un
     setup?.terminals?.forEach { t ->
         ListRow(
             title = t.label,
-            subtitle = listOfNotNull(t.acquirer, t.config["package_name"]).joinToString(" · "),
+            subtitle = listOfNotNull(
+                t.acquirer,
+                if (t.isStandaloneSwipe) stringResource(R.string.pos_ct_swipe_standalone_subtitle) else t.config["package_name"],
+            ).joinToString(" · "),
             selected = setup.selected?.id == t.id,
             onClick = { dispatch(TerminalIntent.Select(t.id)) },
         )
+    }
+    Spacer(Modifier.height(8.dp))
+    Column(
+        Modifier.fillMaxWidth().clip(PosTheme.shape.sm).background(palette.canvas).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        PosText(
+            stringResource(R.string.pos_ct_zw_presets_title),
+            PosTheme.type.labelMeta.copy(fontWeight = FontWeight.SemiBold),
+            palette.textPrimary,
+        )
+        PosText(stringResource(R.string.pos_ct_zw_presets_hint), PosTheme.type.bodySecondary, palette.textMuted)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ZIMBABWE_SWIPE_PRESETS.forEach { preset ->
+                SoftButton(
+                    label = preset.label,
+                    icon = null,
+                    enabled = state.online && !state.terminalPairing,
+                    onClick = { dispatch(TerminalIntent.AddZimbabwePreset(preset.label, preset.acquirerName, preset.bankCode)) },
+                    modifier = Modifier.widthIn(max = 220.dp),
+                )
+            }
+        }
     }
     val selected = setup?.selected ?: return
     if (!pairing) {

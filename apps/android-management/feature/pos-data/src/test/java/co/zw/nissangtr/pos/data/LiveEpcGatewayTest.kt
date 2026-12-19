@@ -68,7 +68,13 @@ class LiveEpcGatewayTest {
         }
         val fit = RpcPosGateways(rpc).fitment
         val models = (fit.models() as PosResult.Ok).value
-        assertEquals(listOf(VehicleModel("180sx", "180SX"), VehicleModel("240sx", "240SX")), models)
+        assertEquals(
+            listOf(
+                VehicleModel("180sx", "180SX", yearStart = 1989, yearEnd = 1991, regions = listOf("Japan"), searchTokens = listOf("RS13", "CA18DT")),
+                VehicleModel("240sx", "240SX", yearStart = 1988, yearEnd = 2011, regions = listOf("U.S.A."), searchTokens = listOf("S13", "KA24E", "KA24D", "S14", "KA24DE")),
+            ),
+            models,
+        )
         val gens = (fit.generations(models[1]) as PosResult.Ok).value
         assertEquals(listOf("S13", "S14"), gens.map { it.chassisCode })
         assertEquals(listOf("KA24E", "KA24D"), (fit.engines(models[1], gens[0]) as PosResult.Ok).value)

@@ -41,6 +41,7 @@ import co.zw.nissangtr.pos.domain.model.Money
 import co.zw.nissangtr.pos.domain.model.ReasonAction
 import co.zw.nissangtr.pos.domain.model.ReasonCode
 import co.zw.nissangtr.pos.domain.model.TillCloseResult
+import co.zw.nissangtr.pos.domain.model.TillCurrencyMode
 import co.zw.nissangtr.pos.domain.model.TillSession
 import co.zw.nissangtr.pos.domain.model.TillStatus
 import co.zw.nissangtr.pos.domain.model.denominationsFor
@@ -85,7 +86,13 @@ private fun statusLabel(session: TillSession?): String = when (session?.status) 
 
 /** Short till state for the header operator block. */
 @Composable
-fun tillHeaderLabel(state: PosState): String? = if (!state.till.enforced || !state.till.loaded) null else statusLabel(state.till.session)
+fun tillHeaderLabel(state: PosState): String? {
+    if (!state.till.enforced || !state.till.loaded) return null
+    val open = state.till.openSessions
+    val hasUsd = open.any { it.currency == CurrencyCode.USD }
+    val hasZig = open.any { it.currency == CurrencyCode.ZIG }
+    return if (hasUsd && hasZig) stringResource(R.string.pos_till_status_open_both) else statusLabel(state.till.session)
+}
 
 @Composable
 fun TillScreen(state: PosState, dispatch: (PosIntent) -> Unit) {
@@ -94,12 +101,22 @@ fun TillScreen(state: PosState, dispatch: (PosIntent) -> Unit) {
         first = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 till.closeResult?.let { CloseResultPanel(it, dispatch) }
-                val session = till.session
+                val active = till.allSessions.filter { it.status != TillStatus.Closed }
                 when {
                     !till.loaded -> PosPanel(stringResource(R.string.pos_nav_till)) { EmptyCard(stringResource(R.string.pos_loading)) }
-                    session == null || session.status == TillStatus.Closed -> OpenTillPanel(state, dispatch)
-                    session.status == TillStatus.VariancePending -> VariancePanel(state, session, dispatch)
-                    else -> OpenSessionPanel(state, session, dispatch)
+                    active.isEmpty() -> OpenTillPanel(state, dispatch)
+                    else -> {
+                        active.forEach { s ->
+                            if (s.status == TillStatus.VariancePending) VariancePanel(state, s, dispatch)
+                            else OpenSessionPanel(state, s, dispatch)
+                        }
+                        val hasUsd = active.any { it.currency == CurrencyCode.USD }
+                        val hasZig = active.any { it.currency == CurrencyCode.ZIG }
+                        if (hasUsd != hasZig) {
+                            val missing = if (hasUsd) CurrencyCode.ZIG else CurrencyCode.USD
+                            SecondDrawerBar(state, missing, dispatch)
+                        }
+                    }
                 }
             }
         },
@@ -132,27 +149,82 @@ private fun varianceText(variance: Money): String = when {
 
 @Composable
 private fun OpenTillPanel(state: PosState, dispatch: (PosIntent) -> Unit) {
-    var float by rememberSaveable { mutableStateOf("") }
-    var currencyCode by rememberSaveable { mutableStateOf(state.currency.code) }
-    val currency = CurrencyCode(currencyCode)
-    val amount = tillMoney(float, currency)
+    var floatUsd by rememberSaveable { mutableStateOf("") }
+    var floatZig by rememberSaveable { mutableStateOf("") }
+    var modeName by rememberSaveable { mutableStateOf(TillCurrencyMode.BOTH.name) }
+    val mode = TillCurrencyMode.valueOf(modeName)
+    val usdAmt = tillMoney(floatUsd.ifBlank { "0" }, CurrencyCode.USD)
+    val zigAmt = tillMoney(floatZig.ifBlank { "0" }, CurrencyCode.ZIG)
+    val canOpen = !state.till.busy && state.online && when (mode) {
+        TillCurrencyMode.USD -> usdAmt != null
+        TillCurrencyMode.ZIG -> zigAmt != null
+        TillCurrencyMode.BOTH -> usdAmt != null && zigAmt != null
+    }
+    val whs = state.till.warehouses
     PosPanel(stringResource(R.string.pos_till_open_title)) {
         PosText(stringResource(R.string.pos_till_open_hint), PosTheme.type.bodySecondary, PosTheme.palette.textMuted)
+        if (whs.size > 1) {
+            Spacer(Modifier.height(10.dp))
+            PosText(stringResource(R.string.pos_till_warehouse), PosTheme.type.labelMeta.copy(fontWeight = FontWeight.SemiBold), PosTheme.palette.textMuted)
+            Spacer(Modifier.height(6.dp))
+            PosSegmented(
+                options = whs.map { it.id },
+                selected = state.till.activeWarehouseId ?: whs.first().id,
+                label = { id -> whs.firstOrNull { it.id == id }?.name ?: id },
+                onSelect = { dispatch(TillIntent.SelectWarehouse(it)) },
+            )
+        }
         Spacer(Modifier.height(12.dp))
         PosSegmented(
-            options = listOf(CurrencyCode.USD, CurrencyCode.ZIG),
-            selected = currency,
-            label = { it.code },
-            onSelect = { currencyCode = it.code },
+            options = listOf(TillCurrencyMode.USD, TillCurrencyMode.ZIG, TillCurrencyMode.BOTH),
+            selected = mode,
+            label = {
+                when (it) {
+                    TillCurrencyMode.USD -> CurrencyCode.USD.code
+                    TillCurrencyMode.ZIG -> CurrencyCode.ZIG.code
+                    TillCurrencyMode.BOTH -> stringResource(R.string.pos_till_mode_both)
+                }
+            },
+            onSelect = { modeName = it.name },
         )
         Spacer(Modifier.height(10.dp))
-        PosField(stringResource(R.string.pos_till_opening_float), float, { float = it }, keyboard = KeyboardType.Decimal, placeholder = "0.00")
+        if (mode == TillCurrencyMode.USD || mode == TillCurrencyMode.BOTH) {
+            PosField(stringResource(R.string.pos_till_opening_float_currency, CurrencyCode.USD.code), floatUsd, { floatUsd = it }, keyboard = KeyboardType.Decimal, placeholder = "0.00")
+        }
+        if (mode == TillCurrencyMode.BOTH) Spacer(Modifier.height(8.dp))
+        if (mode == TillCurrencyMode.ZIG || mode == TillCurrencyMode.BOTH) {
+            PosField(stringResource(R.string.pos_till_opening_float_currency, CurrencyCode.ZIG.code), floatZig, { floatZig = it }, keyboard = KeyboardType.Decimal, placeholder = "0.00")
+        }
         PosRowEnd {
             PosPrimaryButton(
                 stringResource(if (state.till.busy) R.string.pos_till_opening else R.string.pos_till_open),
-                enabled = !state.till.busy && amount != null && state.online,
+                enabled = canOpen,
                 icon = PosIcons.Wallet,
+                onClick = {
+                    when (mode) {
+                        TillCurrencyMode.USD -> usdAmt?.let { dispatch(TillIntent.Open(it)) }
+                        TillCurrencyMode.ZIG -> zigAmt?.let { dispatch(TillIntent.Open(it)) }
+                        TillCurrencyMode.BOTH -> if (usdAmt != null && zigAmt != null) dispatch(TillIntent.OpenDual(usdAmt, zigAmt))
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SecondDrawerBar(state: PosState, currency: CurrencyCode, dispatch: (PosIntent) -> Unit) {
+    var floatText by rememberSaveable(currency.code) { mutableStateOf("") }
+    val amount = tillMoney(floatText.ifBlank { "0" }, currency)
+    PosPanel(stringResource(R.string.pos_till_open_second, currency.code)) {
+        PosField(stringResource(R.string.pos_till_opening_float_currency, currency.code), floatText, { floatText = it }, keyboard = KeyboardType.Decimal, placeholder = "0.00")
+        PosRowEnd {
+            SoftButton(
+                stringResource(R.string.pos_till_open_second, currency.code),
+                PosIcons.Wallet,
+                enabled = !state.till.busy && state.online && amount != null,
                 onClick = { amount?.let { dispatch(TillIntent.Open(it)) } },
+                modifier = Modifier.widthIn(min = 180.dp),
             )
         }
     }
@@ -162,7 +234,8 @@ private fun OpenTillPanel(state: PosState, dispatch: (PosIntent) -> Unit) {
 @Composable
 private fun OpenSessionPanel(state: PosState, session: TillSession, dispatch: (PosIntent) -> Unit) {
     val palette = PosTheme.palette
-    PosPanel(statusLabel(session)) {
+    val whName = state.till.warehouses.firstOrNull { it.id == session.warehouseId }?.name
+    PosPanel(statusLabel(session) + (whName?.let { " · $it" } ?: "")) {
         PosText(
             stringResource(R.string.pos_till_opened_at, session.openedAtIso.take(16).replace('T', ' ')) + " · " +
                 stringResource(R.string.pos_till_float, formatMoney(session.openingFloat)),
@@ -172,9 +245,9 @@ private fun OpenSessionPanel(state: PosState, session: TillSession, dispatch: (P
         Spacer(Modifier.height(14.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val enabled = !state.till.busy && state.online
-            SoftButton(stringResource(R.string.pos_till_cash_in), PosIcons.ArrowDownToLine, enabled, { dispatch(TillIntent.ShowDialog(TillDialog.CashIn)) }, Modifier.width(170.dp))
-            SoftButton(stringResource(R.string.pos_till_cash_out), PosIcons.ArrowUpFromLine, enabled, { dispatch(TillIntent.ShowDialog(TillDialog.CashOut)) }, Modifier.width(170.dp))
-            SoftButton(stringResource(R.string.pos_till_handover), PosIcons.UserRoundCheck, enabled, { dispatch(TillIntent.ShowDialog(TillDialog.Handover)) }, Modifier.width(170.dp))
+            SoftButton(stringResource(R.string.pos_till_cash_in), PosIcons.ArrowDownToLine, enabled, { dispatch(TillIntent.ShowDialog(TillDialog.CashIn, session.id)) }, Modifier.width(170.dp))
+            SoftButton(stringResource(R.string.pos_till_cash_out), PosIcons.ArrowUpFromLine, enabled, { dispatch(TillIntent.ShowDialog(TillDialog.CashOut, session.id)) }, Modifier.width(170.dp))
+            SoftButton(stringResource(R.string.pos_till_handover), PosIcons.UserRoundCheck, enabled, { dispatch(TillIntent.ShowDialog(TillDialog.Handover, session.id)) }, Modifier.width(170.dp))
         }
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -185,7 +258,7 @@ private fun OpenSessionPanel(state: PosState, session: TillSession, dispatch: (P
             PosPrimaryButton(
                 stringResource(R.string.pos_till_close),
                 enabled = !state.till.busy && state.online && state.cart.isEmpty,
-                onClick = { dispatch(TillIntent.ShowDialog(TillDialog.Close)) },
+                onClick = { dispatch(TillIntent.ShowDialog(TillDialog.Close, session.id)) },
             )
         }
         if (!state.cart.isEmpty) PosText(stringResource(R.string.pos_till_finish_sale_first), PosTheme.type.bodySecondary, palette.textMuted)
@@ -232,7 +305,7 @@ private fun VariancePanel(state: PosState, session: TillSession, dispatch: (PosI
                 stringResource(R.string.pos_till_manager_approval),
                 enabled = reason != null && state.online && !state.approving,
                 icon = PosIcons.ShieldCheck,
-                onClick = { reason?.let { dispatch(TillIntent.ApproveVariance(it)) } },
+                onClick = { reason?.let { dispatch(TillIntent.ApproveVariance(it, session.id)) } },
             )
         }
     }
@@ -258,14 +331,14 @@ private fun CloseResultPanel(result: TillCloseResult, dispatch: (PosIntent) -> U
 
 @Composable
 fun TillDialogs(state: PosState, dispatch: (PosIntent) -> Unit) {
-    val session = state.till.session ?: return
+    val session = state.till.sessionById(state.till.activeDialogSessionId) ?: return
     val close = { dispatch(TillIntent.ShowDialog(null)) }
     when (state.till.dialog) {
         TillDialog.CashIn -> CashMoveDialog(state, session.currency, CASH_IN_REASONS, cashIn = true, onDismiss = close) { amount, reason, notes ->
-            dispatch(TillIntent.CashIn(amount, reason, notes))
+            dispatch(TillIntent.CashIn(amount, reason, notes, session.id))
         }
         TillDialog.CashOut -> CashMoveDialog(state, session.currency, state.till.reasons[ReasonAction.CASH_OUT], cashIn = false, onDismiss = close) { amount, reason, notes ->
-            dispatch(TillIntent.CashOut(amount, reason, notes))
+            dispatch(TillIntent.CashOut(amount, reason, notes, session.id))
         }
         TillDialog.Handover -> PosModal(stringResource(R.string.pos_till_handover), onDismiss = close) {
             PosText(stringResource(R.string.pos_till_handover_hint), PosTheme.type.bodySecondary, PosTheme.palette.textMuted)
@@ -276,7 +349,12 @@ fun TillDialogs(state: PosState, dispatch: (PosIntent) -> Unit) {
                     operators == null -> EmptyCard(stringResource(R.string.pos_loading))
                     operators.isEmpty() -> EmptyCard(stringResource(R.string.pos_till_no_operators))
                     else -> operators.forEach { op ->
-                        ListRow(op.fullName, op.employeeCode, onClick = { dispatch(TillIntent.Handover(op)) })
+                        val sub = when {
+                            !op.hasLoggedIn -> stringResource(R.string.pos_till_handover_first_login, op.employeeCode)
+                            !op.isClockedIn -> stringResource(R.string.pos_till_handover_auto_clock, op.employeeCode)
+                            else -> stringResource(R.string.pos_till_handover_clocked_in, op.employeeCode)
+                        }
+                        ListRow(op.fullName, sub, onClick = { dispatch(TillIntent.Handover(op, session.id)) })
                     }
                 }
             }
@@ -385,7 +463,7 @@ private fun CloseTillDialog(state: PosState, session: TillSession, onDismiss: ()
             PosPrimaryButton(
                 stringResource(if (state.till.busy) R.string.pos_till_submitting else R.string.pos_till_submit_count),
                 enabled = ready,
-                onClick = { dispatch(TillIntent.Close(counts, reason, notes.ifBlank { null })) },
+                onClick = { dispatch(TillIntent.Close(counts, reason, notes.ifBlank { null }, session.id)) },
             )
         }
     }

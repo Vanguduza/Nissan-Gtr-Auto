@@ -126,21 +126,49 @@ fun ConsignmentScreen(
 
 
 
-            OutlinedTextField(
+            if (state.warehouses.isNotEmpty()) {
 
-                value = state.warehouseId,
+                Text("Warehouse", style = MaterialTheme.typography.titleSmall)
 
-                onValueChange = viewModel::onWarehouseIdChange,
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 
-                label = { Text("Warehouse UUID") },
+                    state.warehouses.forEach { wh ->
 
-                modifier = Modifier.fillMaxWidth(),
+                        FilterChip(
 
-                singleLine = true,
+                            selected = state.warehouseId == wh.id,
 
-                enabled = !state.busy,
+                            onClick = { viewModel.onWarehouseIdChange(wh.id) },
 
-            )
+                            label = { Text(wh.name) },
+
+                            enabled = !state.busy,
+
+                        )
+
+                    }
+
+                }
+
+            } else {
+
+                OutlinedTextField(
+
+                    value = state.warehouseId,
+
+                    onValueChange = viewModel::onWarehouseIdChange,
+
+                    label = { Text("Warehouse UUID") },
+
+                    modifier = Modifier.fillMaxWidth(),
+
+                    singleLine = true,
+
+                    enabled = !state.busy,
+
+                )
+
+            }
 
             if (state.kind == ConsignmentKind.SUPPLIER_OWNED) {
 

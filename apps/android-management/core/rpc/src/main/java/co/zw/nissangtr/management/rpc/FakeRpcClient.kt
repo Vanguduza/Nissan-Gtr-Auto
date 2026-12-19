@@ -361,9 +361,16 @@ class FakeRpcClient : RpcClient {
         require(uomId.isNotBlank()) { "uomId required" }
         require(qty > 0) { "qty must be > 0" }
         openCarts.add(cartId)
-        val lineId = UUID.randomUUID().toString()
         val unit = 10.0
         val lines = cartLines.getOrPut(cartId) { mutableListOf() }
+        val existingIdx = lines.indexOfFirst { it.stockItemId == stockItemId && !it.isCoreCharge && it.unitPrice == unit }
+        if (existingIdx >= 0) {
+            val prev = lines[existingIdx]
+            val nextQty = prev.qty + qty
+            lines[existingIdx] = prev.copy(qty = nextQty, lineTotal = prev.unitPrice * nextQty)
+            return prev.id
+        }
+        val lineId = UUID.randomUUID().toString()
         lines.add(
             PosCartLineSummary(
                 id = lineId,
@@ -566,7 +573,18 @@ class FakeRpcClient : RpcClient {
         WarehouseRef(
             id = FAKE_WAREHOUSE_ID,
             code = "MAIN",
-            name = "Main warehouse (Fake)",
+            name = "Shop Stock",
+            roleCode = "WH1",
+            isRemote = false,
+            collectionPoint = "Shop counter (main store)",
+        ),
+        WarehouseRef(
+            id = FAKE_REMOTE_WAREHOUSE_ID,
+            code = "WH2",
+            name = "Warehouse 2 (Remote)",
+            roleCode = "WH2",
+            isRemote = true,
+            collectionPoint = "Warehouse 2 (Remote collection point)",
         ),
     )
 
@@ -774,9 +792,16 @@ class FakeRpcClient : RpcClient {
 
     private val hiddenBestsellers = linkedSetOf<String>()
 
-    override suspend fun hydratePosParts(oemPartNumbers: List<String>): List<PosPartMeta> =
+    override suspend fun listPosPopularSparesAtWarehouse(
+        days: Int,
+        limit: Int,
+        warehouseId: String?,
+    ): List<PopularPosSpare> = listPosPopularSpares(days, limit)
+
+    override suspend fun hydratePosParts(oemPartNumbers: List<String>, warehouseId: String?): List<PosPartMeta> =
         oemPartNumbers.map { it.trim() }.filter { it.isNotEmpty() }.distinct().map { oem ->
             val ref = lookupStockItemByOem(oem)
+            val qty = (oem.hashCode().toLong().and(0xFF) % 40).toDouble()
             PosPartMeta(
                 stockItemId = ref.stockItemId,
                 uomId = ref.uomId,
@@ -784,8 +809,9 @@ class FakeRpcClient : RpcClient {
                 description = null,
                 unitPrice = 10.0 + (oem.hashCode().toLong().and(0xFFFF) % 9000) / 100.0,
                 currency = CurrencyCode.USD,
-                saleableQty = (oem.hashCode().toLong().and(0xFF) % 40).toDouble(),
+                saleableQty = qty,
                 imageUrl = null,
+                otherBranchesQty = if (warehouseId != null) 0.0 else null,
             )
         }
 
@@ -2078,6 +2104,7 @@ class FakeRpcClient : RpcClient {
         const val FAKE_DRIVER_USER_ID = "00000000-0000-4000-8000-0000000000d0"
         const val FAKE_DRIVER_USER_ID_2 = "00000000-0000-4000-8000-0000000000d2"
         const val FAKE_WAREHOUSE_ID = "00000000-0000-4000-8000-0000000000w1"
+        const val FAKE_REMOTE_WAREHOUSE_ID = "00000000-0000-4000-8000-0000000000w2"
         const val FAKE_SUPPLIER_ID = "00000000-0000-4000-8000-0000000000s1"
         const val FAKE_STOCK_ITEM_ID = "00000000-0000-4000-8000-0000000000i1"
         const val FAKE_BLANKET_ID = "00000000-0000-4000-8000-0000000000b1"
@@ -2132,18 +2159,50 @@ class FakeRpcClient : RpcClient {
         if (i >= 0) tills[i] = row else tills.add(0, row)
     }
 
+    private val fakeHandoverOps = mutableListOf(
+        PosHandoverOperatorRow("fake-operator-2", "E002", "Rudo Moyo", listOf("sales"), isClockedIn = false, hasLoggedIn = false),
+        PosHandoverOperatorRow("fake-operator-3", "E003", "Tendai Ncube", listOf("sales"), isClockedIn = true, hasLoggedIn = true),
+    )
+
     override suspend fun getMyOpenPosTillSession(deviceId: String?): PosTillSessionRow? =
-        tills.firstOrNull { it.status == "open" || it.status == "variance_pending" }
+        listMyOpenPosTillSessions(deviceId).let { list ->
+            list.firstOrNull { it.currency == CurrencyCode.USD } ?: list.firstOrNull()
+        }
+
+    override suspend fun listMyOpenPosTillSessions(deviceId: String?): List<PosTillSessionRow> =
+        tills.filter { it.status == "open" || it.status == "variance_pending" }
 
     override suspend fun openPosTillSession(warehouseId: String, deviceId: String, openingFloat: Double, currency: CurrencyCode): String {
-        check(getMyOpenPosTillSession(deviceId) == null) { "operator already has an open till" }
+        val existingOpen = listMyOpenPosTillSessions(deviceId)
+        check(existingOpen.none { it.currency == currency }) { "operator already has an open $currency till" }
+        val groupId = existingOpen.firstOrNull { it.warehouseId == warehouseId }?.drawerGroupId
+            ?: UUID.randomUUID().toString()
         val id = "till-${tills.size + 1}"
         replaceTill(
-            PosTillSessionRow(id, warehouseId, deviceId, currency, "fake-operator", openingFloat, "open",
-                null, null, null, null, java.time.OffsetDateTime.now().withNano(0).toString(), null),
+            PosTillSessionRow(
+                id, warehouseId, deviceId, currency, "fake-operator", openingFloat, "open",
+                null, null, null, null, java.time.OffsetDateTime.now().withNano(0).toString(), null, groupId,
+            ),
         )
         tillCash[id] = openingFloat
         return id
+    }
+
+    override suspend fun openPosDualTillSession(
+        warehouseId: String,
+        deviceId: String,
+        usdOpeningFloat: Double,
+        zigOpeningFloat: Double,
+    ): List<PosTillSessionRow> {
+        val groupId = UUID.randomUUID().toString()
+        val nowIso = java.time.OffsetDateTime.now().withNano(0).toString()
+        val usdId = "till-${tills.size + 1}"
+        val zigId = "till-${tills.size + 2}"
+        val usd = PosTillSessionRow(usdId, warehouseId, deviceId, CurrencyCode.USD, "fake-operator", usdOpeningFloat, "open", null, null, null, null, nowIso, null, groupId)
+        val zig = PosTillSessionRow(zigId, warehouseId, deviceId, CurrencyCode.ZIG, "fake-operator", zigOpeningFloat, "open", null, null, null, null, nowIso, null, groupId)
+        replaceTill(usd); tillCash[usdId] = usdOpeningFloat
+        replaceTill(zig); tillCash[zigId] = zigOpeningFloat
+        return listOf(usd, zig)
     }
 
     override suspend fun recordPosTillCashMovement(sessionId: String, kind: String, amount: Double, reasonCode: String, notes: String?): String {
@@ -2219,14 +2278,15 @@ class FakeRpcClient : RpcClient {
         else -> emptyList()
     }
 
-    override suspend fun listPosHandoverOperators(): List<PosHandoverOperatorRow> = listOf(
-        PosHandoverOperatorRow("fake-operator-2", "E002", "Rudo Moyo"),
-        PosHandoverOperatorRow("fake-operator-3", "E003", "Tendai Ncube"),
-    )
+    override suspend fun listPosHandoverOperators(): List<PosHandoverOperatorRow> = fakeHandoverOps.toList()
 
     override suspend fun handoverPosTillSession(sessionId: String, newOperatorUserId: String, notes: String?) {
         val row = tills.first { it.id == sessionId && it.status == "open" }
-        replaceTill(row.copy(operatorUserId = newOperatorUserId))
+        val group = row.drawerGroupId
+        tills.filter { it.status == "open" && (it.id == sessionId || (group != null && it.drawerGroupId == group)) }
+            .forEach { replaceTill(it.copy(operatorUserId = newOperatorUserId)) }
+        val idx = fakeHandoverOps.indexOfFirst { it.userId == newOperatorUserId }
+        if (idx >= 0) fakeHandoverOps[idx] = fakeHandoverOps[idx].copy(isClockedIn = true)
     }
 
     override suspend fun listPosTillSessions(limit: Int): List<PosTillSessionRow> = tills.take(limit)
@@ -2554,7 +2614,32 @@ class FakeRpcClient : RpcClient {
     private val fakeAttempts = mutableMapOf<String, PosTerminalAttempt>()
     private val fakeAttemptKeys = mutableMapOf<String, String>()
 
-    override suspend fun listPosCardTerminals(warehouseId: String?, deviceId: String?) = listOf(fakeTerminal)
+    private val fakeTerminals = mutableListOf(fakeTerminal)
+
+    override suspend fun listPosCardTerminals(warehouseId: String?, deviceId: String?) = fakeTerminals.toList()
+
+    override suspend fun upsertPosCardTerminal(
+        warehouseId: String?,
+        deviceId: String?,
+        label: String,
+        acquirerName: String,
+        adapterKey: String,
+        adapterConfig: Map<String, String?>,
+        code: String?,
+    ): PosCardTerminalRow {
+        val row = PosCardTerminalRow(
+            id = "term-${UUID.randomUUID().toString().take(8)}",
+            code = code ?: "ZW-${fakeTerminals.size + 1}",
+            label = label,
+            acquirerName = acquirerName,
+            adapterKey = adapterKey,
+            adapterConfig = adapterConfig,
+            warehouseId = warehouseId,
+            deviceId = deviceId,
+        )
+        fakeTerminals.add(row)
+        return row
+    }
 
     private fun newAttempt(requestId: String, operation: String, orderId: String?, legId: String?, amount: Double): PosTerminalAttempt {
         fakeAttemptKeys[requestId]?.let { return fakeAttempts.getValue(it) }
