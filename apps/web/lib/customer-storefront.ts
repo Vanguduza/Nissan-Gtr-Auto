@@ -319,7 +319,30 @@ export async function ensureOpenCart(
 ): Promise<StorefrontResult<CartRow>> {
   const existing = await loadOpenCart(client);
   if (!existing.ok) return existing;
-  if (existing.data) return { ok: true, data: existing.data };
+  if (existing.data) {
+    if (existing.data.checkout_order_id) {
+      const unlocked = await cancelCustomerCommerceOrder(
+        client,
+        existing.data.checkout_order_id,
+      );
+      if (!unlocked.ok) return unlocked;
+      if (unlocked.data.state === "cancelled") {
+        clearCheckoutRequestId(existing.data.id);
+        return {
+          ok: true,
+          data: {
+            ...existing.data,
+            checkout_order_id: null,
+            checkout_locked_at: null,
+          },
+        };
+      }
+      // Paid order already finalized: start a fresh cart for new items.
+      writeStoredCartId(null);
+    } else {
+      return { ok: true, data: existing.data };
+    }
+  }
 
   const warehouse = await resolveMainWarehouseId(client);
   if (!warehouse.ok) return warehouse;
@@ -451,6 +474,51 @@ export async function setCustomerCartLineQty(
   });
   if (error) return { ok: false, error: error.message };
   return { ok: true, data: data ?? lineId };
+}
+
+export async function cancelCustomerCommerceOrder(
+  client: SupabaseClient,
+  orderId: string,
+): Promise<StorefrontResult<{ state: "cancelled" | "paid" }>> {
+  const trimmed = orderId.trim();
+  if (!trimmed) {
+    return { ok: false, error: "Order reference is missing." };
+  }
+  const { data, error } = await storefrontRpc(
+    client,
+    "cancel_customer_commerce_order",
+    { p_order_id: trimmed },
+  );
+  if (error) return { ok: false, error: error.message };
+  if (data && typeof data === "object") {
+    const obj = data as Record<string, unknown>;
+    if (obj.ok === true) return { ok: true, data: { state: "cancelled" } };
+    if (obj.state === "paid") return { ok: true, data: { state: "paid" } };
+  }
+
+  const edge = await client.functions.invoke("paynow-initiate", {
+    body: {
+      action: "cancel_unpaid_order",
+      commerce_order_id: trimmed,
+    },
+  });
+  if (
+    !edge.error &&
+    edge.data &&
+    typeof edge.data === "object" &&
+    (edge.data as { ok?: unknown }).ok === true
+  ) {
+    return { ok: true, data: { state: "cancelled" } };
+  }
+  const payload = await readEdgePayload(edge.error, edge.data);
+  if (payload && payload.state === "paid") {
+    return { ok: true, data: { state: "paid" } };
+  }
+  const detail = await readPaynowErrorDetail(edge.error, edge.data);
+  return {
+    ok: false,
+    error: detail ?? "Unable to cancel the active payment reservation right now.",
+  };
 }
 
 export async function checkoutCustomerCart(
@@ -1079,6 +1147,28 @@ export async function createCustomerPaynowIntent(
       ? `Paynow could not create a hosted checkout link (${detail}). Payment has not been confirmed.`
       : "Paynow could not create a hosted checkout link. Payment has not been confirmed.",
   };
+}
+
+async function readEdgePayload(
+  edgeError: unknown,
+  edgeData: unknown,
+): Promise<Record<string, unknown> | null> {
+  if (edgeData && typeof edgeData === "object") {
+    return edgeData as Record<string, unknown>;
+  }
+  if (edgeError && typeof edgeError === "object") {
+    const ctx = (edgeError as { context?: unknown }).context;
+    if (ctx && typeof ctx === "object" && "json" in ctx && typeof (ctx as Response).json === "function") {
+      try {
+        const res = ctx as Response;
+        const body = typeof res.clone === "function" ? await res.clone().json() : await res.json();
+        return body && typeof body === "object" ? (body as Record<string, unknown>) : null;
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
 }
 
 async function readPaynowErrorDetail(

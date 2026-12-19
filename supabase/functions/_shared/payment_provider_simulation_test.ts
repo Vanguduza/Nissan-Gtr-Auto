@@ -64,14 +64,14 @@ async function contipaySignature(body:string){
 }
 
 type Call={name:string,body:Record<string,unknown>,authorization:string|null};
-type Fixture={calls:Call[],providerCalls:string[],lastInitiateFields:Record<string,string>|null,pollStatus:string,pollRef:string,pollAmount:string,pollFail:boolean,providerFail:boolean,providerRejected:boolean,rejectTestModeAuthemail:boolean,badHash:boolean,dbAmount:number,settlementCurrency:"USD"|"ZIG"|null,settlementAmount:number|null,session:Record<string,unknown>|null;guest:boolean};
+type Fixture={calls:Call[],providerCalls:string[],lastInitiateFields:Record<string,string>|null,pollStatus:string,pollRef:string,pollAmount:string,pollFail:boolean,providerFail:boolean,providerRejected:boolean,rejectTestModeAuthemail:boolean,badHash:boolean,dbAmount:number,settlementCurrency:"USD"|"ZIG"|null,settlementAmount:number|null,session:Record<string,unknown>|null,guest:boolean,cancelState:"cancelled"|"provider_check_required"|"paid"};
 async function withFixture(test:(f:Fixture)=>Promise<void>){
   const extraKeys=["PAYNOW_RELAY_BASE_URL","PAYNOW_RELAY_SECRET","PAYNOW_MOBILE_EXPRESS_USD_ENABLED","PAYNOW_MOBILE_EXPRESS_ZIG_ENABLED","PAYNOW_MOBILE_EXPRESS_RELAY_ENABLED"];
   const restore=new Map([...Object.keys(env),...extraKeys].map(k=>[k,Deno.env.get(k)]));
   for(const [k,v] of Object.entries(env))Deno.env.set(k,v);
   for(const k of extraKeys)Deno.env.delete(k);
   const realFetch=globalThis.fetch;
-  const f:Fixture={calls:[],providerCalls:[],lastInitiateFields:null,pollStatus:"Paid",pollRef:REF,pollAmount:"40.00",pollFail:false,providerFail:false,providerRejected:false,rejectTestModeAuthemail:false,badHash:false,dbAmount:40,settlementCurrency:null,settlementAmount:null,session:null,guest:false};
+  const f:Fixture={calls:[],providerCalls:[],lastInitiateFields:null,pollStatus:"Paid",pollRef:REF,pollAmount:"40.00",pollFail:false,providerFail:false,providerRejected:false,rejectTestModeAuthemail:false,badHash:false,dbAmount:40,settlementCurrency:null,settlementAmount:null,session:null,guest:false,cancelState:"provider_check_required"};
   globalThis.fetch=async (input:RequestInfo|URL,init?:RequestInit)=>{
     const req=new Request(input,init);
     const url=new URL(req.url);
@@ -100,11 +100,18 @@ async function withFixture(test:(f:Fixture)=>Promise<void>){
           assertEquals(auth,BEARER); assertEquals(body.p_leg_id,FIXTURE);
           return json(FIXTURE);
         }
+        if(name==="cancel_customer_commerce_order"){
+          assertEquals(auth,BEARER); assertEquals(body.p_order_id,FIXTURE);
+          if(f.cancelState==="cancelled") return json({ok:true,state:"cancelled",order_id:FIXTURE});
+          if(f.cancelState==="paid") return json({ok:false,state:"paid",order_id:FIXTURE});
+          return json({ok:false,state:"provider_check_required",order_id:FIXTURE});
+        }
         if(name.startsWith("mark_")&&name.endsWith("_settled")){
           assertEquals(auth,"Bearer "+ROLE);
           assertEquals(body.p_external_ref,REF);
           assertEquals(body.p_allocations,null);
           assert(typeof body.p_payload_hash==="string"&&body.p_payload_hash.length===64);
+          if(body.p_success===false) f.cancelState="cancelled";
           return json(FIXTURE);
         }
         throw Error("Unexpected RPC "+name);
@@ -597,4 +604,48 @@ Deno.test("Paynow Mobile Express explicit rejection fails intent (422) and ambig
   assertEquals(f.calls.filter(c=>c.name==="mark_paynow_settled").length,0);
   f.providerFail=false;
   assertEquals((await paynowStart(expressRequest({method:"onemoney"}))).status,409);
+}));
+
+Deno.test("cancel_unpaid_order closes Created sessions, blocks Sent prompts, and settles Paid sessions",()=>withFixture(async f=>{
+  const cancelReq=()=>new Request("http://fixture.invalid/initiate",{
+    method:"POST",
+    headers:{Authorization:BEARER,"Content-Type":"application/json"},
+    body:JSON.stringify({action:"cancel_unpaid_order",commerce_order_id:FIXTURE}),
+  });
+
+  // Created hosted checkout can be cancelled cleanly after polling Paynow.
+  f.pollStatus="Created";
+  f.cancelState="provider_check_required";
+  f.session={intent_id:FIXTURE,state:"ready",currency:"USD",amount:40,poll_url:POLL,provider_ref:null,checkout_url:"https://www.paynow.co.zw/Payment/ConfirmPayment/fixture"};
+  const okRes=await paynowStart(cancelReq());
+  const okBody=await okRes.json();
+  assertEquals(okRes.status,200,JSON.stringify(okBody));
+  assertEquals(okBody.ok,true);
+  assertEquals(okBody.state,"cancelled");
+  assertEquals(f.session?.state,"terminal");
+  assertEquals(f.calls.filter(c=>c.name==="mark_paynow_settled").map(c=>c.body.p_success),[false]);
+
+  // Active Sent mobile prompt blocks cancellation (409 in_flight).
+  f.calls=[];
+  f.pollStatus="Sent";
+  f.cancelState="provider_check_required";
+  f.session={intent_id:FIXTURE,state:"ready",currency:"USD",amount:40,poll_url:POLL,provider_ref:null,checkout_url:null};
+  const sentRes=await paynowStart(cancelReq());
+  const sentBody=await sentRes.json();
+  assertEquals(sentRes.status,409,JSON.stringify(sentBody));
+  assertEquals(sentBody.state,"in_flight");
+  assertEquals(f.session?.state,"ready");
+  assertEquals(f.calls.filter(c=>c.name==="mark_paynow_settled").length,0);
+
+  // Paid transaction settles instead of cancelling (409 paid).
+  f.calls=[];
+  f.pollStatus="Paid";
+  f.cancelState="provider_check_required";
+  f.session={intent_id:FIXTURE,state:"ready",currency:"USD",amount:40,poll_url:POLL,provider_ref:null,checkout_url:"https://www.paynow.co.zw/Payment/ConfirmPayment/fixture"};
+  const paidRes=await paynowStart(cancelReq());
+  const paidBody=await paidRes.json();
+  assertEquals(paidRes.status,409,JSON.stringify(paidBody));
+  assertEquals(paidBody.state,"paid");
+  assertEquals(f.session?.state,"terminal");
+  assertEquals(f.calls.filter(c=>c.name==="mark_paynow_settled").map(c=>c.body.p_success),[true]);
 }));

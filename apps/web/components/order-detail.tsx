@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {OrderBuyAgain} from "./order-buy-again";
 import { OrderWhatsAppReceipt } from "./order-whatsapp-receipt";
 import { useCallback, useEffect, useState } from "react";
 import { CustomerDeliveryTrackPanel } from "@/components/customer-delivery-track-panel";
+import { notifyCartChanged } from "@/lib/cart-count";
 import {
+  cancelCustomerCommerceOrder,
   createCustomerPaynowIntent,
   formatMoney,
   deliveryPaymentLabel,
@@ -29,6 +32,7 @@ type Status =
   | { kind: "ready"; order: CustomerOrder; code: DeliveryCode | null };
 
 export function OrderDetail({ orderRef }: { orderRef: string }) {
+  const router = useRouter();
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -104,6 +108,30 @@ export function OrderDetail({ orderRef }: { orderRef: string }) {
       `Paynow intent ${result.data.intentId} created. Settlement confirms via webhook — return URL is /checkout/return when the provider redirects.`,
     );
     await refresh();
+  }
+
+  async function cancelAndEditCart() {
+    if (status.kind !== "ready") return;
+    setBusy(true);
+    setMessage(null);
+    const client = createWebClient();
+    if (!client) {
+      setMessage("Supabase is not configured.");
+      setBusy(false);
+      return;
+    }
+    const result = await cancelCustomerCommerceOrder(client, status.order.id);
+    setBusy(false);
+    if (!result.ok) {
+      setMessage(result.error);
+      return;
+    }
+    if (result.data.state === "paid") {
+      await refresh();
+      return;
+    }
+    notifyCartChanged();
+    router.push("/cart");
   }
 
   if (status.kind === "loading") {
@@ -214,6 +242,17 @@ export function OrderDetail({ orderRef }: { orderRef: string }) {
             busy={busy}
             onClick={() => void payWithPaynow()}
           />
+          {order.doc_type === "commerce_order" &&
+          ["awaiting_payment", "payment_processing", "payment_failed"].includes(order.status) ? (
+            <button
+              type="button"
+              className={styles.btn}
+              disabled={busy}
+              onClick={() => void cancelAndEditCart()}
+            >
+              Cancel order &amp; edit cart
+            </button>
+          ) : null}
         </div>
       ) : null}
 

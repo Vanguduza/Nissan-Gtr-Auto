@@ -18,6 +18,7 @@ import {
   notifyCartChanged,
 } from "@/lib/cart-count";
 import {
+  cancelCustomerCommerceOrder,
   checkoutCustomerCart,
   checkoutCustomerCartOnDelivery,
   checkoutRequestIdForCart,
@@ -128,14 +129,43 @@ export function CartCheckout() {
     }
 
     if (cart.data) {
-      setFulfillment(cart.data.fulfillment_mode);
+      let activeCart = cart.data;
+      if (activeCart.checkout_order_id) {
+        const linked = await getCustomerOrder(client, activeCart.checkout_order_id);
+        const expired =
+          linked.ok &&
+          (["payment_expired", "cancelled", "payment_failed"].includes(linked.data.status) ||
+            (linked.data.reservation_expires_at != null &&
+              Date.parse(linked.data.reservation_expires_at) <= Date.now()));
+        if (expired) {
+          const unlocked = await cancelCustomerCommerceOrder(client, activeCart.checkout_order_id);
+          if (unlocked.ok && unlocked.data.state === "cancelled") {
+            clearCheckoutRequestId(activeCart.id);
+            activeCart = {
+              ...activeCart,
+              checkout_order_id: null,
+              checkout_locked_at: null,
+            };
+          } else if (unlocked.ok && unlocked.data.state === "paid") {
+            setCartCount(0);
+            setStatus({
+              kind: "ready",
+              cart: null,
+              lines: [],
+              customer: customer.data,
+            });
+            return;
+          }
+        }
+      }
+      setFulfillment(activeCart.fulfillment_mode);
       // Column newer than the generated types: the cart remembers a pay-on-delivery choice.
-      const saved = (cart.data as unknown as { delivery_payment_method?: string }).delivery_payment_method;
-      if (saved && saved !== "prepay" && cart.data.fulfillment_mode === "dispatch") {
+      const saved = (activeCart as unknown as { delivery_payment_method?: string }).delivery_payment_method;
+      if (saved && saved !== "prepay" && activeCart.fulfillment_mode === "dispatch") {
         setTender("delivery");
         setOnDelivery(saved as OnDeliveryMethod);
       }
-      const lines = await loadCartLines(client, cart.data.id);
+      const lines = await loadCartLines(client, activeCart.id);
       if (!lines.ok) {
         setStatus({ kind: "error", message: lines.error });
         return;
@@ -143,7 +173,7 @@ export function CartCheckout() {
       setCartCount(countPrimaryCartItems(lines.data));
       setStatus({
         kind: "ready",
-        cart: cart.data,
+        cart: activeCart,
         lines: lines.data,
         customer: customer.data,
       });
@@ -206,9 +236,44 @@ export function CartCheckout() {
     [totalUsd, zigRate],
   );
 
+  async function unlockReservation() {
+    if (busy || lineBusyId !== null || status.kind !== "ready" || !status.cart?.checkout_order_id) return;
+    const client = createWebClient();
+    if (!client) {
+      setMessage("Supabase is not configured.");
+      return;
+    }
+    const orderId = status.cart.checkout_order_id;
+    setBusy(true);
+    setMessage(null);
+    const unlocked = await cancelCustomerCommerceOrder(client, orderId);
+    setBusy(false);
+    if (!unlocked.ok) {
+      setMessage(unlocked.error);
+      return;
+    }
+    if (unlocked.data.state === "paid") {
+      setCartCount(0);
+      notifyCartChanged();
+      router.push(`/account/orders/${orderId}`);
+      return;
+    }
+    clearCheckoutRequestId(status.cart.id);
+    setStatus({
+      kind: "ready",
+      cart: {
+        ...status.cart,
+        checkout_order_id: null,
+        checkout_locked_at: null,
+      },
+      lines: status.lines,
+      customer: status.customer,
+    });
+    setMessage("Reservation cancelled. You can edit your cart now.");
+  }
+
   async function updateLineQty(line: CartLineRow, nextQty: number) {
     if (busy || lineBusyId !== null || status.kind !== "ready" || !status.cart) return;
-    if (status.cart.checkout_order_id) return;
     const client = createWebClient();
     if (!client) {
       setMessage("Supabase is not configured.");
@@ -216,14 +281,37 @@ export function CartCheckout() {
     }
     setLineBusyId(line.id);
     setMessage(null);
+    let currentCart = status.cart;
+    if (currentCart.checkout_order_id) {
+      const unlocked = await cancelCustomerCommerceOrder(client, currentCart.checkout_order_id);
+      if (!unlocked.ok) {
+        setMessage(unlocked.error);
+        setLineBusyId(null);
+        return;
+      }
+      if (unlocked.data.state === "paid") {
+        const paidOrderId = currentCart.checkout_order_id;
+        setLineBusyId(null);
+        setCartCount(0);
+        notifyCartChanged();
+        router.push(`/account/orders/${paidOrderId}`);
+        return;
+      }
+      clearCheckoutRequestId(currentCart.id);
+      currentCart = {
+        ...currentCart,
+        checkout_order_id: null,
+        checkout_locked_at: null,
+      };
+    }
     const updated = await setCustomerCartLineQty(client, line.id, nextQty);
     if (!updated.ok) {
       setMessage(updated.error);
       setLineBusyId(null);
       return;
     }
-    clearCheckoutRequestId(status.cart.id);
-    const reloaded = await loadCartLines(client, status.cart.id);
+    clearCheckoutRequestId(currentCart.id);
+    const reloaded = await loadCartLines(client, currentCart.id);
     setLineBusyId(null);
     if (!reloaded.ok) {
       setMessage(reloaded.error);
@@ -233,7 +321,7 @@ export function CartCheckout() {
     setCartCount(countPrimaryCartItems(reloaded.data));
     setStatus({
       kind: "ready",
-      cart: status.cart,
+      cart: currentCart,
       lines: reloaded.data,
       customer: status.customer,
     });
@@ -439,11 +527,22 @@ export function CartCheckout() {
       )}
 
       {cart?.checkout_order_id ? (
-        <p className={styles.lede} role="status">
-          This cart is linked to an active checkout reservation. Finish or cancel
-          that order in <Link href="/account/orders">My Orders</Link> before
-          editing items.
-        </p>
+        <div className={styles.lede} role="status" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.75rem" }}>
+          <span>
+            This cart is linked to an unpaid checkout reservation (
+            <Link href={`/account/orders/${cart.checkout_order_id}`}>view order</Link>).
+            Editing or removing an item will cancel that reservation automatically.
+          </span>
+          <button
+            type="button"
+            className={styles.button}
+            style={{ background: "var(--gtr-steel)" }}
+            disabled={busy || lineBusyId !== null}
+            onClick={() => void unlockReservation()}
+          >
+            Cancel reservation
+          </button>
+        </div>
       ) : null}
 
       <div className={styles.cartList} role="list" aria-label="Cart items">
@@ -456,8 +555,7 @@ export function CartCheckout() {
               : (line.stock_items?.description ?? "Part");
             const qty = Math.max(1, Math.round(Number(line.qty)));
             const editable = isEditableCartLine(line);
-            const controlsDisabled =
-              busy || lineBusyId !== null || Boolean(cart?.checkout_order_id);
+            const controlsDisabled = busy || lineBusyId !== null;
             const unitPrice = Number(line.unit_price);
             return (
               <div key={line.id} className={styles.cartItem} role="listitem">
@@ -493,8 +591,8 @@ export function CartCheckout() {
                         type="button"
                         className={styles.qtyBtn}
                         aria-label={`Decrease quantity for ${title}`}
-                        disabled={controlsDisabled || qty <= 1}
-                        onClick={() => void updateLineQty(line, Math.max(1, qty - 1))}
+                        disabled={controlsDisabled}
+                        onClick={() => void updateLineQty(line, Math.max(0, qty - 1))}
                       >
                         <Minus size={15} aria-hidden />
                       </button>
