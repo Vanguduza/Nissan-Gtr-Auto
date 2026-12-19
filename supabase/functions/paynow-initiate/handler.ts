@@ -456,14 +456,17 @@ export async function handle(req: Request): Promise<Response> {
       );
     } catch (providerErr) {
       if (providerErr instanceof PaynowInitiationRejected) {
+        const failureReason = providerErr.providerReason
+          ? `Paynow rejected initiation: ${providerErr.providerReason}`
+          : "Paynow rejected initiation";
         const {error: rejected}=await admin.rpc("mark_paynow_settled",{
           p_external_ref:intent.external_ref,p_payload_hash:await sha256Hex(`paynow-initiation-rejected:${intentId}`),
           p_provider_ref:null,p_allocations:null,p_settlement_currency:null,p_settlement_amount:null,
-          p_settlement_exchange_rate:null,p_success:false,p_failure_reason:"Paynow rejected initiation",
+          p_settlement_exchange_rate:null,p_success:false,p_failure_reason:failureReason,
         });
         if (!rejected) {
           await admin.from("paynow_provider_sessions").update({state:"terminal",last_status:"Rejected",updated_at:new Date().toISOString()}).eq("intent_id",intentId).eq("state","initiating");
-          return jsonResponse({error:"Paynow rejected the payment request; no payment was confirmed",intent_id:intentId},422,cors);
+          return jsonResponse({error:"Paynow rejected the payment request; no payment was confirmed",provider_reason:providerErr.providerReason,intent_id:intentId},422,cors);
         }
       }
       // An ambiguous initiation must never create a second external transaction on retry.

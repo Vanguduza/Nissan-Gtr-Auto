@@ -254,6 +254,33 @@ public struct GarageVehicleInput: Sendable {
     }
 }
 
+public enum DeliveryPaymentMethod: String, Sendable, CaseIterable, Identifiable {
+    case prepay
+    case cashOrCardOnDelivery = "cash_or_card_on_delivery"
+    case cashOnDelivery = "cash_on_delivery"
+    case cardOnDelivery = "card_on_delivery"
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .prepay: return "Paynow"
+        case .cashOrCardOnDelivery: return "Cash or card"
+        case .cashOnDelivery: return "Cash"
+        case .cardOnDelivery: return "Card (swipe machine)"
+        }
+    }
+
+    public var hint: String {
+        switch self {
+        case .prepay: return "Pay online via Paynow (EcoCash, ZimSwitch, Visa, Mastercard)"
+        case .cashOrCardOnDelivery: return "Pay USD cash or swipe (ZimSwitch / Visa / Mastercard) at the door"
+        case .cashOnDelivery: return "Have the exact USD amount ready for the driver"
+        case .cardOnDelivery: return "The driver brings a paired Zimbabwe bank swipe machine"
+        }
+    }
+}
+
 public enum PaymentRail: String, Sendable, CaseIterable, Identifiable {
     case contipay
     case paynow

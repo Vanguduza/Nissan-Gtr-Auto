@@ -6,10 +6,7 @@ struct PayScreen: View {
     var initialInvoiceId: UUID? = nil
     @State private var orders: [CustomerOrder] = []
     @State private var selectedInvoiceId: UUID?
-    @State private var rail: PaymentRail = .contipay
-    @State private var ecocashMsisdn: String = ""
     @State private var paynowAmount: String = ""
-    @State private var useSavedEcocash = true
     @State private var result: PaymentIntentResult?
     @State private var status: String?
     @State private var busy = false
@@ -36,37 +33,52 @@ struct PayScreen: View {
                 }
             }
 
-            Section("Rail") {
-                Picker("PSP", selection: $rail) {
-                    ForEach(PaymentRail.allCases) { r in
-                        Text(r.title).tag(r)
+            Section("Payment method") {
+                HStack(spacing: 12) {
+                    Image("PaynowBadge")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(height: 34)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 4)
+                        .background(Color.white, in: RoundedRectangle(cornerRadius: 6))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Paynow")
+                            .font(GTRType.displaySemi(.headline))
+                        Text("EcoCash, ZimSwitch, Visa, Mastercard, OneMoney & InnBucks")
+                            .font(GTRType.body(.caption))
+                            .foregroundStyle(GTRColors.silverDim)
                     }
                 }
-                .pickerStyle(.segmented)
             }
 
-            if rail == .paynow {
-                Section("Payment amount") {
-                    TextField("Leave blank for full balance", text: $paynowAmount).keyboardType(.decimalPad)
-                    Text("Enter an amount in the invoice currency to make a part payment.")
-                        .font(GTRType.body(.footnote))
-                }
-            }
-            if rail == .ecocash {
-                Section("EcoCash number") {
-                    Toggle("This is my saved / profile EcoCash number", isOn: $useSavedEcocash)
-                    TextField("07… or +263…", text: $ecocashMsisdn)
-                        .keyboardType(.phonePad)
-                        .textInputAutocapitalization(.never)
-                    Text("PIN is approved on that EcoCash handset — may differ from this iPhone.")
-                        .font(GTRType.body(.footnote))
-                        .foregroundStyle(GTRColors.silverDim)
-                }
+            Section("Payment amount") {
+                TextField("Leave blank for full balance", text: $paynowAmount).keyboardType(.decimalPad)
+                Text("Enter an amount in the invoice currency to make a part payment.")
+                    .font(GTRType.body(.footnote))
             }
 
             Section {
-                Button("Continue to payment") { Task { await pay() } }
-                    .disabled(busy || selectedInvoiceId == nil)
+                Button { Task { await pay() } } label: {
+                    HStack(spacing: 10) {
+                        Image("PaynowBadge")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(height: 26)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.white, in: RoundedRectangle(cornerRadius: 6))
+                        Text(busy ? "Opening Paynow…" : "Pay with Paynow")
+                            .font(GTRType.displaySemi(.subheadline))
+                            .foregroundStyle(Color.white)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 48)
+                    .background(Color(red: 0.04, green: 0.33, blue: 0.90), in: RoundedRectangle(cornerRadius: 10))
+                }
+                .listRowInsets(EdgeInsets())
+                .disabled(busy || selectedInvoiceId == nil)
+                .accessibilityLabel("Pay with Paynow")
             }
 
             if let result {
@@ -86,7 +98,7 @@ struct PayScreen: View {
             }
 
             Section("Notes") {
-                Text("Settlement is webhook / service_role only. Clients never hold ContiPay or Paynow secrets.")
+                Text("Settlement is webhook / service_role only. Clients never hold Paynow secrets.")
                     .font(GTRType.body(.footnote))
                     .foregroundStyle(GTRColors.silverDim)
             }
@@ -137,39 +149,18 @@ struct PayScreen: View {
         busy = true
         defer { busy = false }
         do {
-            switch rail {
-            case .contipay:
-                result = try await session.api.createContipayIntent(
-                    invoiceId: invoiceId,
-                    method: .ecocash
-                )
-                status = "create_customer_contipay_intent / contipay-initiate"
-            case .paynow:
-                let entered = paynowAmount.trimmingCharacters(in: .whitespacesAndNewlines)
-                let amount = entered.isEmpty ? nil : Decimal(string: entered, locale: Locale(identifier: "en_US_POSIX"))
-                if !entered.isEmpty {
-                    guard let amount, amount > 0,
-                          orders.first(where: { $0.invoiceId == invoiceId }).map({ amount <= $0.amountOpen }) ?? true else {
-                        status = "Enter a valid amount up to the invoice balance."
-                        result = nil
-                        return
-                    }
-                }
-                result = try await session.api.createPaynowIntent(invoiceId: invoiceId, method: .ecocash, amount: amount)
-                status = "Complete checkout in Paynow; payment confirmation is pending."
-            case .ecocash:
-                let msisdn = ecocashMsisdn.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !msisdn.isEmpty else {
-                    status = "Enter EcoCash number (saved/profile or different wallet)"
+            let entered = paynowAmount.trimmingCharacters(in: .whitespacesAndNewlines)
+            let amount = entered.isEmpty ? nil : Decimal(string: entered, locale: Locale(identifier: "en_US_POSIX"))
+            if !entered.isEmpty {
+                guard let amount, amount > 0,
+                      orders.first(where: { $0.invoiceId == invoiceId }).map({ amount <= $0.amountOpen }) ?? true else {
+                    status = "Enter a valid amount up to the invoice balance."
+                    result = nil
                     return
                 }
-                result = try await session.api.createEcocashIntent(
-                    invoiceId: invoiceId,
-                    payerMsisdn: msisdn,
-                    payerMode: useSavedEcocash ? "saved" : "other"
-                )
-                status = "create_customer_ecocash_intent / ecocash-initiate"
             }
+            result = try await session.api.createPaynowIntent(invoiceId: invoiceId, method: .ecocash, amount: amount)
+            status = "Complete checkout in Paynow; payment confirmation is pending."
         } catch {
             result = nil
             status = error.localizedDescription

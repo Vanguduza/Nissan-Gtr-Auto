@@ -64,14 +64,14 @@ async function contipaySignature(body:string){
 }
 
 type Call={name:string,body:Record<string,unknown>,authorization:string|null};
-type Fixture={calls:Call[],providerCalls:string[],lastInitiateFields:Record<string,string>|null,pollStatus:string,pollRef:string,pollAmount:string,pollFail:boolean,providerFail:boolean,providerRejected:boolean,badHash:boolean,dbAmount:number,settlementCurrency:"USD"|"ZIG"|null,settlementAmount:number|null,session:Record<string,unknown>|null;guest:boolean};
+type Fixture={calls:Call[],providerCalls:string[],lastInitiateFields:Record<string,string>|null,pollStatus:string,pollRef:string,pollAmount:string,pollFail:boolean,providerFail:boolean,providerRejected:boolean,rejectTestModeAuthemail:boolean,badHash:boolean,dbAmount:number,settlementCurrency:"USD"|"ZIG"|null,settlementAmount:number|null,session:Record<string,unknown>|null;guest:boolean};
 async function withFixture(test:(f:Fixture)=>Promise<void>){
   const extraKeys=["PAYNOW_RELAY_BASE_URL","PAYNOW_RELAY_SECRET","PAYNOW_MOBILE_EXPRESS_USD_ENABLED","PAYNOW_MOBILE_EXPRESS_ZIG_ENABLED","PAYNOW_MOBILE_EXPRESS_RELAY_ENABLED"];
   const restore=new Map([...Object.keys(env),...extraKeys].map(k=>[k,Deno.env.get(k)]));
   for(const [k,v] of Object.entries(env))Deno.env.set(k,v);
   for(const k of extraKeys)Deno.env.delete(k);
   const realFetch=globalThis.fetch;
-  const f:Fixture={calls:[],providerCalls:[],lastInitiateFields:null,pollStatus:"Paid",pollRef:REF,pollAmount:"40.00",pollFail:false,providerFail:false,providerRejected:false,badHash:false,dbAmount:40,settlementCurrency:null,settlementAmount:null,session:null,guest:false};
+  const f:Fixture={calls:[],providerCalls:[],lastInitiateFields:null,pollStatus:"Paid",pollRef:REF,pollAmount:"40.00",pollFail:false,providerFail:false,providerRejected:false,rejectTestModeAuthemail:false,badHash:false,dbAmount:40,settlementCurrency:null,settlementAmount:null,session:null,guest:false};
   globalThis.fetch=async (input:RequestInfo|URL,init?:RequestInit)=>{
     const req=new Request(input,init);
     const url=new URL(req.url);
@@ -146,6 +146,9 @@ async function withFixture(test:(f:Fixture)=>Promise<void>){
       assertEquals(p.get("resulturl"),env.SUPABASE_PUBLIC_URL+"/functions/v1/paynow-webhook");
       if(f.guest)assertEquals(p.get("returnurl"),"https://www.nissangtrauto.co.zw/cart");
       if(f.providerFail)return new Response("status=Error&error=fixture", {status:503});
+      if(f.rejectTestModeAuthemail && p.get("authemail")){
+        return new Response("status=Error&error=The+integration+ID+is+in+test+mode%2C+so+if+authemail+is+specified+then+it+must+match+the+merchants+registered+email+address+(merchant%40example.com)", {status:200});
+      }
       if(f.providerRejected)return new Response("status=Error&error=fixture", {status:200});
       const raw=await paynowForm({Status:"Ok",BrowserUrl:"https://www.paynow.co.zw/Payment/ConfirmPayment/fixture",PollUrl:POLL},zig?ZIG_KEY:KEY);
       return new Response(f.badHash?raw.replace("Status=Ok","Status=Bad"):raw);
@@ -432,6 +435,31 @@ Deno.test("paynowStart forwards trimmed payer authemail, authphone and authname 
   assertEquals(f.lastInitiateFields?.authemail,"buyer@example.co.zw");
   assertEquals(f.lastInitiateFields?.authphone,"+263771234567");
   assertEquals(f.lastInitiateFields?.authname,"Farai Dube");
+}));
+
+Deno.test("paynowStart retries hosted checkout without authemail when Paynow Test Mode rejects mismatched authemail",()=>withFixture(async f=>{
+  f.rejectTestModeAuthemail=true;
+  const res=await paynowStart(new Request("http://fixture.invalid/initiate",{
+    method:"POST",
+    headers:{Authorization:BEARER,"Content-Type":"application/json"},
+    body:JSON.stringify({
+      commerce_order_id:FIXTURE,
+      method:"ecocash",
+      external_ref:REF,
+      amount:40,
+      authemail:"customer@gmail.com",
+      authphone:"+263771234567",
+      authname:"Tapiwa Customer",
+      return_url:"https://nissangtrauto.co.zw/checkout/return",
+    }),
+  }));
+  const body=await res.json();
+  assertEquals(res.status,200,JSON.stringify(body));
+  assertEquals(body.checkout_url,"https://www.paynow.co.zw/Payment/ConfirmPayment/fixture");
+  assertEquals(f.providerCalls.length,2);
+  assertEquals(f.lastInitiateFields?.authemail,undefined);
+  assertEquals(f.lastInitiateFields?.authphone,"+263771234567");
+  assertEquals(f.lastInitiateFields?.authname,"Tapiwa Customer");
 }));
 
 Deno.test("configured Paynow egress relay forwards initiate and reconcile polls with shared secret while preserving SHA-512 checks",()=>withFixture(async f=>{

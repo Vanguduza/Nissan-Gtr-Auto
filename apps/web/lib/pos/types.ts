@@ -269,8 +269,9 @@ export type SplitRefundStep =
   | { kind: "complete"; providerRef: string; notes: string | null }
   | { kind: "fail"; reason: string };
 
-// ───────── Card machines (ECR, adapter android_intent_v1) ─────────
-/** `adapter_config` keys an admin may set: intent actions and extra names only — never secrets. */
+// ───────── Card machines (ECR: android_intent_v1 and zw_paired_terminal_v1) ─────────
+export type CardTerminalAdapterKey = "android_intent_v1" | "zw_paired_terminal_v1";
+/** `adapter_config` keys an admin may set: intent actions, extra names, and ZW swipe metadata only — never secrets. */
 export type CardTerminalConfig = Partial<
   Record<
     | "package_name"
@@ -290,7 +291,10 @@ export type CardTerminalConfig = Partial<
     | "result_last4_key"
     | "result_scheme_key"
     | "result_response_code_key"
-    | "result_response_message_key",
+    | "result_response_message_key"
+    | "connection_mode"
+    | "supported_schemes"
+    | "terminal_model",
     string
   >
 >;
@@ -300,6 +304,7 @@ export type CardTerminal = {
   label: string;
   acquirerName: string | null;
   externalTerminalId: string | null;
+  adapterKey?: CardTerminalAdapterKey;
   config: CardTerminalConfig;
   warehouseId: string | null;
   deviceId: string | null;

@@ -28,6 +28,7 @@ import {
   type DeliveryJobOption,
 } from "@/lib/staff-delivery-tracking";
 import { canOverrideAssignDeliveryJob } from "@gtr/supabase-client";
+import { StaffDeliverySwipeMachines } from "@/components/staff-delivery-swipe-machines";
 import { createWebClient } from "@/lib/supabase";
 
 type Boot =
@@ -696,6 +697,8 @@ export function StaffLogisticsPanel() {
           </div>
         </form>
       </fieldset>
+
+      <StaffDeliverySwipeMachines />
 
       {message ? (
         <p className={styles.formStatus} role="status">

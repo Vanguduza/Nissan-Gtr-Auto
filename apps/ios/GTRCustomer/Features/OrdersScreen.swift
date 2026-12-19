@@ -146,6 +146,49 @@ struct OrderDetailScreen: View {
     var body: some View {
         List {
             if let order {
+                Section("Order stages") {
+                    let stages = orderStages(for: order)
+                    ForEach(Array(stages.enumerated()), id: \.offset) { idx, stage in
+                        HStack(spacing: 12) {
+                            ZStack {
+                                Circle()
+                                    .fill(
+                                        stage.state == .current
+                                            ? GTRColors.primary
+                                            : stage.state == .completed
+                                                ? Color.primary
+                                                : GTRColors.mist
+                                    )
+                                    .frame(width: 24, height: 24)
+                                if stage.state == .completed {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundStyle(Color.white)
+                                } else if stage.state == .current {
+                                    Circle()
+                                        .fill(Color.white)
+                                        .frame(width: 8, height: 8)
+                                } else {
+                                    Text("\(idx + 1)")
+                                        .font(GTRType.label(.caption2))
+                                        .foregroundStyle(GTRColors.silverDim)
+                                }
+                            }
+                            Text(stage.label)
+                                .font(stage.state == .current ? GTRType.displaySemi(.subheadline) : GTRType.body(.subheadline))
+                                .foregroundStyle(stage.state == .upcoming ? GTRColors.silverDim : .primary)
+                            Spacer()
+                            if stage.state == .current {
+                                Text("Current stage")
+                                    .font(GTRType.label(.caption2))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .foregroundStyle(GTRColors.primary)
+                                    .background(GTRColors.primary.opacity(0.14), in: Capsule())
+                            }
+                        }
+                    }
+                }
                 LabeledContent("Document", value: order.documentNumber ?? "—")
                 LabeledContent("Status", value: order.status)
                 LabeledContent("Fulfillment", value: StorefrontFormat.fulfillment(order.fulfillmentMode))
@@ -230,6 +273,37 @@ struct OrderDetailScreen: View {
             )
         }
         .task { await load() }
+    }
+
+    private enum StageState {
+        case completed, current, upcoming
+    }
+
+    private struct OrderStageItem {
+        let label: String
+        let state: StageState
+    }
+
+    private func orderStages(for order: CustomerOrder) -> [OrderStageItem] {
+        let s = order.status.lowercased()
+        let pick = (order.pickListStatus ?? "").lowercased()
+        let dn = (order.deliveryNoteStatus ?? "").lowercased()
+        let isImmediate = order.fulfillmentMode == .immediate
+        let confirmed = order.amountOpen <= 0 || ["paid", "posted", "allocation_pending", "ready_for_pick", "picking", "packed", "ready_for_collection", "dispatch_ready", "dispatched", "delivered", "partially_fulfilled"].contains(s)
+        let picked = ["packed", "ready_for_collection", "dispatch_ready", "dispatched", "delivered", "partially_fulfilled"].contains(s) || ["picked", "completed", "done"].contains(pick) || !dn.isEmpty
+        let readyOrOut = ["ready_for_collection", "dispatch_ready", "dispatched", "delivered"].contains(s) || ["dispatched", "delivered", "completed", "submitted"].contains(dn)
+        let finalDone = s == "delivered" || dn == "delivered" || dn == "submitted"
+        let currentIndex: Int = finalDone ? 3 : (readyOrOut ? 2 : (picked || confirmed ? 1 : 0))
+        let labels = [
+            "Order received",
+            "Picked",
+            isImmediate ? "Ready for counter pickup" : "Out for delivery",
+            isImmediate ? "Collected" : "Delivered",
+        ]
+        return labels.enumerated().map { idx, label in
+            let state: StageState = finalDone || idx < currentIndex ? .completed : (idx == currentIndex ? .current : .upcoming)
+            return OrderStageItem(label: label, state: state)
+        }
     }
 
     private func load() async {

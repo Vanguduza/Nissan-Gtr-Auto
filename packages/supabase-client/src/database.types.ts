@@ -1676,6 +1676,7 @@ export type Database = {
           created_at: string
           currency: Database["public"]["Enums"]["currency_code"]
           customer_id: string
+          document_number: string | null
           exchange_rate_applied: number
           finalized_at: string | null
           fulfillment_mode: Database["public"]["Enums"]["fulfillment_mode"]
@@ -1702,6 +1703,7 @@ export type Database = {
           created_at?: string
           currency: Database["public"]["Enums"]["currency_code"]
           customer_id: string
+          document_number?: string | null
           exchange_rate_applied?: number
           finalized_at?: string | null
           fulfillment_mode: Database["public"]["Enums"]["fulfillment_mode"]
@@ -1727,6 +1729,7 @@ export type Database = {
           created_at?: string
           currency?: Database["public"]["Enums"]["currency_code"]
           customer_id?: string
+          document_number?: string | null
           exchange_rate_applied?: number
           finalized_at?: string | null
           fulfillment_mode?: Database["public"]["Enums"]["fulfillment_mode"]

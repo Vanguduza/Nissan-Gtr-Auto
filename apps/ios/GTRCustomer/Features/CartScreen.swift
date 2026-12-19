@@ -14,7 +14,8 @@ struct CartScreen: View {
     @State private var fulfillmentMode: FulfillmentMode = .immediate
     @State private var settleCurrency: StorefrontCurrency = .USD
     @State private var zigRate: Decimal = 1
-    @State private var payRail: PaymentRail = .contipay
+    @State private var deliveryPayment: DeliveryPaymentMethod = .prepay
+    @State private var placedOnDeliveryId: UUID?
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -54,18 +55,57 @@ struct CartScreen: View {
             .padding(.bottom, cartHasLines ? 120 : 0)
 
             if cartHasLines || lastInvoiceId != nil {
-                ShopProceedButtonBox(
-                    totalLabel: cartTotalLabel,
-                    ctaTitle: lastInvoiceId != nil ? "Continue to secure payment" : "Place order & pay",
-                    enabled: !busy && !dispatchNeedsAddress,
-                    onCta: {
-                        if let lastInvoiceId {
-                            onPay?(lastInvoiceId)
-                        } else {
-                            Task { await checkout() }
+                if deliveryPayment == .prepay && lastInvoiceId == nil {
+                    VStack(spacing: 8) {
+                        HStack {
+                            Text("Total")
+                                .font(GTRType.body(.subheadline))
+                                .foregroundStyle(GTRColors.silverDim)
+                            Spacer()
+                            Text(cartTotalLabel)
+                                .font(GTRType.displaySemi(.headline))
                         }
+                        Button {
+                            Task { await checkout() }
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image("PaynowBadge")
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(height: 28)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 3)
+                                    .background(Color.white, in: RoundedRectangle(cornerRadius: 6))
+                                Text(busy ? "Opening Paynow…" : "Pay with Paynow")
+                                    .font(GTRType.displaySemi(.subheadline))
+                                    .foregroundStyle(Color.white)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 52)
+                            .background(Color(red: 0.04, green: 0.33, blue: 0.90), in: RoundedRectangle(cornerRadius: 10))
+                        }
+                        .disabled(busy || dispatchNeedsAddress)
+                        .accessibilityLabel("Pay with Paynow")
                     }
-                )
+                    .padding(16)
+                    .background(GTRColors.chalk)
+                    .overlay(alignment: .top) { Divider().overlay(GTRColors.mist) }
+                } else {
+                    ShopProceedButtonBox(
+                        totalLabel: cartTotalLabel,
+                        ctaTitle: lastInvoiceId != nil
+                            ? "Continue to secure payment"
+                            : "Place order — pay on delivery",
+                        enabled: !busy && !dispatchNeedsAddress,
+                        onCta: {
+                            if let lastInvoiceId {
+                                onPay?(lastInvoiceId)
+                            } else {
+                                Task { await checkout() }
+                            }
+                        }
+                    )
+                }
             }
         }
         .background(GTRColors.chalk.ignoresSafeArea())
@@ -117,17 +157,112 @@ struct CartScreen: View {
             Text("ZiG").tag(StorefrontCurrency.ZIG)
         }
         .pickerStyle(.segmented)
-
-        ShopMerchTitleRow(title: "Payment method", actionLabel: nil)
-        Picker("PSP", selection: $payRail) {
-            ForEach(PaymentRail.allCases) { r in
-                Text(r.title).tag(r)
+        .disabled(deliveryPayment != .prepay)
+        .onChange(of: fulfillmentMode) { _, mode in
+            if mode != .dispatch && deliveryPayment != .prepay {
+                deliveryPayment = .prepay
             }
         }
-        .pickerStyle(.segmented)
-        Text("You will be redirected to a secure ContiPay / Paynow / EcoCash page after placing the order.")
-            .font(GTRType.body(.caption))
-            .foregroundStyle(GTRColors.silverDim)
+        .onChange(of: deliveryPayment) { _, method in
+            if method != .prepay {
+                settleCurrency = .USD
+            }
+        }
+
+        ShopMerchTitleRow(title: "Payment method", actionLabel: nil)
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                deliveryPayment = .prepay
+            } label: {
+                HStack(spacing: 12) {
+                    Image("PaynowBadge")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(height: 30)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 4)
+                        .background(Color.white, in: RoundedRectangle(cornerRadius: 6))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Paynow")
+                            .font(GTRType.displaySemi(.subheadline))
+                            .foregroundStyle(.primary)
+                        Text("EcoCash, ZimSwitch, Visa, Mastercard, OneMoney & InnBucks")
+                            .font(GTRType.body(.caption))
+                            .foregroundStyle(GTRColors.silverDim)
+                    }
+                    Spacer()
+                    if deliveryPayment == .prepay {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(GTRColors.primary)
+                    }
+                }
+                .padding(12)
+                .background(
+                    deliveryPayment == .prepay ? GTRColors.primary.opacity(0.08) : Color.white,
+                    in: RoundedRectangle(cornerRadius: 10)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(deliveryPayment == .prepay ? GTRColors.primary : GTRColors.mist, lineWidth: deliveryPayment == .prepay ? 1.5 : 1)
+                )
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                if fulfillmentMode == .dispatch {
+                    deliveryPayment = .cashOrCardOnDelivery
+                }
+            } label: {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Pay on delivery")
+                            .font(GTRType.displaySemi(.subheadline))
+                            .foregroundStyle(fulfillmentMode == .dispatch ? .primary : GTRColors.silverDim)
+                        Text(
+                            fulfillmentMode == .dispatch
+                                ? "Cash or card (Zimbabwe bank swipe machine) to the driver"
+                                : "Only for nationwide delivery"
+                        )
+                            .font(GTRType.body(.caption))
+                            .foregroundStyle(GTRColors.silverDim)
+                    }
+                    Spacer()
+                    if deliveryPayment != .prepay {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(GTRColors.primary)
+                    }
+                }
+                .padding(12)
+                .background(
+                    deliveryPayment != .prepay ? GTRColors.primary.opacity(0.08) : Color.white,
+                    in: RoundedRectangle(cornerRadius: 10)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(deliveryPayment != .prepay ? GTRColors.primary : GTRColors.mist, lineWidth: deliveryPayment != .prepay ? 1.5 : 1)
+                )
+            }
+            .buttonStyle(.plain)
+            .disabled(fulfillmentMode != .dispatch)
+            .opacity(fulfillmentMode == .dispatch ? 1 : 0.6)
+
+            if deliveryPayment != .prepay && fulfillmentMode == .dispatch {
+                Picker("Pay on delivery option", selection: $deliveryPayment) {
+                    Text("Cash or card").tag(DeliveryPaymentMethod.cashOrCardOnDelivery)
+                    Text("Cash").tag(DeliveryPaymentMethod.cashOnDelivery)
+                    Text("Card").tag(DeliveryPaymentMethod.cardOnDelivery)
+                }
+                .pickerStyle(.segmented)
+                Text(deliveryPayment.hint)
+                    .font(GTRType.body(.caption))
+                    .foregroundStyle(GTRColors.silverDim)
+            }
+        }
+        if let placedOnDeliveryId {
+            Text("Order \(placedOnDeliveryId.uuidString.prefix(8)) placed for pay on delivery.")
+                .font(GTRType.body(.caption))
+                .foregroundStyle(GTRColors.silverDim)
+        }
     }
 
     private var dispatchNeedsAddress: Bool {
@@ -178,14 +313,25 @@ struct CartScreen: View {
                 ? (try await session.api.fetchZigExchangeRate(asOf: nil))
                 : 1
             let open = try await session.api.ensureOpenCart(
-                currency: settleCurrency,
+                currency: deliveryPayment == .prepay ? settleCurrency : .USD,
                 fulfillmentMode: fulfillmentMode,
-                exchangeRate: rate
+                exchangeRate: deliveryPayment == .prepay ? rate : 1
             )
+            if deliveryPayment != .prepay {
+                let invoiceId = try await session.api.checkoutCartOnDelivery(
+                    cartId: open.id,
+                    deliveryPaymentMethod: deliveryPayment
+                )
+                placedOnDeliveryId = invoiceId
+                cart = nil
+                status = "Order placed — pay the driver when it arrives."
+                onManageOrders?()
+                return
+            }
             let invoiceId = try await session.api.checkoutCart(cartId: open.id)
             lastInvoiceId = invoiceId
             cart = nil
-            status = "Order placed · opening secure payment…"
+            status = "Order placed · opening Paynow…"
             onPay?(invoiceId)
         } catch {
             status = error.localizedDescription

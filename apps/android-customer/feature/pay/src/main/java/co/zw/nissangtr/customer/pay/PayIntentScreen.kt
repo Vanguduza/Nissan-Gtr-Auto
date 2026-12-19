@@ -35,6 +35,7 @@ import co.zw.nissangtr.customer.visual.PremiumStatusTone
 import co.zw.nissangtr.customer.visual.PremiumSurfaceCard
 import co.zw.nissangtr.ui.shop.ShopGtrPayMethod
 import co.zw.nissangtr.ui.shop.ShopPaymentMethodList
+import co.zw.nissangtr.ui.shop.ShopPaynowButton
 
 @Composable
 fun PayIntentScreen(
@@ -46,7 +47,7 @@ fun PayIntentScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val uriHandler = LocalUriHandler.current
-    var payMethod by remember { mutableStateOf(ShopGtrPayMethod.ContiPay) }
+    var payMethod by remember { mutableStateOf(ShopGtrPayMethod.Paynow) }
 
     LaunchedEffect(initialInvoiceId) {
         initialInvoiceId?.trim()?.takeIf { it.isNotEmpty() }?.let(viewModel::onInvoiceIdChange)
@@ -79,6 +80,7 @@ fun PayIntentScreen(
                         ShopPaymentMethodList(
                             selected = payMethod,
                             onSelect = { payMethod = it },
+                            methods = listOf(ShopGtrPayMethod.Paynow),
                         )
                     }
                 }
@@ -144,20 +146,11 @@ fun PayIntentScreen(
             }
 
             item {
-                PremiumPrimaryButton(
-                    text = when (payMethod) {
-                        ShopGtrPayMethod.ContiPay -> "Continue with ContiPay"
-                        ShopGtrPayMethod.Paynow -> "Continue with Paynow"
-                        ShopGtrPayMethod.EcoCash -> "Pay with EcoCash"
-                    },
-                    onClick = {
-                        when (payMethod) {
-                            ShopGtrPayMethod.ContiPay -> viewModel.createContipay()
-                            ShopGtrPayMethod.Paynow -> viewModel.createPaynow()
-                            ShopGtrPayMethod.EcoCash -> viewModel.createEcocash()
-                        }
-                    },
+                ShopPaynowButton(
+                    label = "Pay with Paynow",
+                    onClick = { viewModel.createPaynow() },
                     enabled = !state.busy && state.invoiceId.isNotBlank(),
+                    busy = state.busy,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

@@ -39,6 +39,11 @@ public protocol StorefrontApi: AnyObject {
 
     func checkoutCart(cartId: UUID) async throws -> UUID
 
+    func checkoutCartOnDelivery(
+        cartId: UUID,
+        deliveryPaymentMethod: DeliveryPaymentMethod
+    ) async throws -> UUID
+
     func loadOpenCart() async throws -> CartSummary?
 
     /// Official daily ZiG rate (ZiG per 1 USD) — mirrors web `fetchZigExchangeRate`.
@@ -360,7 +365,7 @@ public final class FakeStorefrontApi: StorefrontApi {
             orders = [
                 CustomerOrder(
                     invoiceId: inv,
-                    documentNumber: "INV-DEMO-001",
+                    documentNumber: "gtr000001",
                     status: "posted",
                     fulfillmentMode: .dispatch,
                     currency: .USD,
@@ -531,7 +536,7 @@ public final class FakeStorefrontApi: StorefrontApi {
         orders.insert(
             CustomerOrder(
                 invoiceId: invoiceId,
-                documentNumber: "INV-\(invoiceId.uuidString.prefix(8))",
+                documentNumber: String(format: "gtr%06d", orders.count + 1),
                 status: "posted",
                 fulfillmentMode: open.fulfillmentMode,
                 currency: open.currency,
@@ -547,6 +552,22 @@ public final class FakeStorefrontApi: StorefrontApi {
         )
         cart = nil
         return invoiceId
+    }
+
+    public func checkoutCartOnDelivery(
+        cartId: UUID,
+        deliveryPaymentMethod: DeliveryPaymentMethod
+    ) async throws -> UUID {
+        guard let open = cart, open.id == cartId else {
+            throw StorefrontError.message("Open cart not found.")
+        }
+        guard open.fulfillmentMode == .dispatch else {
+            throw StorefrontError.message("Pay on delivery is only for nationwide delivery.")
+        }
+        guard deliveryPaymentMethod != .prepay else {
+            return try await checkoutCart(cartId: cartId)
+        }
+        return try await checkoutCart(cartId: cartId)
     }
 
     public func loadOpenCart() async throws -> CartSummary? {

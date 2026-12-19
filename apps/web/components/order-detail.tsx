@@ -6,8 +6,6 @@ import { OrderWhatsAppReceipt } from "./order-whatsapp-receipt";
 import { useCallback, useEffect, useState } from "react";
 import { CustomerDeliveryTrackPanel } from "@/components/customer-delivery-track-panel";
 import {
-  createCustomerContipayIntent,
-  createCustomerEcocashIntent,
   createCustomerPaynowIntent,
   formatMoney,
   deliveryPaymentLabel,
@@ -18,6 +16,8 @@ import {
   type CustomerOrder,
   type DeliveryCode,
 } from "@/lib/customer-storefront";
+import { OrderStageIndicator, computeOrderStages } from "@/components/order-stage-indicator";
+import { PaynowButton } from "@/components/paynow-button";
 import { createWebClient } from "@/lib/supabase";
 import styles from "@/components/account.module.css";
 import trackStyles from "@/app/track/[token]/track.module.css";
@@ -30,10 +30,8 @@ type Status =
 
 export function OrderDetail({ orderRef }: { orderRef: string }) {
   const [status, setStatus] = useState<Status>({ kind: "loading" });
-  const [busy, setBusy] = useState<"contipay" | "paynow" | "ecocash" | null>(null);
+  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [ecocashMode, setEcocashMode] = useState<"saved" | "other">("saved");
-  const [ecocashOther, setEcocashOther] = useState("");
 
   const refresh = useCallback(async () => {
     const client = createWebClient();
@@ -68,32 +66,32 @@ export function OrderDetail({ orderRef }: { orderRef: string }) {
   }, [refresh]);
 
   const [paynowAmount,setPaynowAmount] = useState("");
-  async function pay(rail: "contipay" | "paynow" | "ecocash") {
-    setBusy(rail);
+  async function payWithPaynow() {
+    setBusy(true);
     setMessage(null);
     const client = createWebClient();
     if (!client) {
       setMessage("Supabase is not configured.");
-      setBusy(null);
+      setBusy(false);
       return;
     }
 
     const posted = status.kind === "ready" && status.order.invoice_id && status.order.status === "posted";
     const amount = paynowAmount.trim() ? Number(paynowAmount) : undefined;
-    if (rail === "paynow" && amount !== undefined && (!posted || !Number.isFinite(amount) || amount<=0 || status.kind!=="ready" || amount>status.order.amount_open)) {
-      setMessage("Enter a valid amount up to the posted invoice balance."); setBusy(null); return;
+    if (amount !== undefined && (!posted || !Number.isFinite(amount) || amount <= 0 || status.kind !== "ready" || amount > status.order.amount_open)) {
+      setMessage("Enter a valid amount up to the posted invoice balance.");
+      setBusy(false);
+      return;
     }
-    const result =
-      rail === "contipay"
-        ? await createCustomerContipayIntent(client, orderRef)
-        : rail === "paynow"
-          ? await createCustomerPaynowIntent(client, posted && status.kind === "ready" ? status.order.invoice_id! : orderRef, "ecocash", undefined, amount)
-          : await createCustomerEcocashIntent(client, orderRef, {
-              payerMode: ecocashMode,
-              payerMsisdn: ecocashMode === "other" ? ecocashOther : null,
-            });
+    const result = await createCustomerPaynowIntent(
+      client,
+      posted && status.kind === "ready" ? status.order.invoice_id! : orderRef,
+      "ecocash",
+      undefined,
+      amount,
+    );
 
-    setBusy(null);
+    setBusy(false);
     if (!result.ok) {
       setMessage(result.error);
       return;
@@ -103,10 +101,7 @@ export function OrderDetail({ orderRef }: { orderRef: string }) {
       return;
     }
     setMessage(
-      rail === "ecocash"
-        ? ((result.data as { message?: string }).message ??
-            `EcoCash intent ${result.data.intentId} — approve PIN on the EcoCash handset.`)
-        : `${rail === "contipay" ? "ContiPay" : "Paynow"} intent ${result.data.intentId} created. Settlement confirms via webhook — return URL is /checkout/return when the provider redirects.`,
+      `Paynow intent ${result.data.intentId} created. Settlement confirms via webhook — return URL is /checkout/return when the provider redirects.`,
     );
     await refresh();
   }
@@ -132,40 +127,19 @@ export function OrderDetail({ orderRef }: { orderRef: string }) {
   }
 
   const { order, code } = status;
-  const steps = [
-    { label: "Order received", done: true },
-    {
-      label: "Picked",
-      done:
-        ["ready_for_pick", "picking", "packed", "ready_for_collection", "dispatch_ready", "dispatched", "delivered", "partially_fulfilled"].includes(order.status) ||
-        Boolean(
-          order.pick_list_status &&
-            ["picked", "completed", "done"].includes(order.pick_list_status),
-        ),
-    },
-    {
-      label:
-        order.fulfillment_mode === "immediate"
-          ? "Ready for counter pickup"
-          : "Out for delivery",
-      done:
-        ["dispatched", "delivered"].includes(order.status) ||
-        Boolean(
-          order.delivery_note_status &&
-            ["dispatched", "delivered", "completed"].includes(
-              order.delivery_note_status,
-            ),
-        ),
-    },
-    {
-      label: order.fulfillment_mode === "immediate" ? "Collected" : "Delivered",
-      done: order.status === "delivered" || order.delivery_note_status === "delivered",
-    },
-  ];
+  const stages = computeOrderStages({
+    status: order.status,
+    fulfillmentMode: order.fulfillment_mode,
+    pickListStatus: order.pick_list_status,
+    deliveryNoteStatus: order.delivery_note_status,
+    paid: order.amount_open <= 0,
+    invoiceCreated: Boolean(order.invoice_id),
+    deliveryPaymentMethod: order.delivery_payment_method,
+  });
 
   return (
     <>
-      <h1 className={styles.title}>
+      <h1 className={`${styles.title} ${styles.docTitle}`}>
         {order.document_number ?? order.id}
       </h1>
       <p className={styles.lede}>
@@ -217,70 +191,29 @@ export function OrderDetail({ orderRef }: { orderRef: string }) {
 
       {order.invoice_id&&order.doc_type==="invoice"&&order.amount_open<=0&&!["cancelled","refunded","returned"].includes(order.status)&&<OrderBuyAgain key={order.invoice_id} invoiceId={order.invoice_id}/>}
       {order.invoice_id && <OrderWhatsAppReceipt key={order.invoice_id} invoiceId={order.invoice_id}/>}
-      <ol className={styles.list}>
-        {steps.map((step) => (
-          <li key={step.label} className={step.done ? undefined : styles.muted}>
-            {step.done ? <strong>{step.label}</strong> : step.label}
-          </li>
-        ))}
-      </ol>
+      <OrderStageIndicator stages={stages} />
 
       {order.amount_open > 0 && !["payment_expired", "cancelled", "refunded", "returned"].includes(order.status) ? (
         <div className={styles.formActions}>
-          <button
-            type="button"
-            className={styles.btn}
-            disabled={busy !== null}
-            onClick={() => void pay("contipay")}
-          >
-            {busy === "contipay" ? "Starting…" : "Pay with ContiPay"}
-          </button>
-          {order.invoice_id && order.status === "posted" ? <label>Paynow part amount ({order.currency})
-            <input type="number" min="0.01" max={order.amount_open} step="0.01" value={paynowAmount} onChange={e=>setPaynowAmount(e.target.value)} placeholder="Full balance" />
-          </label>:null}
-          <button
-            type="button"
-            className={styles.btn}
-            disabled={busy !== null}
-            onClick={() => void pay("paynow")}
-          >
-            {busy === "paynow" ? "Starting…" : "Pay with Paynow"}
-          </button>
-          <div style={{ flexBasis: "100%", height: 0 }} />
-          <label>
-            <input
-              type="radio"
-              name="ecocashMode"
-              checked={ecocashMode === "saved"}
-              onChange={() => setEcocashMode("saved")}
-            />{" "}
-            EcoCash: saved number
-          </label>
-          <label>
-            <input
-              type="radio"
-              name="ecocashMode"
-              checked={ecocashMode === "other"}
-              onChange={() => setEcocashMode("other")}
-            />{" "}
-            EcoCash: other number
-          </label>
-          {ecocashMode === "other" ? (
-            <input
-              type="tel"
-              placeholder="07… or +263…"
-              value={ecocashOther}
-              onChange={(e) => setEcocashOther(e.target.value)}
-            />
+          {order.invoice_id && order.status === "posted" ? (
+            <label>
+              Paynow part amount ({order.currency})
+              <input
+                type="number"
+                min="0.01"
+                max={order.amount_open}
+                step="0.01"
+                value={paynowAmount}
+                onChange={(e) => setPaynowAmount(e.target.value)}
+                placeholder="Full balance"
+              />
+            </label>
           ) : null}
-          <button
-            type="button"
-            className={styles.btn}
-            disabled={busy !== null}
-            onClick={() => void pay("ecocash")}
-          >
-            {busy === "ecocash" ? "Starting…" : "Pay with EcoCash direct"}
-          </button>
+          <PaynowButton
+            label="Pay with Paynow"
+            busy={busy}
+            onClick={() => void payWithPaynow()}
+          />
         </div>
       ) : null}
 

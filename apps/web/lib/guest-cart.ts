@@ -2,7 +2,8 @@ import type { SupabaseClient } from "@gtr/supabase-client";
 
 export type GuestLine = { id: string; qty: number };
 export type GuestQuote = { lines: {id: string; title: string; qty: number; unit_price: number; core_charge: number; line_total: number}[]; total: number; currency: "USD"; pickup_location?: string; delivery_city?:string; delivery_fee?:number; parts_total?:number; min_days?:number; max_days?:number };
-export type GuestReceipt = { order_id: string; reference: string; state: string; total: number; expires_at: string | null; pickup_location?: string; fulfillment_mode?:string; paid?:boolean; invoice_created?:boolean; delivery_city?:string; delivery_fee?:number; min_days?:number; max_days?:number; delivery_status?:string; delivery_eta?:string };
+export type GuestDeliveryPaymentMethod = "prepay" | "cash_or_card_on_delivery" | "cash_on_delivery" | "card_on_delivery";
+export type GuestReceipt = { order_id: string; reference: string; state: string; total: number; expires_at: string | null; pickup_location?: string; fulfillment_mode?:string; delivery_payment_method?:GuestDeliveryPaymentMethod; paid?:boolean; invoice_created?:boolean; delivery_city?:string; delivery_fee?:number; min_days?:number; max_days?:number; delivery_status?:string; delivery_eta?:string; pick_list_status?:string|null; delivery_note_status?:string|null };
 type Request = { id: string; token: string };
 const CART = "gtr.guest.cart.v1";
 const REQUEST = "gtr.guest.request.v1";
@@ -83,3 +84,4 @@ export type GuestDeliveryZone={id:string;city:string;fee_usd:number;min_days:num
 export function listGuestDeliveryZones(client:SupabaseClient){return rpc<GuestDeliveryZone[]>(client,"list_guest_delivery_zones",{});}
 export function quoteGuestDelivery(client:SupabaseClient,lines:GuestLine[],zone:string){return rpc<GuestQuote>(client,"quote_guest_delivery",{p_lines:lines,p_zone_id:zone});}
 export function checkoutGuestDelivery(client:SupabaseClient,req:Request,lines:GuestLine[],total:number,name:string,phone:string,zone:string,line1:string,line2:string){return rpc<GuestReceipt>(client,"checkout_guest_delivery",{p_request_id:req.id,p_token:req.token,p_lines:lines,p_expected_total:total,p_name:name,p_phone:phone,p_zone_id:zone,p_line1:line1,p_line2:line2});}
+export function checkoutGuestDeliveryOnDelivery(client:SupabaseClient,req:Request,lines:GuestLine[],total:number,name:string,phone:string,zone:string,line1:string,line2:string,method:Exclude<GuestDeliveryPaymentMethod,"prepay">){return rpc<GuestReceipt>(client,"checkout_guest_delivery_on_delivery",{p_request_id:req.id,p_token:req.token,p_lines:lines,p_expected_total:total,p_name:name,p_phone:phone,p_zone_id:zone,p_line1:line1,p_line2:line2,p_delivery_payment_method:method});}

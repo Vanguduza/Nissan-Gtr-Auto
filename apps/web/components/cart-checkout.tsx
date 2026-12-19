@@ -22,8 +22,6 @@ import {
   checkoutCustomerCartOnDelivery,
   checkoutRequestIdForCart,
   clearCheckoutRequestId,
-  createCustomerContipayIntent,
-  createCustomerEcocashIntent,
   createCustomerPaynowIntent,
   ensureOpenCart,
   fetchZigExchangeRate,
@@ -43,6 +41,7 @@ import {
   type DeliveryPaymentMethod,
 } from "@/lib/customer-storefront";
 import { GuestCartCheckout } from "@/components/guest-cart-checkout";
+import { PaynowButton, PaynowInlineBadge } from "@/components/paynow-button";
 import { createWebClient } from "@/lib/supabase";
 import { owedText, type Owed } from "@/lib/money-owed";
 import styles from "@/app/(storefront)/page.module.css";
@@ -59,16 +58,15 @@ function CartTitle() {
 }
 
 type Fulfillment = "immediate" | "dispatch";
-type Tender = "cash" | "contipay" | "paynow" | "ecocash" | "delivery";
+type Tender = "paynow" | "delivery";
 type OnDeliveryMethod = Exclude<DeliveryPaymentMethod, "prepay">;
 
 const ON_DELIVERY_OPTIONS: { method: OnDeliveryMethod; title: string; hint: string }[] = [
-  { method: "cash_or_card_on_delivery", title: "Cash or card", hint: "Decide at the door" },
+  { method: "cash_or_card_on_delivery", title: "Cash or card", hint: "Pay USD cash or swipe (ZimSwitch / Visa / Mastercard) at the door" },
   { method: "cash_on_delivery", title: "Cash", hint: "Have the exact USD amount ready" },
-  { method: "card_on_delivery", title: "Card", hint: "The driver brings a swipe machine" },
+  { method: "card_on_delivery", title: "Card (swipe machine)", hint: "The driver brings a paired Zimbabwe bank swipe machine" },
 ];
 type SettleCurrency = "USD" | "ZIG";
-type EcoCashMode = "saved" | "other";
 
 type Status =
   | { kind: "loading" }
@@ -88,9 +86,7 @@ export function CartCheckout() {
   const [fulfillment, setFulfillment] = useState<Fulfillment>("immediate");
   const [settleCurrency, setSettleCurrency] = useState<SettleCurrency>("USD");
   const [zigRate, setZigRate] = useState<number | null>(null);
-  const [tender, setTender] = useState<Tender>("cash");
-  const [ecocashMode, setEcocashMode] = useState<EcoCashMode>("saved");
-  const [ecocashOther, setEcocashOther] = useState("");
+  const [tender, setTender] = useState<Tender>("paynow");
   const [onDelivery, setOnDelivery] = useState<OnDeliveryMethod>("cash_or_card_on_delivery");
   const [suspension, setSuspension] = useState<{ reason: string; owed: Owed } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -178,7 +174,7 @@ export function CartCheckout() {
 
   // Pay on delivery exists only for dispatch; switching to collection drops it.
   useEffect(() => {
-    if (!onDeliveryAllowed && tender === "delivery") setTender("cash");
+    if (!onDeliveryAllowed && tender === "delivery") setTender("paynow");
   }, [onDeliveryAllowed, tender]);
   useEffect(() => {
     if (tender === "delivery") setSettleCurrency("USD");
@@ -353,97 +349,31 @@ export function CartCheckout() {
           }
         : undefined;
 
-    if (tender === "contipay") {
-      const intent = await createCustomerContipayIntent(
-        client,
-        staged.data,
-        "ecocash",
-        settlement,
-      );
-      if (!intent.ok) {
-        setMessage(
-          `Order reserved, but ContiPay could not start: ${intent.error}. Retry payment from the order page before the reservation expires.`,
-        );
-        setBusy(false);
-        router.push(`/account/orders/${staged.data}`);
-        return;
-      }
-      if (intent.data.checkoutUrl) {
-        setBusy(false);
-        window.location.assign(intent.data.checkoutUrl);
-        return;
-      }
+    const intent = await createCustomerPaynowIntent(
+      client,
+      staged.data,
+      "ecocash",
+      settlement,
+    );
+    if (!intent.ok) {
       setMessage(
-        settlement
-          ? `Order reserved. ContiPay intent ready (settle ZiG ${settlement.amount.toFixed(2)} @ ${rate}).`
-          : "Order reserved. ContiPay intent ready; payment confirmation is pending.",
+        `Order reserved, but Paynow could not start: ${intent.error}. Retry payment from the order page before the reservation expires.`,
       );
       setBusy(false);
       router.push(`/account/orders/${staged.data}`);
       return;
     }
-
-    if (tender === "paynow") {
-      const intent = await createCustomerPaynowIntent(
-        client,
-        staged.data,
-        "ecocash",
-        settlement,
-      );
-      if (!intent.ok) {
-        setMessage(
-          `Order reserved, but Paynow could not start: ${intent.error}. Retry payment from the order page before the reservation expires.`,
-        );
-        setBusy(false);
-        router.push(`/account/orders/${staged.data}`);
-        return;
-      }
-      if (intent.data.checkoutUrl) {
-        setBusy(false);
-        window.location.assign(intent.data.checkoutUrl);
-        return;
-      }
-      setMessage(
-        settlement
-          ? `Order reserved. Paynow intent ready (settle ZiG ${settlement.amount.toFixed(2)} @ ${rate}).`
-          : "Order reserved. Paynow intent ready; payment confirmation is pending.",
-      );
+    if (intent.data.checkoutUrl) {
       setBusy(false);
-      router.push(`/account/orders/${staged.data}`);
+      window.location.assign(intent.data.checkoutUrl);
       return;
     }
-
-    if (tender === "ecocash") {
-      const intent = await createCustomerEcocashIntent(client, staged.data, {
-        payerMode: ecocashMode,
-        payerMsisdn: ecocashMode === "other" ? ecocashOther : null,
-        settlement,
-      });
-      if (!intent.ok) {
-        setMessage(
-          `Order reserved, but EcoCash direct could not start: ${intent.error}. Retry payment from the order page before the reservation expires.`,
-        );
-        setBusy(false);
-        router.push(`/account/orders/${staged.data}`);
-        return;
-      }
-      setMessage(
-        intent.data.message ??
-          "Order reserved. EcoCash PIN request sent — approve it on the payer handset.",
-      );
-      setBusy(false);
-      router.push(`/account/orders/${staged.data}`);
-      return;
-    }
-
-    // Cash / bank is deliberately not treated as settlement. No invoice, journal
-    // or stock issue is posted until a verified payment is recorded.
-    setBusy(false);
     setMessage(
       settlement
-        ? `Order reserved. Pay ZiG ${settlement.amount.toFixed(2)} (rate ${rate} ZiG/USD) before the reservation expires.`
-        : "Order reserved. Pay USD at the counter or by bank transfer before the reservation expires.",
+        ? `Order reserved. Paynow intent ready (settle ZiG ${settlement.amount.toFixed(2)} @ ${rate}).`
+        : "Order reserved. Paynow intent ready; payment confirmation is pending.",
     );
+    setBusy(false);
     router.push(`/account/orders/${staged.data}`);
   }
 
@@ -691,51 +621,13 @@ export function CartCheckout() {
             <input
               type="radio"
               name="tender"
-              checked={tender === "cash"}
-              onChange={() => void chooseTender("cash")}
-            />
-            <span>
-              <strong>Cash / bank</strong>
-              <span className={styles.muted}>
-                Reserve stock, then pay before the reservation expires
-              </span>
-            </span>
-          </label>
-          <label className={styles.fulfillCard}>
-            <input
-              type="radio"
-              name="tender"
-              checked={tender === "contipay"}
-              onChange={() => void chooseTender("contipay")}
-            />
-            <span>
-              <strong>ContiPay</strong>
-              <span className={styles.muted}>EcoCash, Visa, ZimSwitch</span>
-            </span>
-          </label>
-          <label className={styles.fulfillCard}>
-            <input
-              type="radio"
-              name="tender"
               checked={tender === "paynow"}
               onChange={() => void chooseTender("paynow")}
             />
             <span>
-              <strong>Paynow</strong>
-              <span className={styles.muted}>Mobile money &amp; card</span>
-            </span>
-          </label>
-          <label className={styles.fulfillCard}>
-            <input
-              type="radio"
-              name="tender"
-              checked={tender === "ecocash"}
-              onChange={() => void chooseTender("ecocash")}
-            />
-            <span>
-              <strong>EcoCash direct</strong>
-              <span className={styles.muted}>
-                PIN on phone — not via ContiPay/Paynow
+              <PaynowInlineBadge />
+              <span className={styles.muted} style={{ display: "block", marginTop: "0.25rem" }}>
+                Pay online via Paynow (EcoCash, ZimSwitch, Visa, Mastercard, OneMoney, InnBucks)
               </span>
             </span>
           </label>
@@ -754,9 +646,9 @@ export function CartCheckout() {
               <strong>Pay on delivery</strong>
               <span className={styles.muted}>
                 {suspension
-                  ? `Not available: your account is suspended until what you owe (${owedText(suspension.owed)}) is settled. Pay online now instead.`
+                  ? `Not available: your account is suspended until what you owe (${owedText(suspension.owed)}) is settled. Pay online with Paynow instead.`
                   : onDeliveryAllowed
-                    ? "Cash or card to the driver at your door"
+                    ? "Cash or card (Zimbabwe bank swipe machine) to the driver at your door"
                     : "Only for nationwide dispatch — this order is click & collect"}
               </span>
             </span>
@@ -780,55 +672,26 @@ export function CartCheckout() {
             ))}
           </div>
         ) : null}
-        {tender === "ecocash" ? (
-          <div className={styles.fulfillOptions} style={{ marginTop: "0.75rem" }}>
-            <label className={styles.fulfillCard}>
-              <input
-                type="radio"
-                name="ecocashMode"
-                checked={ecocashMode === "saved"}
-                onChange={() => setEcocashMode("saved")}
-              />
-              <span>
-                <strong>Use saved / profile number</strong>
-                <span className={styles.muted}>Fastest if your EcoCash is on file</span>
-              </span>
-            </label>
-            <label className={styles.fulfillCard}>
-              <input
-                type="radio"
-                name="ecocashMode"
-                checked={ecocashMode === "other"}
-                onChange={() => setEcocashMode("other")}
-              />
-              <span>
-                <strong>Different EcoCash number</strong>
-                <span className={styles.muted}>07… or +263…</span>
-              </span>
-            </label>
-            {ecocashMode === "other" ? (
-              <input
-                type="tel"
-                className={styles.input ?? undefined}
-                placeholder="EcoCash number"
-                value={ecocashOther}
-                onChange={(e) => setEcocashOther(e.target.value)}
-                style={{ width: "100%", padding: "0.5rem", marginTop: "0.5rem" }}
-              />
-            ) : null}
-          </div>
-        ) : null}
       </section>
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
-        <button
-          type="button"
-          className={styles.button}
-          disabled={busy || lineBusyId !== null || lines.length === 0}
-          onClick={() => void onCheckout()}
-        >
-          {busy ? "Checking out…" : tender === "delivery" ? "Place order — pay on delivery" : "Checkout"}
-        </button>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.75rem" }}>
+        {tender === "delivery" ? (
+          <button
+            type="button"
+            className={styles.button}
+            disabled={busy || lineBusyId !== null || lines.length === 0}
+            onClick={() => void onCheckout()}
+          >
+            {busy ? "Checking out…" : "Place order — pay on delivery"}
+          </button>
+        ) : (
+          <PaynowButton
+            label="Pay with Paynow"
+            busy={busy}
+            disabled={lineBusyId !== null || lines.length === 0}
+            onClick={() => void onCheckout()}
+          />
+        )}
         <Link href="/search" className={styles.button} style={{ background: "var(--gtr-steel)" }}>
           Continue shopping
         </Link>

@@ -60,6 +60,10 @@ fun DeliveryPaymentContent(
     onOnAccountReasonChange: (String) -> Unit = {},
     onRequestOnAccount: () -> Unit = {},
     onCheckDecision: () -> Unit = {},
+    onSwipeSchemeChange: (String) -> Unit = {},
+    onSwipeRrnChange: (String) -> Unit = {},
+    onSwipeAuthCodeChange: (String) -> Unit = {},
+    onSwipeLast4Change: (String) -> Unit = {},
 ) {
     val c = Slopes.colors
     val ctx = state.context
@@ -173,7 +177,19 @@ fun DeliveryPaymentContent(
                     modifier = Modifier.padding(horizontal = 20.dp),
                 )
             } else {
-                CardSetup(state, amount, ctx.currency, onSelectTerminal, onReloadTerminals, onPair, onCharge)
+                CardSetup(
+                    state,
+                    amount,
+                    ctx.currency,
+                    onSelectTerminal,
+                    onReloadTerminals,
+                    onPair,
+                    onCharge,
+                    onSwipeSchemeChange,
+                    onSwipeRrnChange,
+                    onSwipeAuthCodeChange,
+                    onSwipeLast4Change,
+                )
             }
             Spacer(Modifier.height(14.dp))
             BalanceOnAccount(state, onOpenOnAccount, onOnAccountReasonChange, onRequestOnAccount, onCheckDecision)
@@ -199,6 +215,10 @@ private fun CardSetup(
     onReloadTerminals: () -> Unit,
     onPair: () -> Unit,
     onCharge: () -> Unit,
+    onSwipeSchemeChange: (String) -> Unit,
+    onSwipeRrnChange: (String) -> Unit,
+    onSwipeAuthCodeChange: (String) -> Unit,
+    onSwipeLast4Change: (String) -> Unit,
 ) {
     val c = Slopes.colors
     if (state.terminalsLoaded && state.terminals.isEmpty()) {
@@ -226,12 +246,15 @@ private fun CardSetup(
         Spacer(Modifier.height(12.dp))
     }
     val t = state.selectedTerminal
+    val standaloneSwipe = t?.adapterKey == "zw_paired_terminal_v1"
+    val swipeRefReady = !standaloneSwipe || state.swipeRrn.isNotBlank() || state.swipeAuthCode.isNotBlank()
     // Why the charge button is disabled, in the driver's words.
     val reason = when {
         t == null -> if (state.terminalsLoaded) "Choose a card machine" else "Finding card machines…"
-        !state.appInstalled -> "The card machine app for ${t.label} is not on this phone"
+        !standaloneSwipe && !state.appInstalled -> "The card machine app for ${t.label} is not on this phone"
         !state.paired -> "Pair this phone with ${t.label} first"
         amount == null -> "Enter the amount to charge"
+        !swipeRefReady -> "Enter RRN or Auth Code from slip"
         else -> null
     }
     if (t != null) {
@@ -255,10 +278,53 @@ private fun CardSetup(
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
             Spacer(Modifier.height(10.dp))
+        } else if (standaloneSwipe) {
+            val schemes = listOf("ZimSwitch", "Visa", "Mastercard")
+            Text(
+                "Swipe or tap the card on ${t.label}, then enter the approval details from the printed slip.",
+                color = c.secondaryLabel,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+            )
+            Spacer(Modifier.height(6.dp))
+            SlopesSegmented(
+                options = schemes,
+                selected = schemes.indexOf(state.swipeScheme).coerceAtLeast(0),
+                onSelect = { onSwipeSchemeChange(schemes[it]) },
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+            SlopesTextField(
+                value = state.swipeRrn,
+                onValueChange = onSwipeRrnChange,
+                label = "RRN (from swipe slip)",
+                placeholder = "12-digit retrieval ref",
+                enabled = !state.busy,
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+            SlopesTextField(
+                value = state.swipeAuthCode,
+                onValueChange = onSwipeAuthCodeChange,
+                label = "Auth code (from swipe slip)",
+                placeholder = "e.g. 123456",
+                enabled = !state.busy,
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+            SlopesTextField(
+                value = state.swipeLast4,
+                onValueChange = onSwipeLast4Change,
+                label = "Card last 4 digits (optional)",
+                placeholder = "e.g. 4242",
+                enabled = !state.busy,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+            Spacer(Modifier.height(12.dp))
         }
     }
     SlopesPrimaryButton(
-        label = state.busyLabel ?: reason ?: "Charge card · ${CodGate.money(amount!!, currency)}",
+        label = state.busyLabel ?: reason ?: if (standaloneSwipe) "Record swipe · ${CodGate.money(amount!!, currency)}" else "Charge card · ${CodGate.money(amount!!, currency)}",
         onClick = onCharge,
         enabled = !state.busy && reason == null,
         icon = Icons.Filled.CreditCard,

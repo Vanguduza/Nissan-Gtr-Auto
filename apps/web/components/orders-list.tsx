@@ -128,7 +128,7 @@ export function OrdersList() {
         <ul className={styles.list}>
           {filtered.map((order) => (
             <li key={order.id}>
-              <strong>{order.document_number ?? order.id}</strong>
+              <strong style={{ textTransform: "none" }}>{order.document_number ?? order.id}</strong>
               {" · "}
               {fulfillmentLabel(order.fulfillment_mode)}
               {" · "}
