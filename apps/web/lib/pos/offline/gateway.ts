@@ -36,7 +36,7 @@ export function withOfflineCatalog(online: PosGateway, offline: OfflineCatalog):
     listModels: () => pick(() => online.listModels(), () => offline.listModels()),
     listVariants: (modelSlug) => pick(() => online.listVariants(modelSlug), () => offline.listVariants(modelSlug)),
     listEpcVariants: (modelSlug) => pick(() => online.listEpcVariants(modelSlug), () => offline.listVariants(modelSlug)),
-    searchParts: (query, vehicle) => pick(() => online.searchParts(query, vehicle), () => offline.searchParts(query, vehicle)),
+    searchParts: (query, vehicle, warehouseId) => pick(() => online.searchParts(query, vehicle, warehouseId), () => offline.searchParts(query, vehicle)),
     listEpcSections: (modelSlug, variantSlug) =>
       pick(() => online.listEpcSections(modelSlug, variantSlug), () => offline.listSections(variantSlug)),
     listEpcDiagrams: (modelSlug, variantSlug, sectionSlug) =>

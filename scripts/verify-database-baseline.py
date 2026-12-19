@@ -56,6 +56,7 @@ CRITICAL_SMOKES = (
     "paynow_mobile_express_sessions_smoke.sql",
     "sms_outbox_receipt_integrity_smoke.sql",
     "web_pos_sale_flow_smoke.sql",
+    "pos_dual_till_handover_cart_merge_smoke.sql",
     "retained_workflow_posting_smoke.sql",
     "staff_self_service_reconciliation_smoke.sql",
     "staff_payroll_reconciliation_smoke.sql",

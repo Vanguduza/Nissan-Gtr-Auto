@@ -136,11 +136,19 @@ export function PartCard({
                 onStock();
               }}
             >
-              {part.saleableQty > 0 ? `${part.saleableQty} in stock` : "Out of stock · branches"}
+              {part.saleableQty > 0
+                ? `${part.saleableQty} in stock`
+                : (part.otherBranchesQty ?? 0) > 0
+                  ? `0 here · ${part.otherBranchesQty} other branch`
+                  : "Out of stock · branches"}
             </button>
           ) : (
             <span className={part.saleableQty > 0 ? styles.stockIn : styles.stockOut}>
-              {part.saleableQty > 0 ? `${part.saleableQty} in stock` : "Out of stock"}
+              {part.saleableQty > 0
+                ? `${part.saleableQty} in stock`
+                : (part.otherBranchesQty ?? 0) > 0
+                  ? `0 here · ${part.otherBranchesQty} other branch`
+                  : "Out of stock"}
             </span>
           )
         ) : null}

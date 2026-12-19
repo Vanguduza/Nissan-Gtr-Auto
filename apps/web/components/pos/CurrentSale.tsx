@@ -159,11 +159,12 @@ export function CurrentSale({
       </aside>
     );
   }
+  const totalUnits = lines.reduce((sum, l) => sum + l.qty, 0);
   return (
     <>
       <div className={styles.compactBar} role="region" aria-label="Current sale summary">
         <button type="button" className={`${styles.softButton} ${styles.inlineButton}`} onClick={() => setExpanded(true)} aria-haspopup="dialog">
-          <ChevronUp size={16} aria-hidden /> {lines.length} item{lines.length === 1 ? "" : "s"}
+          <ChevronUp size={16} aria-hidden /> {totalUnits} item{totalUnits === 1 ? "" : "s"}
         </button>
         <strong className={styles.compactTotal}>{formatMoney(total, currency)}</strong>
         <button type="button" className={styles.primaryButton} disabled={lines.length === 0 || locked} onClick={onPay}>

@@ -493,6 +493,15 @@ const server = createServer(async (req, res) => {
       return send(null);
     }
     if (fn === "list_my_approvals") return send([]);
+    if (fn === "list_my_open_pos_till_sessions") return send([]);
+    if (fn === "get_my_open_pos_till_session") return send(null);
+    if (fn === "list_pos_popular_spares" || fn === "list_pos_popular_spares_at_warehouse") return send([]);
+    if (fn === "list_pos_popular_pins") return send([]);
+    if (fn === "list_pos_hidden_bestsellers") return send([]);
+    if (fn === "get_my_pos_approver_status") {
+      const ok = user.roles.includes("admin");
+      return send({ is_approver: ok, source: ok ? "admin_role" : null });
+    }
     return send({ message: `unimplemented browser fixture RPC: ${fn}` }, 400);
   }
   if (url.pathname.startsWith("/rest/v1/")) {

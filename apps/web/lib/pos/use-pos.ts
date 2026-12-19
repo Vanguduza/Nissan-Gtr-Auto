@@ -60,9 +60,9 @@ export type ManagerPrompt =
   | { kind: "discount"; percent: number; fixedAmount?: number }
   | { kind: "override"; lineId: string; lineName: string; unitPrice: number }
   | { kind: "refund"; invoiceId: string; documentNumber: string | null }
-  | { kind: "cashOut"; movement: CashMovementKind; amount: number; reasonCode: string; label: string }
-  | { kind: "tillVariance"; sessionId: string; variance: number | null }
-  | { kind: "handover"; sessionId: string; userId: string; name: string };
+  | { kind: "cashOut"; sessionId: string; currency: PosCurrency; movement: CashMovementKind; amount: number; reasonCode: string; label: string }
+  | { kind: "tillVariance"; sessionId: string; currency: PosCurrency; variance: number | null }
+  | { kind: "handover"; sessionId: string; userId: string; name: string; isClockedIn?: boolean; drawerCount?: number };
 
 /** The configured reason list (`pos_approval_reason_codes.action`) a prompt chooses from, if any. */
 export function reasonActionFor(prompt: ManagerPrompt): string | null {
@@ -110,7 +110,7 @@ function badgeRequestFor(
     case "refund":
       return { action: "refund", args: { invoice_id: prompt.invoiceId, reason_code: reasonCode, notes } };
     case "cashOut":
-      return till ? { action: "cash_out", args: { session_id: till.id, kind: prompt.movement, amount: prompt.amount, reason_code: prompt.reasonCode, notes } } : null;
+      return { action: "cash_out", args: { session_id: prompt.sessionId, kind: prompt.movement, amount: prompt.amount, reason_code: prompt.reasonCode, notes } };
     case "tillVariance":
       return { action: "till_variance", args: { session_id: prompt.sessionId, reason_code: reasonCode, notes } };
     case "handover":
@@ -246,14 +246,25 @@ export function usePos(gateway: PosGateway, userId: string | null = null) {
   /** Card-machine payments that need someone (charged but not posted, or no answer). */
   const [terminalRecovery, setTerminalRecovery] = useState<TerminalRecoveryItem[] | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [till, setTill] = useState<TillSession | null>(null);
+  const [openTills, setOpenTills] = useState<TillSession[]>([]);
   const [tillLoaded, setTillLoaded] = useState(false);
   const [tillHistory, setTillHistory] = useState<TillSession[]>([]);
+  const openTillsRef = useRef<TillSession[]>([]);
+  openTillsRef.current = openTills;
+  const till = useMemo(
+    () =>
+      openTills.find((t) => t.status === "open" && t.currency === setup.currency) ??
+      openTills.find((t) => t.status === "open") ??
+      openTills[0] ??
+      null,
+    [openTills, setup.currency],
+  );
   const tillRef = useRef<TillSession | null>(null);
   tillRef.current = till;
   const currency: PosCurrency = cart?.currency ?? setup.currency;
   const cartRef = useRef<PosCart | null>(null);
   cartRef.current = cart;
+  const activeWarehouseId = till?.warehouseId ?? setup.warehouseId;
 
   const report = useCallback(<T,>(res: { ok: true; data: T } | { ok: false; error: string }): T | null => {
     if (res.ok) return res.data;
@@ -281,22 +292,24 @@ export function usePos(gateway: PosGateway, userId: string | null = null) {
     void (async () => {
       setOperator(await gateway.operatorLabel());
       void gateway.approverStatus().then((r) => setSelfApprover(r.ok && r.data.isApprover));
-      const mine = await gateway.getMyTill(deviceId());
-      setTill(report(mine) ?? null);
+      const mine = await gateway.listMyTills(deviceId());
+      const activeList = report(mine) ?? [];
+      setOpenTills(activeList);
       setTillLoaded(true);
+      const w = report(await gateway.listWarehouses()) ?? [];
+      setWarehouses(w);
+      const preferredWarehouseId = activeList[0]?.warehouseId ?? w[0]?.id ?? null;
+      setSetup((cur) => ({ ...cur, warehouseId: activeList[0]?.warehouseId ?? cur.warehouseId ?? w[0]?.id ?? null }));
       const [m, p, b, h] = await Promise.all([
         gateway.listModels(),
         gateway.listPins(),
-        gateway.listBestSellers(),
+        gateway.listBestSellers(preferredWarehouseId),
         gateway.listHiddenBestSellers(),
       ]);
       setModels(report(m) ?? []);
       setPins(report(p) ?? []);
       setBestSellers(report(b) ?? []);
       setHidden(new Set(report(h) ?? []));
-      const w = report(await gateway.listWarehouses()) ?? [];
-      setWarehouses(w);
-      setSetup((cur) => (cur.warehouseId || w.length === 0 ? cur : { ...cur, warehouseId: w[0].id }));
       if (userId && !gateway.isPreview && !cancelled) {
         const saved = readResume(userId);
         if (saved) {
@@ -306,8 +319,10 @@ export function usePos(gateway: PosGateway, userId: string | null = null) {
             const loaded = await gateway.loadCart(saved.cartId);
             if (cancelled) return;
             if (!loaded.ok || !mine.ok) throw new Error(!loaded.ok ? loaded.error : !mine.ok ? mine.error : "Could not restore till");
-            const till = mine.data;
-            if (loaded.ok && loaded.data.status === "open" && till?.status === "open" && till.operatorUserId === userId && loaded.data.tillSessionId === till.id) {
+            const matchedTill = loaded.ok
+              ? activeList.find((x) => x.id === loaded.data.tillSessionId && x.status === "open" && x.operatorUserId === userId)
+              : null;
+            if (loaded.ok && loaded.data.status === "open" && matchedTill) {
               const c = loaded.data;
               validCart = true;
               if (c.vehicle) selected = c.vehicle;
@@ -355,7 +370,7 @@ export function usePos(gateway: PosGateway, userId: string | null = null) {
           if (saved.destination === "search" && saved.query) {
             const res = await gateway.searchParts(saved.query, selected.modelSlug && selected.chassisCode ? {
               ...selected, modelName: m.ok ? m.data.find((model) => model.slug === selected.modelSlug)?.name ?? selected.modelSlug : selected.modelSlug, generation: selected.chassisCode
-            } : null);
+            } : null, preferredWarehouseId);
             if (!cancelled && res.ok) setResults(res.data);
           }
         }
@@ -456,7 +471,7 @@ export function usePos(gateway: PosGateway, userId: string | null = null) {
         return;
       }
       setBusy(true);
-      const res = report(await gateway.searchParts(q, vehicle));
+      const res = report(await gateway.searchParts(q, vehicle, activeWarehouseId));
       setBusy(false);
       setResults(res ?? []);
       setDestination((d) => (d === "home" ? "search" : d));
@@ -466,7 +481,7 @@ export function usePos(gateway: PosGateway, userId: string | null = null) {
         writeRecent(next);
       }
     },
-    [gateway, vehicle, recent, report],
+    [gateway, vehicle, recent, report, activeWarehouseId],
   );
 
   const clearRecent = useCallback(() => {
@@ -537,20 +552,39 @@ export function usePos(gateway: PosGateway, userId: string | null = null) {
     [gateway, report],
   );
 
+  // Refresh popular spares whenever the active selling warehouse changes after boot.
+  const loadedWarehouseRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!tillLoaded || !activeWarehouseId) return;
+    if (loadedWarehouseRef.current === null) {
+      loadedWarehouseRef.current = activeWarehouseId;
+      return;
+    }
+    if (loadedWarehouseRef.current === activeWarehouseId) return;
+    loadedWarehouseRef.current = activeWarehouseId;
+    void gateway.listBestSellers(activeWarehouseId).then((r) => {
+      if (r.ok) setBestSellers(r.data);
+    });
+  }, [tillLoaded, activeWarehouseId, gateway]);
+
   // Current Sale
   const ensureCart = useCallback(async (): Promise<PosCart | null> => {
     if (restoring) return null;
     if (cartRef.current) return cartRef.current;
-    const t = tillRef.current;
-    if (!t || t.status !== "open") {
-      setError(t?.status === "variance_pending" ? "The till is waiting for a manager to approve its cash variance." : "Open the till before starting a sale.");
+    const active =
+      openTillsRef.current.find((x) => x.status === "open" && x.currency === setup.currency) ??
+      openTillsRef.current.find((x) => x.status === "open") ??
+      null;
+    if (!active) {
+      const pending = openTillsRef.current.some((x) => x.status === "variance_pending");
+      setError(pending ? "The till is waiting for a manager to approve its cash variance." : "Open the till before starting a sale.");
       setDestination("till");
       return null;
     }
-    const opened = report(await gateway.openCart({ ...setup, warehouseId: t.warehouseId, currency: t.currency }));
+    const opened = report(await gateway.openCart({ ...setup, warehouseId: active.warehouseId, currency: active.currency }));
     if (!opened) return null;
     let next = opened;
-    if (report(await gateway.attachCartToTill(opened.id, t.id))) next = { ...next, tillSessionId: t.id };
+    if (report(await gateway.attachCartToTill(opened.id, active.id))) next = { ...next, tillSessionId: active.id };
     if (vehicle) next = report(await gateway.setCartVehicle(opened.id, vehicle)) ?? opened;
     setCart(next);
     return next;
@@ -624,7 +658,13 @@ export function usePos(gateway: PosGateway, userId: string | null = null) {
         return;
       }
       if (!part.stockItemId || part.saleableQty == null || !Number.isFinite(part.saleableQty) || part.saleableQty <= 0) {
-        setError(`${part.oemPartNumber} is out of stock — it cannot be sold until stock is received.`);
+        const other = part.otherBranchesQty ?? 0;
+        const hereWh = warehouses.find((w) => w.id === activeWarehouseId);
+        setError(
+          other > 0
+            ? `${part.oemPartNumber} has 0 free at ${hereWh ? `${hereWh.name} (${hereWh.code})` : "this branch"}, but ${other} at another branch. Open "Stock by branch" or switch your till warehouse.`
+            : `${part.oemPartNumber} is out of stock — it cannot be sold until stock is received.`,
+        );
         return;
       }
       setBusy(true);
@@ -638,7 +678,7 @@ export function usePos(gateway: PosGateway, userId: string | null = null) {
       }
       setBusy(false);
     },
-    [guardOnline, guardEditable, ensureCart, gateway, report],
+    [guardOnline, guardEditable, ensureCart, gateway, report, warehouses, activeWarehouseId],
   );
 
   /** An arrived back-order: put the part on the current sale and tie the request to it (handed over once paid). */
@@ -647,7 +687,7 @@ export function usePos(gateway: PosGateway, userId: string | null = null) {
       if (!guardOnline() || !guardEditable()) return false;
       setBusy(true);
       try {
-        const found = await gateway.searchParts(f.partNumber, null);
+        const found = await gateway.searchParts(f.partNumber, null, activeWarehouseId);
         const part = found.ok ? found.data.find((p) => p.stockItemId === f.stockItemId) : undefined;
         if (!part?.price) {
           setError(`${f.partNumber} could not be found with a price to sell.`);
@@ -671,7 +711,7 @@ export function usePos(gateway: PosGateway, userId: string | null = null) {
         setBusy(false);
       }
     },
-    [guardOnline, guardEditable, gateway, ensureCart, report],
+    [guardOnline, guardEditable, gateway, ensureCart, report, activeWarehouseId],
   );
 
   const setLineQty = useCallback(
@@ -712,7 +752,7 @@ export function usePos(gateway: PosGateway, userId: string | null = null) {
 
   // Till refresh (used by manager approvals below)
   const refreshTill = useCallback(async () => {
-    setTill(report(await gateway.getMyTill(deviceId())) ?? null);
+    setOpenTills(report(await gateway.listMyTills(deviceId())) ?? []);
   }, [gateway, report]);
 
   const refreshTillHistory = useCallback(async () => {
@@ -794,7 +834,7 @@ export function usePos(gateway: PosGateway, userId: string | null = null) {
           const g: Governed = { reasonCode: reasonCode ?? "", notes, manager: creds };
           by = creds ? " with manager approval" : selfApprover && promptNeedsManager ? " under your manager sign-in" : "";
           if (prompt.kind === "cashOut") {
-            if (!t || !report(await gateway.recordCashMovement(t.id, prompt.movement, prompt.amount, prompt.reasonCode, notes, creds))) return false;
+            if (!report(await gateway.recordCashMovement(prompt.sessionId, prompt.movement, prompt.amount, prompt.reasonCode, notes, creds))) return false;
           } else if (prompt.kind === "tillVariance") {
             if (!report(await gateway.approveTillVariance(prompt.sessionId, reasonCode ?? "", notes, creds))) return false;
           } else if (prompt.kind === "handover") {
@@ -822,15 +862,17 @@ export function usePos(gateway: PosGateway, userId: string | null = null) {
         }
         setError(null);
         // What the operator sees afterwards, whichever way it was approved.
-        if (prompt.kind === "cashOut") setNotice(`${prompt.label} of ${prompt.amount.toFixed(2)} recorded${by}.`);
+        if (prompt.kind === "cashOut") setNotice(`${prompt.label} of ${prompt.amount.toFixed(2)} ${prompt.currency} recorded${by}.`);
         else if (prompt.kind === "tillVariance") {
-          setTill(null);
-          setNotice(`Cash variance approved${by}. The till is closed.`);
+          setOpenTills((cur) => cur.filter((x) => x.id !== prompt.sessionId));
+          setNotice(`Cash variance approved${by}. The ${prompt.currency} till is closed.`);
           void refreshTillHistory();
         } else if (prompt.kind === "handover") {
-          setTill(null);
+          setOpenTills([]);
           setCart(null);
-          setNotice(`Till handed over to ${prompt.name}${by}. They continue on their own sign-in.`);
+          const clocked = prompt.isClockedIn === false ? " and clocked them in automatically" : "";
+          const which = (prompt.drawerCount ?? 1) > 1 ? `Both drawers (${prompt.drawerCount})` : "Till";
+          setNotice(`${which} handed over to ${prompt.name}${clocked}${by}. They continue on their own sign-in.`);
         } else if (prompt.kind === "void") {
           setCart(null);
           setDiscount(null);
@@ -855,9 +897,36 @@ export function usePos(gateway: PosGateway, userId: string | null = null) {
       try {
         const opened = report(await gateway.openTill(warehouseId, deviceId(), openingFloat, tillCurrency));
         if (!opened) return false;
-        setTill(opened);
+        setOpenTills((cur) =>
+          [...cur.filter((x) => x.id !== opened.id && x.currency !== opened.currency), opened].sort(
+            (a, b) => (a.currency === "USD" ? -1 : 1) - (b.currency === "USD" ? -1 : 1),
+          ),
+        );
         setSetup((cur) => ({ ...cur, warehouseId: opened.warehouseId, currency: opened.currency }));
-        setNotice(`Till opened with a float of ${opened.openingFloat.toFixed(2)} ${opened.currency}.`);
+        setNotice(`${opened.currency} till opened with a float of ${opened.openingFloat.toFixed(2)} ${opened.currency}.`);
+        void refreshTillHistory();
+        return true;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [gateway, guardOnline, report, refreshTillHistory],
+  );
+
+  const openDualTill = useCallback(
+    async (warehouseId: string, usdOpeningFloat: number, zigOpeningFloat: number): Promise<boolean> => {
+      if (!guardOnline()) return false;
+      setBusy(true);
+      try {
+        const opened = report(await gateway.openDualTill(warehouseId, deviceId(), usdOpeningFloat, zigOpeningFloat));
+        if (!opened || opened.length === 0) return false;
+        setOpenTills(opened);
+        setSetup((cur) => ({ ...cur, warehouseId: opened[0]!.warehouseId, currency: "USD" }));
+        const usd = opened.find((t) => t.currency === "USD");
+        const zig = opened.find((t) => t.currency === "ZIG");
+        setNotice(
+          `Both drawers opened (USD ${usd?.openingFloat.toFixed(2) ?? "0.00"} & ZiG ${zig?.openingFloat.toFixed(2) ?? "0.00"}).`,
+        );
         void refreshTillHistory();
         return true;
       } finally {
@@ -869,16 +938,23 @@ export function usePos(gateway: PosGateway, userId: string | null = null) {
 
   /** Cash in is the operator's own; every cash-out kind goes to a manager first. */
   const cashMovement = useCallback(
-    async (movement: CashMovementKind, amount: number, reasonCode: string, label: string, notes: string | null): Promise<boolean> => {
-      const t = tillRef.current;
+    async (
+      movement: CashMovementKind,
+      amount: number,
+      reasonCode: string,
+      label: string,
+      notes: string | null,
+      sessionId?: string,
+    ): Promise<boolean> => {
+      const t = (sessionId ? openTillsRef.current.find((x) => x.id === sessionId) : null) ?? tillRef.current;
       if (!t || t.status !== "open" || !guardOnline()) return false;
       if (movement !== "cash_in") {
         setPromptNeedsManager(!selfApprover);
-        setManagerPrompt({ kind: "cashOut", movement, amount, reasonCode, label });
+        setManagerPrompt({ kind: "cashOut", sessionId: t.id, currency: t.currency, movement, amount, reasonCode, label });
         return true;
       }
       if (!report(await gateway.recordCashMovement(t.id, movement, amount, reasonCode, notes, null))) return false;
-      setNotice(`Cash in of ${amount.toFixed(2)} recorded.`);
+      setNotice(`Cash in of ${amount.toFixed(2)} ${t.currency} recorded.`);
       return true;
     },
     [gateway, guardOnline, report, selfApprover],
@@ -886,11 +962,16 @@ export function usePos(gateway: PosGateway, userId: string | null = null) {
 
   /** Blind count: the operator never sees the expected cash before submitting. */
   const closeTill = useCallback(
-    async (counts: DenominationCount[], varianceReasonCode: string | null, notes: string | null): Promise<TillCloseResult | "needs_reason" | null> => {
-      const t = tillRef.current;
+    async (
+      counts: DenominationCount[],
+      varianceReasonCode: string | null,
+      notes: string | null,
+      sessionId?: string,
+    ): Promise<TillCloseResult | "needs_reason" | null> => {
+      const t = (sessionId ? openTillsRef.current.find((x) => x.id === sessionId) : null) ?? tillRef.current;
       if (!t || !guardOnline()) return null;
-      if (cartRef.current && cartRef.current.lines.length > 0) {
-        setError("Finish, park or void the current sale before closing the till.");
+      if (cartRef.current && cartRef.current.lines.length > 0 && cartRef.current.tillSessionId === t.id) {
+        setError("Finish, park or void the current sale before closing this till.");
         return null;
       }
       setBusy(true);
@@ -900,10 +981,16 @@ export function usePos(gateway: PosGateway, userId: string | null = null) {
         const result = report(res);
         if (!result) return null;
         if (result.status === "closed") {
-          setTill(null);
-          setCart(null);
+          setOpenTills((cur) => cur.filter((x) => x.id !== t.id));
+          if (cartRef.current?.tillSessionId === t.id) setCart(null);
         } else {
-          setTill({ ...t, status: "variance_pending", countedCash: result.countedCash, expectedCash: result.expectedCash, variance: result.variance });
+          setOpenTills((cur) =>
+            cur.map((x) =>
+              x.id === t.id
+                ? { ...x, status: "variance_pending", countedCash: result.countedCash, expectedCash: result.expectedCash, variance: result.variance }
+                : x,
+            ),
+          );
         }
         void refreshTillHistory();
         return result;
@@ -1703,11 +1790,13 @@ export function usePos(gateway: PosGateway, userId: string | null = null) {
     },
     // till
     till,
+    openTills,
     tillLoaded,
     tillHistory,
     refreshTill,
     refreshTillHistory,
     openTill,
+    openDualTill,
     cashMovement,
     closeTill,
     loadHandoverOperators,
