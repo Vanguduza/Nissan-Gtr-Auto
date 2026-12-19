@@ -167,7 +167,7 @@ internal fun CardMachineSettingsRow(state: PosState, dispatch: (PosIntent) -> Un
         setup == null -> stringResource(R.string.pos_loading)
         setup.terminals.isEmpty() -> stringResource(R.string.pos_ct_none_set_up)
         setup.selected == null -> stringResource(R.string.pos_ct_not_set)
-        !setup.selected.isStandaloneSwipe && !setup.appInstalled -> stringResource(R.string.pos_ct_app_missing)
+        setup.selected?.isStandaloneSwipe != true && !setup.appInstalled -> stringResource(R.string.pos_ct_app_missing)
         !setup.paired -> stringResource(R.string.pos_ct_not_paired)
         else -> stringResource(R.string.pos_ct_ready, setup.selected?.label.orEmpty())
     }
