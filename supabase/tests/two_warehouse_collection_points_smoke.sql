@@ -108,12 +108,13 @@ BEGIN
   -- 5. Verify authenticated customer can switch cart collection point.
   INSERT INTO auth.users (id, email) VALUES (v_cust_user, 'two-wh-cust@smoke.test');
   INSERT INTO public.profiles (id) VALUES (v_cust_user) ON CONFLICT (id) DO NOTHING;
-  INSERT INTO public.customers (user_id, display_name, price_list_id, currency)
+  INSERT INTO public.customers (profile_id, display_name, price_list_id, currency)
   VALUES (v_cust_user, 'Two WH Smoke Customer', v_list, 'USD')
   RETURNING id INTO v_cust;
 
   PERFORM set_config('request.jwt.claim.sub', v_cust_user::text, true);
   PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  PERFORM set_config('request.jwt.claims', jsonb_build_object('sub', v_cust_user, 'role', 'authenticated')::text, true);
 
   v_cart := public.create_customer_cart(v_main, 'USD'::public.currency_code, 'immediate'::public.fulfillment_mode, 1);
   v_switched := public.set_customer_cart_warehouse(v_cart, v_wh2);
@@ -131,6 +132,7 @@ BEGIN
   -- 6. Verify guest quote scoped to explicit warehouse.
   PERFORM set_config('request.jwt.claim.sub', '', true);
   PERFORM set_config('request.jwt.claim.role', 'anon', true);
+  PERFORM set_config('request.jwt.claims', '{"role":"anon"}', true);
 
   v_quote := public.quote_guest_cart_at_warehouse(
     jsonb_build_array(jsonb_build_object('id', v_remote_item, 'qty', 1)),
