@@ -6,6 +6,7 @@ import {
   addCartLineByOem,
   requireSession,
 } from "@/lib/customer-storefront";
+import { notifyCartChanged } from "@/lib/cart-count";
 import { addGuestCartLine } from "@/lib/guest-cart";
 import { createWebClient } from "@/lib/supabase";
 import styles from "@/app/(storefront)/parts/[oem]/pdp.module.css";
@@ -27,7 +28,7 @@ export function AddToCartButton({ oem, productId }: { oem: string; productId?: s
 
     const session = await requireSession(client);
     if (!session.ok) {
-      try { if(!productId) throw new Error("Select a stocked product to continue."); addGuestCartLine(productId); router.push("/cart"); } catch(e) {setMessage(e instanceof Error ? e.message : "Unable to add item.");} finally {setBusy(false);}
+      try { if(!productId) throw new Error("Select a stocked product to continue."); addGuestCartLine(productId); notifyCartChanged(); router.push("/cart"); } catch(e) {setMessage(e instanceof Error ? e.message : "Unable to add item.");} finally {setBusy(false);}
       return;
     }
 
@@ -37,6 +38,7 @@ export function AddToCartButton({ oem, productId }: { oem: string; productId?: s
       setMessage(result.error);
       return;
     }
+    notifyCartChanged();
     router.push("/cart");
   }
 

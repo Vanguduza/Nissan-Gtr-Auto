@@ -6,12 +6,22 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   iconSizeMd,
   iconStroke,
+  Minus,
+  Plus,
   ShoppingCart,
+  Trash2,
 } from "@/components/icons";
+import { useStorefrontCustomer } from "@/components/storefront-customer-context";
+import {
+  countPrimaryCartItems,
+  isEditableCartLine,
+  notifyCartChanged,
+} from "@/lib/cart-count";
 import {
   checkoutCustomerCart,
   checkoutCustomerCartOnDelivery,
   checkoutRequestIdForCart,
+  clearCheckoutRequestId,
   createCustomerContipayIntent,
   createCustomerEcocashIntent,
   createCustomerPaynowIntent,
@@ -26,6 +36,7 @@ import {
   loadOwnCustomer,
   requireSession,
   setCartDeliveryPaymentMethod,
+  setCustomerCartLineQty,
   type CartLineRow,
   type CartRow,
   type CustomerRow,
@@ -72,6 +83,7 @@ type Status =
 
 export function CartCheckout() {
   const router = useRouter();
+  const { setCartCount } = useStorefrontCustomer();
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const [fulfillment, setFulfillment] = useState<Fulfillment>("immediate");
   const [settleCurrency, setSettleCurrency] = useState<SettleCurrency>("USD");
@@ -82,6 +94,7 @@ export function CartCheckout() {
   const [onDelivery, setOnDelivery] = useState<OnDeliveryMethod>("cash_or_card_on_delivery");
   const [suspension, setSuspension] = useState<{ reason: string; owed: Owed } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [lineBusyId, setLineBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -131,6 +144,7 @@ export function CartCheckout() {
         setStatus({ kind: "error", message: lines.error });
         return;
       }
+      setCartCount(countPrimaryCartItems(lines.data));
       setStatus({
         kind: "ready",
         cart: cart.data,
@@ -140,13 +154,14 @@ export function CartCheckout() {
       return;
     }
 
+    setCartCount(0);
     setStatus({
       kind: "ready",
       cart: null,
       lines: [],
       customer: customer.data,
     });
-  }, []);
+  }, [setCartCount]);
 
   useEffect(() => {
     void refresh();
@@ -194,6 +209,40 @@ export function CartCheckout() {
     () => (zigRate == null ? null : Math.round(totalUsd * zigRate * 100) / 100),
     [totalUsd, zigRate],
   );
+
+  async function updateLineQty(line: CartLineRow, nextQty: number) {
+    if (busy || lineBusyId !== null || status.kind !== "ready" || !status.cart) return;
+    if (status.cart.checkout_order_id) return;
+    const client = createWebClient();
+    if (!client) {
+      setMessage("Supabase is not configured.");
+      return;
+    }
+    setLineBusyId(line.id);
+    setMessage(null);
+    const updated = await setCustomerCartLineQty(client, line.id, nextQty);
+    if (!updated.ok) {
+      setMessage(updated.error);
+      setLineBusyId(null);
+      return;
+    }
+    clearCheckoutRequestId(status.cart.id);
+    const reloaded = await loadCartLines(client, status.cart.id);
+    setLineBusyId(null);
+    if (!reloaded.ok) {
+      setMessage(reloaded.error);
+      notifyCartChanged();
+      return;
+    }
+    setCartCount(countPrimaryCartItems(reloaded.data));
+    setStatus({
+      kind: "ready",
+      cart: status.cart,
+      lines: reloaded.data,
+      customer: status.customer,
+    });
+    notifyCartChanged();
+  }
 
   async function onCheckout() {
     setBusy(true);
@@ -245,6 +294,8 @@ export function CartCheckout() {
         setMessage(placed.error);
         return;
       }
+      setCartCount(0);
+      notifyCartChanged();
       setMessage("Order placed. Pay the driver when it arrives.");
       router.push(`/account/orders/${placed.data}`);
       return;
@@ -278,6 +329,8 @@ export function CartCheckout() {
       setBusy(false);
       return;
     }
+    setCartCount(0);
+    notifyCartChanged();
 
     const order = await getCustomerOrder(client, staged.data);
     if (!order.ok) {
@@ -455,41 +508,91 @@ export function CartCheckout() {
         </p>
       )}
 
-      <div className={styles.tableWrap}>
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              <th>Part</th>
-              <th>Qty</th>
-              <th>Price (USD)</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lines.length === 0 ? (
-              <tr>
-                <td colSpan={3} className={styles.muted}>
-                  Cart is empty.
-                </td>
-              </tr>
-            ) : (
-              lines.map((line) => (
-                <tr key={line.id}>
-                  <td>
-                    {line.is_core_charge
-                      ? "Core / deposit"
-                      : (line.stock_items?.description ?? "Part")}
-                  </td>
-                  <td>{line.qty}</td>
-                  <td>
-                    <span className={styles.moneyUsd}>
-                      {formatMoney(Number(line.line_total), "USD")}
-                    </span>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+      {cart?.checkout_order_id ? (
+        <p className={styles.lede} role="status">
+          This cart is linked to an active checkout reservation. Finish or cancel
+          that order in <Link href="/account/orders">My Orders</Link> before
+          editing items.
+        </p>
+      ) : null}
+
+      <div className={styles.cartList} role="list" aria-label="Cart items">
+        {lines.length === 0 ? (
+          <p className={styles.cartEmpty}>Cart is empty.</p>
+        ) : (
+          lines.map((line) => {
+            const title = line.is_core_charge
+              ? "Core / deposit"
+              : (line.stock_items?.description ?? "Part");
+            const qty = Math.max(1, Math.round(Number(line.qty)));
+            const editable = isEditableCartLine(line);
+            const controlsDisabled =
+              busy || lineBusyId !== null || Boolean(cart?.checkout_order_id);
+            const unitPrice = Number(line.unit_price);
+            return (
+              <div key={line.id} className={styles.cartItem} role="listitem">
+                <div className={styles.cartItemInfo}>
+                  <strong>{title}</strong>
+                  <span className={styles.cartItemMeta}>
+                    {!editable
+                      ? "Follows item quantity"
+                      : qty > 1 && Number.isFinite(unitPrice) && unitPrice > 0
+                        ? `${formatMoney(unitPrice, "USD")} each`
+                        : "USD"}
+                  </span>
+                </div>
+                <div className={styles.cartItemControls}>
+                  {editable ? (
+                    <div
+                      className={styles.qtyStepper}
+                      role="group"
+                      aria-label={`Quantity for ${title}`}
+                    >
+                      <button
+                        type="button"
+                        className={styles.qtyBtn}
+                        aria-label={`Decrease quantity for ${title}`}
+                        disabled={controlsDisabled || qty <= 1}
+                        onClick={() => void updateLineQty(line, Math.max(1, qty - 1))}
+                      >
+                        <Minus size={15} aria-hidden />
+                      </button>
+                      <span className={styles.qtyValue} aria-live="polite">
+                        {qty}
+                      </span>
+                      <button
+                        type="button"
+                        className={styles.qtyBtn}
+                        aria-label={`Increase quantity for ${title}`}
+                        disabled={controlsDisabled}
+                        onClick={() => void updateLineQty(line, qty + 1)}
+                      >
+                        <Plus size={15} aria-hidden />
+                      </button>
+                    </div>
+                  ) : (
+                    <span className={styles.cartItemMeta}>Qty {line.qty}</span>
+                  )}
+                  <span className={`${styles.moneyUsd} ${styles.cartLineTotal}`}>
+                    {formatMoney(Number(line.line_total), "USD")}
+                  </span>
+                  {editable ? (
+                    <button
+                      type="button"
+                      className={styles.removeBtn}
+                      aria-label={`Remove ${title} from cart`}
+                      disabled={controlsDisabled}
+                      onClick={() => void updateLineQty(line, 0)}
+                    >
+                      <Trash2 size={15} aria-hidden />
+                      <span>Remove</span>
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })
+        )}
       </div>
 
       {lines.length > 0 ? (
@@ -722,7 +825,7 @@ export function CartCheckout() {
         <button
           type="button"
           className={styles.button}
-          disabled={busy || lines.length === 0}
+          disabled={busy || lineBusyId !== null || lines.length === 0}
           onClick={() => void onCheckout()}
         >
           {busy ? "Checking out…" : tender === "delivery" ? "Place order — pay on delivery" : "Checkout"}

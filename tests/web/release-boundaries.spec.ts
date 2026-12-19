@@ -288,10 +288,12 @@ test("guest cart survives reload and submits one unpaid order without signing in
   await page.getByRole("button",{name:"Add to cart",exact:true}).click();
   await expect(page).toHaveURL(/\/cart$/);
   await expect(page.getByText("Nissan service filter",{exact:true})).toBeVisible();
-  await page.getByRole("spinbutton",{name:"Quantity for Nissan service filter"}).fill("2");
+  await page.getByRole("button",{name:"Increase quantity for Nissan service filter"}).click();
+  await expect(page.getByRole("group",{name:"Quantity for Nissan service filter"})).toContainText("2");
   await expect(page.getByText("USD 25.00",{exact:true})).toHaveCount(2);
   await page.reload();
-  await expect(page.getByRole("spinbutton",{name:"Quantity for Nissan service filter"})).toHaveValue("2");
+  await expect(page.getByRole("group",{name:"Quantity for Nissan service filter"})).toContainText("2");
+  await expect(page.getByRole("banner").getByRole("link",{name:"Cart (2 items)"})).toBeVisible();
   await page.getByLabel("Full name").fill("Guest fixture");
   await page.getByLabel("Contact phone").fill("+263700000001");
   await page.getByRole("button",{name:"Place guest order"}).click();

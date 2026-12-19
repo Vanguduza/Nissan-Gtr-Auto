@@ -49,7 +49,10 @@ export {
   PackageSearch,
   PackageCheck,
   ChevronDown,
+  Minus,
+  Plus,
   Ticket,
+  Trash2,
   X,
   type LucideIcon,
 } from "lucide-react";

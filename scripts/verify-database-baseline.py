@@ -50,6 +50,7 @@ CRITICAL_SMOKES = (
     "payment_settlement_reconciliation_smoke.sql",
     "paynow_partial_balance_smoke.sql",
     "commerce_expiry_provider_guard_smoke.sql",
+    "commerce_retry_after_payment_failure_smoke.sql",
     "paynow_mobile_express_sessions_smoke.sql",
     "sms_outbox_receipt_integrity_smoke.sql",
     "web_pos_sale_flow_smoke.sql",

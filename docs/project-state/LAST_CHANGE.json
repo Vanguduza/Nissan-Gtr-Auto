@@ -1,29 +1,16 @@
 {
   "actor": "agy-tapiwa",
-  "branch_at_record": "fix/android-management-compilesdk-36-20261218",
-  "change_id": "929911c0489a68451332",
+  "branch_at_record": "fix/storefront-cart-controls-and-retry-checkout-20261219",
+  "change_id": "41229970e1a29c0628e7",
   "changed_files": [
-    ".github/workflows/ci.yml",
-    "apps/android-management/benchmark/build.gradle.kts",
-    "apps/android-management/core/rpc/build.gradle.kts",
-    "apps/android-management/feature/auth/build.gradle.kts",
-    "apps/android-management/feature/credit/build.gradle.kts",
-    "apps/android-management/feature/dispatch/build.gradle.kts",
-    "apps/android-management/feature/fleet/build.gradle.kts",
-    "apps/android-management/feature/hr/build.gradle.kts",
-    "apps/android-management/feature/kiosk/build.gradle.kts",
-    "apps/android-management/feature/procurement/build.gradle.kts",
-    "apps/android-management/feature/warehouse/build.gradle.kts",
-    "scripts/tests/test_android_management_compile_sdk.py"
+    "tests/web/release-boundaries.spec.ts"
   ],
-  "diff_sha256": "929911c0489a68451332c5205a7276fa73aa6a93b900cb026c85a74a646deaef",
+  "diff_sha256": "41229970e1a29c0628e70f632231b1bb2e9ca6df8a9b0715928b712c303e6925",
   "domains": [
-    "ci",
-    "management-android",
     "repository"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-18T10:38:02.149159+00:00",
+  "recorded_at_utc": "2026-12-19T06:23:48.373390+00:00",
   "schema_version": 2,
-  "source_parent": "e2d5cc1a1ea8fbe7b7dfb8e95f80da36e14996e3"
+  "source_parent": "9b1bb9daf0eafd923c251995dc9541d38f06478a"
 }
