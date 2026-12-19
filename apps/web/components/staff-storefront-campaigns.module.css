@@ -1,0 +1,148 @@
+.section {
+  display: grid;
+  gap: 0.9rem;
+  margin-bottom: 1.5rem;
+}
+
+.heading {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.campaignList {
+  display: grid;
+  gap: 0.45rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.campaignRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid rgba(18, 21, 28, 0.12);
+  border-radius: 8px;
+  background: #fff;
+  font-size: 0.9rem;
+}
+
+.pickerWrap {
+  position: relative;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  max-height: 17rem;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0.25rem;
+  border: 1px solid rgba(18, 21, 28, 0.2);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 12px 28px rgba(18, 21, 28, 0.14);
+}
+
+.optionBtn {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.86rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.optionBtn:hover,
+.optionBtn:focus-visible {
+  background: color-mix(in srgb, var(--gtr-red, #c8102e) 8%, #fff);
+  outline: none;
+}
+
+.optionThumb {
+  width: 2.5rem;
+  height: 2.5rem;
+  flex-shrink: 0;
+  border-radius: 6px;
+  object-fit: contain;
+  background: #fff;
+  border: 1px solid rgba(18, 21, 28, 0.1);
+}
+
+.modelThumb {
+  width: 3.4rem;
+  height: 2.1rem;
+  flex-shrink: 0;
+  border-radius: 4px;
+  object-fit: cover;
+  background: #e9edf0;
+}
+
+.optionMeta {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.optionTitle {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.optionSub {
+  font-size: 0.76rem;
+  color: rgba(18, 21, 28, 0.6);
+}
+
+.selectedPill {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid color-mix(in srgb, var(--gtr-red, #c8102e) 35%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--gtr-red, #c8102e) 6%, #fff);
+  font-size: 0.85rem;
+}
+
+.selectedInfo {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.clearBtn {
+  border: 1px solid rgba(18, 21, 28, 0.22);
+  border-radius: 6px;
+  background: #fff;
+  padding: 0.25rem 0.55rem;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.emptyDrop {
+  padding: 0.6rem;
+  font-size: 0.82rem;
+  color: rgba(18, 21, 28, 0.6);
+}

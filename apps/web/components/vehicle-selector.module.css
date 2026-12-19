@@ -163,6 +163,28 @@
   cursor: not-allowed;
 }
 
+.heroPreview {
+  margin: 0;
+  display: grid;
+  gap: 0.4rem;
+  max-width: 24rem;
+}
+
+.heroPreviewImg {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  object-position: center 56%;
+  border-radius: 8px;
+  border: 1px solid rgba(18, 21, 28, 0.14);
+  background: #e9edf0;
+}
+
+.heroPreviewCaption {
+  font-size: 0.85rem;
+  color: rgba(18, 21, 28, 0.72);
+}
+
 @media (max-width: 520px) {
   .form {
     padding: 1rem 0.9rem 1.1rem;

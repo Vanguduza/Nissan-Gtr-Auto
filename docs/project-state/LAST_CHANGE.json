@@ -1,28 +1,19 @@
 {
   "actor": "agy-tapiwa",
-  "branch_at_record": "fix/unfreeze-cart-product-controls",
-  "change_id": "4a58b65114165fb47756",
+  "branch_at_record": "feat/storefront-studio-media-and-pdp-editor",
+  "change_id": "b5c1bd635af27e59d1a6",
   "changed_files": [
-    "apps/web/components/cart-checkout.tsx",
-    "apps/web/components/guest-cart-checkout.tsx",
-    "apps/web/components/order-detail.tsx",
-    "apps/web/lib/customer-storefront.ts",
-    "apps/web/tests/cart-controls.test.ts",
-    "scripts/verify-database-baseline.py",
-    "supabase/functions/_shared/payment_provider_simulation_test.ts",
-    "supabase/functions/paynow-initiate/handler.ts",
-    "supabase/functions/paynow-webhook/handler.ts",
-    "supabase/migrations/20261219164500_unlock_unpaid_customer_cart_on_edit.sql",
-    "supabase/tests/unlock_unpaid_customer_cart_smoke.sql"
+    "apps/web/components/staff-customer-pdp-editor.tsx",
+    "apps/web/components/staff-product-pages-panel.tsx",
+    "tests/staff/backend-fixture.mjs"
   ],
-  "diff_sha256": "4a58b65114165fb4775607463a8b9f6e69380fd0df91a269a2a2c69dfa64c4da",
+  "diff_sha256": "b5c1bd635af27e59d1a658c19328eaa6e75e334d920e9a32fd7bcd57052ffbc3",
   "domains": [
-    "backend",
     "repository",
     "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-19T16:45:12.699780+00:00",
+  "recorded_at_utc": "2026-12-19T17:53:31.655616+00:00",
   "schema_version": 2,
-  "source_parent": "fd06fecd1d5e134eab9a9246702b57a5a58db986"
+  "source_parent": "4327d01b4976f5e8077023f5993d22dc1a497376"
 }

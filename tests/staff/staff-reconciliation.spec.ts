@@ -154,7 +154,12 @@ test("HR cannot fund or edit an automatic schedule and can prepare an unfunded s
 test("independent merchandising pins preserve the existing home carousel controls", async ({ page }, info) => {
   await login(page, "admin", "/staff/crm/product-pages");
   await expect(page.getByText("Nissan service filter", { exact: true }).first()).toBeVisible();
+  await page.getByLabel("Target model (optional)").fill("Nav");
+  await expect(page.getByRole("listbox", { name: "Model suggestions" }).getByRole("option", { name: /Nissan Navara/ })).toBeVisible();
+  await page.getByLabel("Product on promotion").fill("service");
+  await expect(page.getByRole("listbox", { name: "Product suggestions" }).getByRole("option", { name: /Nissan service filter/ })).toBeVisible();
   await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(page).toHaveURL(/\/staff\/crm\/product-pages\//);
   await page.getByLabel("Pin to Featured products", { exact: true }).check();
   expect((await page.getByRole("checkbox", { name: "Pin to Featured products", exact: true }).boundingBox())?.width).toBeLessThan(25);
   await page.getByLabel("Pin to Newest additions", { exact: true }).check();

@@ -17,10 +17,6 @@ export default function StaffProductPagesPage() {
             </span>
             Product pages
           </h1>
-          <p className={styles.pageSubtitle}>
-            Set price, discount, and product photos for the shop PDP. Catalog
-            title, fitment, OEM, and EPC diagrams stay read-only.
-          </p>
         </header>
         <StaffProductPagesPanel />
       </div>

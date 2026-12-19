@@ -10,6 +10,7 @@ import {
   listCatalogVariants,
   type CatalogVariant,
 } from "@/lib/catalog-hierarchy";
+import { modelArtworkDirectUrl } from "@/lib/storefront-model-art";
 import { createWebClient } from "@/lib/supabase";
 
 type Status =
@@ -76,12 +77,32 @@ export function EpcVariantHub({
     );
   }
 
+  const heroUrl = modelArtworkDirectUrl(model);
+
   return (
     <EpcBrowseLayout title={model} lede="Pick a chassis / variant.">
       <EpcBreadcrumb
         ctx={{ maker, model }}
         labels={{ maker, model }}
       />
+      {heroUrl ? (
+        <div style={{ margin: "0 0 1rem", maxWidth: "28rem" }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={heroUrl}
+            alt={model}
+            style={{
+              display: "block",
+              width: "100%",
+              aspectRatio: "16 / 10",
+              objectFit: "cover",
+              objectPosition: "center 56%",
+              borderRadius: "8px",
+              border: "1px solid rgba(148, 163, 184, 0.22)",
+            }}
+          />
+        </div>
+      ) : null}
       {status.variants.length === 0 ? (
         <EpcEmptyState message="No variants for this model." />
       ) : (

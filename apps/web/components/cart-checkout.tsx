@@ -498,10 +498,6 @@ export function CartCheckout() {
   return (
     <div className={styles.page}>
       <CartTitle />
-      <p className={styles.lede}>
-        Prices and cart totals are in USD. After the total is calculated you can
-        choose to settle in ZiG at today&apos;s finance rate.
-      </p>
 
       {customer && (creditHold || overLimit) ? (
         <p className={styles.lede} role="status">

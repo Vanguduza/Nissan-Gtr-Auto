@@ -40,6 +40,16 @@
   font-size: 1rem;
 }
 
+.modelHero {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  object-position: center 56%;
+  border-radius: 4px;
+  background: #1a1f28;
+  margin-bottom: 0.25rem;
+}
+
 .cardMeta {
   font-size: 0.82rem;
   color: var(--gtr-steel, #8896a4);

@@ -1,0 +1,186 @@
+.editorShell {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid rgba(18, 21, 28, 0.14);
+  border-radius: 10px;
+  background: #f8f9fb;
+}
+
+.toolbarGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.backLink,
+.extLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--gtr-steel, #15181f);
+  text-decoration: none;
+  padding: 0.35rem 0.65rem;
+  border-radius: 6px;
+  border: 1px solid rgba(18, 21, 28, 0.18);
+  background: #fff;
+}
+
+.backLink:hover,
+.extLink:hover {
+  border-color: var(--gtr-red, #c8102e);
+  color: var(--gtr-red, #c8102e);
+}
+
+.badgeOem {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.6rem;
+  border-radius: 6px;
+  background: #fff;
+  border: 1px solid rgba(18, 21, 28, 0.12);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.modeTabs {
+  display: inline-flex;
+  padding: 0.15rem;
+  border-radius: 8px;
+  border: 1px solid rgba(18, 21, 28, 0.16);
+  background: #fff;
+}
+
+.modeBtn {
+  border: 0;
+  background: transparent;
+  padding: 0.35rem 0.75rem;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  color: rgba(18, 21, 28, 0.68);
+}
+
+.modeBtnActive {
+  background: var(--gtr-red, #c8102e);
+  color: #fff;
+}
+
+.pdpFrame {
+  border: 1px solid rgba(18, 21, 28, 0.12);
+  border-radius: 12px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.previewBanner {
+  padding: 0.45rem 1rem;
+  background: #15181f;
+  color: #fff;
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.editorCard {
+  display: grid;
+  gap: 0.85rem;
+  padding: 1rem;
+  border: 1px solid rgba(18, 21, 28, 0.14);
+  border-radius: 10px;
+  background: #fafbfc;
+  margin-top: 0.35rem;
+}
+
+.editorCardTitle {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--gtr-steel, #15181f);
+}
+
+.statusBar {
+  margin: 0;
+  padding: 0.6rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--gtr-red, #c8102e) 30%, transparent);
+  background: color-mix(in srgb, var(--gtr-red, #c8102e) 7%, #fff);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.stickyPreview {
+  opacity: 0.92;
+  pointer-events: none;
+}
+
+.imageCardMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.enhanceBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border: 1px solid rgba(18, 21, 28, 0.2);
+  background: #fff;
+  color: var(--gtr-steel, #15181f);
+  border-radius: 6px;
+  padding: 0.25rem 0.5rem;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.enhanceBtn:hover:not(:disabled) {
+  border-color: var(--gtr-red, #c8102e);
+  color: var(--gtr-red, #c8102e);
+}
+
+.enhanceBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.fullSpan {
+  grid-column: 1 / -1;
+}
+
+.pricePreviewDiscount {
+  margin: 0.2rem 0 0;
+  font-size: 0.88rem;
+  color: rgba(18, 21, 28, 0.62);
+}
+
+.checkboxReset {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
