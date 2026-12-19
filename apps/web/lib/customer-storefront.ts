@@ -436,6 +436,22 @@ export async function addCartLineByOem(
   return { ok: true, data: { cartId: cart.data.id, lineId } };
 }
 
+export async function setCustomerCartLineQty(
+  client: SupabaseClient,
+  lineId: string,
+  qty: number,
+): Promise<StorefrontResult<string>> {
+  if (!Number.isFinite(qty) || qty < 0) {
+    return { ok: false, error: "Quantity must be zero or greater." };
+  }
+  const { data, error } = await client.rpc("set_customer_cart_line_qty", {
+    p_line_id: lineId,
+    p_qty: qty,
+  });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, data: data ?? lineId };
+}
+
 export async function checkoutCustomerCart(
   client: SupabaseClient,
   cartId: string,

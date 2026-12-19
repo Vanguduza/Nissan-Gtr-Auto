@@ -22,7 +22,9 @@ import {
   Zap,
   type LucideIcon,
 } from "@/components/icons";
+import { useStorefrontCustomer } from "@/components/storefront-customer-context";
 import { SiteMenu } from "@/components/site-menu";
+import { formatCartBadgeCount } from "@/lib/cart-count";
 import styles from "./site-header.module.css";
 
 const categories: {
@@ -44,6 +46,7 @@ const categories: {
 function ActionIcon({
   Icon,
   label,
+  badge,
 }: {
   Icon: ComponentType<{
     size?: number;
@@ -51,10 +54,18 @@ function ActionIcon({
     "aria-hidden"?: boolean;
   }>;
   label: string;
+  badge?: string | null;
 }) {
   return (
     <>
-      <Icon size={26} strokeWidth={iconStroke} aria-hidden />
+      <span className={styles.iconWrap}>
+        <Icon size={26} strokeWidth={iconStroke} aria-hidden />
+        {badge ? (
+          <span className={styles.cartBadge} aria-hidden="true">
+            {badge}
+          </span>
+        ) : null}
+      </span>
       <span className={styles.actionLabel}>{label}</span>
     </>
   );
@@ -63,6 +74,10 @@ function ActionIcon({
 export function SiteHeader() {
   const pathname = usePathname();
   const [categoriesOpen, setCategoriesOpen] = useState(false);
+  const { cartCount } = useStorefrontCustomer();
+  const badge = formatCartBadgeCount(cartCount);
+  const cartLabel =
+    cartCount > 0 ? `Cart (${cartCount} ${cartCount === 1 ? "item" : "items"})` : "Cart";
   return (
     <header className={styles.chrome} data-home={pathname === "/"}>
       <div className={styles.main}>
@@ -87,8 +102,8 @@ export function SiteHeader() {
             <Link href="/account" aria-label="Account" className={styles.action}>
               <ActionIcon Icon={UserRound} label="Account" />
             </Link>
-            <Link href="/cart" aria-label="Cart" className={styles.action}>
-              <ActionIcon Icon={ShoppingCart} label="Cart" />
+            <Link href="/cart" aria-label={cartLabel} className={styles.action}>
+              <ActionIcon Icon={ShoppingCart} label="Cart" badge={badge} />
             </Link>
           </nav>
         </div>
