@@ -204,7 +204,12 @@ internal fun SplitPanel(state: PosState, session: SplitSession, dispatch: (PosIn
         PosText("Wait for Paynow confirmation before taking another part.",type.bodySecondary,palette.textMuted)
         return
     }
-    if (state.terminalBusy && state.terminalAttempt?.splitLegId != null) TerminalWaiting(state.terminalAttempt)
+    val splitAttempt = state.terminalAttempt?.takeIf { it.splitLegId != null }
+    if (splitAttempt != null && state.terminalSetup?.selected?.isStandaloneSwipe == true && splitAttempt.status == "initiated") {
+        StandaloneSwipeConfirmCard(state, splitAttempt, dispatch)
+    } else if (state.terminalBusy && splitAttempt != null) {
+        TerminalWaiting(splitAttempt)
+    }
     if (!session.open) return
 
     when (mode) {

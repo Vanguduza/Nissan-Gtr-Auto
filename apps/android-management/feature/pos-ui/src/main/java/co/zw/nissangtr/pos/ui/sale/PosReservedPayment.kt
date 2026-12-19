@@ -149,7 +149,12 @@ fun ReservedPaymentDialog(state: PosState, dispatch: (PosIntent) -> Unit) {
         if (co != null) {
             OutcomeBanner(co.outcome, co.message, co.status, onResolve = { dispatch(CheckoutIntent.OpenRecovery(co.orderId)) })
             val terminalAttempt = state.terminalAttempt
-            if (terminalAttempt != null && state.terminalBusy && co.outcome == null) TerminalWaiting(terminalAttempt)
+            val awaitingSwipe = terminalAttempt != null && state.terminalSetup?.selected?.isStandaloneSwipe == true && terminalAttempt.status == "initiated"
+            if (awaitingSwipe && co.outcome == null) {
+                StandaloneSwipeConfirmCard(state, terminalAttempt!!, dispatch)
+            } else if (terminalAttempt != null && state.terminalBusy && co.outcome == null) {
+                TerminalWaiting(terminalAttempt)
+            }
             if (terminalAttempt != null && co.outcome == TenderOutcome.Unknown && co.message == "terminal_unknown") {
                 PosRowEnd { TerminalCheckButton(state, terminalAttempt, dispatch) }
             }
@@ -165,7 +170,8 @@ fun ReservedPaymentDialog(state: PosState, dispatch: (PosIntent) -> Unit) {
         }
 
         // While money is moving (or its result is unknown) the only actions are to wait, check or resolve.
-        val machineRunning = state.terminalBusy && state.terminalAttempt != null
+        val awaitingSwipe = state.terminalAttempt != null && state.terminalSetup?.selected?.isStandaloneSwipe == true && state.terminalAttempt.status == "initiated"
+        val machineRunning = (state.terminalBusy || awaitingSwipe) && state.terminalAttempt != null
         val choosing = split == null && !machineRunning && (co == null || !(co.inFlight || outcome == TenderOutcome.Unknown || outcome == TenderOutcome.Approved))
         var reason: String? = null
         if (split != null && co != null && outcome != TenderOutcome.Approved) SplitPanel(state, split, dispatch)

@@ -3,6 +3,18 @@ package co.zw.nissangtr.pos.domain.model
 /** `pos_till_sessions.status`: a blind count with a variance waits for a manager before closing. */
 enum class TillStatus { Open, VariancePending, Closed }
 
+/** Currency choice when opening a till drawer (`USD`, `ZIG`, or paired `BOTH`). */
+enum class TillCurrencyMode { USD, ZIG, BOTH }
+
+/** Active selling warehouse visible on the POS (`Shop Stock` vs `Warehouse 2 (Remote)`). */
+data class PosWarehouse(
+    val id: String,
+    val code: String,
+    val name: String,
+    val isRemote: Boolean = false,
+    val collectionPoint: String? = null,
+)
+
 /** A cash drawer session (`pos_till_sessions`). Expected cash and variance are server figures. */
 data class TillSession(
     val id: String,
@@ -17,6 +29,7 @@ data class TillSession(
     val varianceReasonCode: String?,
     val openedAtIso: String,
     val closedAtIso: String?,
+    val drawerGroupId: String? = null,
 )
 
 /** What the server worked out from a blind count (`close_pos_till_session`). */
@@ -67,7 +80,14 @@ val CASH_IN_REASONS: List<ReasonCode> = listOf(
 )
 
 /** Staff the till can be handed to (`list_pos_handover_operators`). */
-data class HandoverOperator(val userId: String, val employeeCode: String, val fullName: String)
+data class HandoverOperator(
+    val userId: String,
+    val employeeCode: String,
+    val fullName: String,
+    val roles: List<String> = emptyList(),
+    val isClockedIn: Boolean = false,
+    val hasLoggedIn: Boolean = true,
+)
 
 /** One line of a blind drawer count; [denominationMinor] in minor units of the till currency. */
 data class DenominationCount(val denominationMinor: Long, val quantity: Int) {

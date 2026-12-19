@@ -291,8 +291,9 @@ private fun SaleBar(state: PosState, onOpen: () -> Unit, onPay: () -> Unit, modi
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        val count = state.cart.lines.sumOf { it.qty.toInt().coerceAtLeast(1) }
         SoftButton(
-            pluralStringResource(R.plurals.pos_items, state.cart.lines.size, state.cart.lines.size),
+            pluralStringResource(R.plurals.pos_items, count, count),
             PosIcons.ChevronUp,
             enabled = true,
             onClick = onOpen,

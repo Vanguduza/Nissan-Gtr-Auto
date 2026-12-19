@@ -68,6 +68,11 @@ object RpcNames {
     const val LIST_POS_QUOTATIONS = "list_pos_quotations"
     /** Locked operator POS discovery/history read models. */
     const val LIST_POS_POPULAR_SPARES = "list_pos_popular_spares"
+    const val LIST_POS_POPULAR_SPARES_AT_WAREHOUSE = "list_pos_popular_spares_at_warehouse"
+    const val SET_POS_CART_LINE_QTY = "set_pos_cart_line_qty"
+    const val OPEN_POS_DUAL_TILL_SESSION = "open_pos_dual_till_session"
+    const val LIST_MY_OPEN_POS_TILL_SESSIONS = "list_my_open_pos_till_sessions"
+    const val UPSERT_POS_CARD_TERMINAL = "upsert_pos_card_terminal"
     const val LIST_POS_POPULAR_PINS = "list_pos_popular_pins"
     const val UPSERT_POS_POPULAR_PIN = "upsert_pos_popular_pin"
     const val DELETE_POS_POPULAR_PIN = "delete_pos_popular_pin"

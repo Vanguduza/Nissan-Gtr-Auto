@@ -386,6 +386,9 @@ data class WarehouseRef(
     val id: String,
     val code: String,
     val name: String,
+    val roleCode: String? = null,
+    val isRemote: Boolean = false,
+    val collectionPoint: String? = null,
 )
 
 data class PosCartLineSummary(
@@ -865,6 +868,7 @@ data class PosPartMeta(
     val currency: CurrencyCode?,
     val saleableQty: Double,
     val imageUrl: String?,
+    val otherBranchesQty: Double? = null,
 )
 
 /** A parked POS sale, as listed on the Orders destination. */
@@ -893,6 +897,7 @@ data class PosTillSessionRow(
     val varianceReasonCode: String?,
     val openedAt: String,
     val closedAt: String?,
+    val drawerGroupId: String? = null,
 )
 
 /** `close_pos_till_session` result: the server's expected cash and variance for a blind count. */
@@ -908,7 +913,14 @@ data class PosTillCloseResult(
 data class PosApprovalReason(val code: String, val label: String, val requiresNotes: Boolean)
 
 /** `list_pos_handover_operators` row. */
-data class PosHandoverOperatorRow(val userId: String, val employeeCode: String, val fullName: String)
+data class PosHandoverOperatorRow(
+    val userId: String,
+    val employeeCode: String,
+    val fullName: String,
+    val roles: List<String> = emptyList(),
+    val isClockedIn: Boolean = false,
+    val hasLoggedIn: Boolean = true,
+)
 
 /** One blind-count line for `submit_pos_till_denominated_close`. */
 data class PosDenominationLine(val denomination: Double, val quantity: Int)

@@ -29,6 +29,7 @@ import co.zw.nissangtr.management.rpc.CurrencyCode
 import co.zw.nissangtr.management.rpc.ReconciliationScope
 import co.zw.nissangtr.management.rpc.RpcClient
 import co.zw.nissangtr.management.rpc.ValuationMethod
+import co.zw.nissangtr.management.rpc.WarehouseRef
 import co.zw.nissangtr.ui.shop.ShopPrimaryButton
 import co.zw.nissangtr.ui.shop.ShopSecondaryButton
 import co.zw.nissangtr.ui.shop.ShopStaffPanel
@@ -108,18 +109,51 @@ fun WarehouseScreen(
 }
 
 @Composable
+private fun WarehousePicker(
+    label: String,
+    warehouses: List<WarehouseRef>,
+    selectedId: String,
+    enabled: Boolean,
+    onSelect: (String) -> Unit,
+    fallbackFieldLabel: String,
+) {
+    if (warehouses.isNotEmpty()) {
+        Text(label, style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            warehouses.forEach { wh ->
+                FilterChip(
+                    selected = selectedId == wh.id,
+                    onClick = { onSelect(wh.id) },
+                    label = { Text(wh.name) },
+                    enabled = enabled,
+                )
+            }
+        }
+    } else {
+        OutlinedTextField(
+            value = selectedId,
+            onValueChange = onSelect,
+            label = { Text(fallbackFieldLabel) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            enabled = enabled,
+        )
+    }
+}
+
+@Composable
 private fun WarehouseReceiveSection(
     state: WarehouseUiState,
     viewModel: WarehouseViewModel,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedTextField(
-            value = state.receiveWarehouseId,
-            onValueChange = viewModel::onReceiveWarehouseIdChange,
-            label = { Text("To warehouse UUID") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
+        WarehousePicker(
+            label = "To warehouse",
+            warehouses = state.warehouses,
+            selectedId = state.receiveWarehouseId,
             enabled = !state.busy,
+            onSelect = viewModel::onReceiveWarehouseIdChange,
+            fallbackFieldLabel = "To warehouse UUID",
         )
         OutlinedTextField(
             value = state.receiveNotes,
@@ -201,21 +235,21 @@ private fun WarehouseTransfersSection(
     viewModel: WarehouseViewModel,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedTextField(
-            value = state.fromWarehouseId,
-            onValueChange = viewModel::onFromWarehouseIdChange,
-            label = { Text("From warehouse UUID") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
+        WarehousePicker(
+            label = "From warehouse",
+            warehouses = state.warehouses,
+            selectedId = state.fromWarehouseId,
             enabled = !state.busy,
+            onSelect = viewModel::onFromWarehouseIdChange,
+            fallbackFieldLabel = "From warehouse UUID",
         )
-        OutlinedTextField(
-            value = state.toWarehouseId,
-            onValueChange = viewModel::onToWarehouseIdChange,
-            label = { Text("To warehouse UUID") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
+        WarehousePicker(
+            label = "To warehouse",
+            warehouses = state.warehouses,
+            selectedId = state.toWarehouseId,
             enabled = !state.busy,
+            onSelect = viewModel::onToWarehouseIdChange,
+            fallbackFieldLabel = "To warehouse UUID",
         )
         OutlinedTextField(
             value = state.transferNotes,
@@ -280,13 +314,13 @@ private fun WarehouseCycleSection(
     viewModel: WarehouseViewModel,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedTextField(
-            value = state.reconWarehouseId,
-            onValueChange = viewModel::onReconWarehouseIdChange,
-            label = { Text("Warehouse UUID") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
+        WarehousePicker(
+            label = "Warehouse",
+            warehouses = state.warehouses,
+            selectedId = state.reconWarehouseId,
             enabled = !state.busy,
+            onSelect = viewModel::onReconWarehouseIdChange,
+            fallbackFieldLabel = "Warehouse UUID",
         )
         Text("Scope", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

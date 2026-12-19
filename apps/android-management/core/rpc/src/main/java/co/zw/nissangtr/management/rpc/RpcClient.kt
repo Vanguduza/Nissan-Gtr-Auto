@@ -275,6 +275,13 @@ interface RpcClient {
         limit: Int = 8,
     ): List<PopularPosSpare> = emptyList()
 
+    /** Best-selling spares with availability scoped to [warehouseId] when provided. */
+    suspend fun listPosPopularSparesAtWarehouse(
+        days: Int = 90,
+        limit: Int = 24,
+        warehouseId: String? = null,
+    ): List<PopularPosSpare> = listPosPopularSpares(days, limit)
+
     /** Per-operator explicit shortcuts merged with algorithmic popular spares in the Home row. */
     suspend fun listPosPopularPins(): List<PosPopularPin> = emptyList()
 
@@ -284,7 +291,7 @@ interface RpcClient {
 
     /** Posted sales history search for Orders / Returns. */
     /** Stock id, base UOM, default price, saleable qty and image for OEM numbers (benchmark POS search). */
-    suspend fun hydratePosParts(oemPartNumbers: List<String>): List<PosPartMeta> = emptyList()
+    suspend fun hydratePosParts(oemPartNumbers: List<String>, warehouseId: String? = null): List<PosPartMeta> = emptyList()
 
     /** Owner decision D1: best sellers this operator removed from Popular Items. */
     suspend fun listPosHiddenBestsellers(): List<String> = emptyList()
@@ -735,8 +742,20 @@ interface RpcClient {
     /** Open or variance-pending till of this operator or [deviceId]; null when none. */
     suspend fun getMyOpenPosTillSession(deviceId: String?): PosTillSessionRow? = null
 
+    /** All open or variance-pending drawers (USD and/or ZiG) for this operator or [deviceId]. */
+    suspend fun listMyOpenPosTillSessions(deviceId: String?): List<PosTillSessionRow> =
+        listOfNotNull(getMyOpenPosTillSession(deviceId))
+
     suspend fun openPosTillSession(warehouseId: String, deviceId: String, openingFloat: Double, currency: CurrencyCode): String =
         throw UnsupportedOperationException("till sessions are not available")
+
+    /** Open paired USD + ZiG drawers together sharing one `drawer_group_id`. */
+    suspend fun openPosDualTillSession(
+        warehouseId: String,
+        deviceId: String,
+        usdOpeningFloat: Double,
+        zigOpeningFloat: Double,
+    ): List<PosTillSessionRow> = throw UnsupportedOperationException("dual till sessions are not available")
 
     /** Cart → till, so the invoice's cash counts towards the drawer. */
     suspend fun attachPosCartTillSession(cartId: String, sessionId: String) {}
@@ -887,6 +906,16 @@ interface RpcClient {
     // its answer is signed by this paired device and recorded by the `card-terminal-result` function.
 
     suspend fun listPosCardTerminals(warehouseId: String?, deviceId: String?): List<PosCardTerminalRow> = emptyList()
+
+    suspend fun upsertPosCardTerminal(
+        warehouseId: String?,
+        deviceId: String?,
+        label: String,
+        acquirerName: String,
+        adapterKey: String,
+        adapterConfig: Map<String, String?>,
+        code: String? = null,
+    ): PosCardTerminalRow = throw UnsupportedOperationException("card terminals need the live backend")
 
     suspend fun beginPosCardTerminalPurchase(orderId: String, terminalId: String, requestId: String): PosTerminalAttempt =
         throw UnsupportedOperationException("card terminals need the live backend")

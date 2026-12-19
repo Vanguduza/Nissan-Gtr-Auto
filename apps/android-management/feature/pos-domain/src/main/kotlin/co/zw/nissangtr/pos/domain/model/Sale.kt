@@ -187,8 +187,12 @@ sealed interface ApprovalRequest {
     /** Close a till whose blind count did not match the expected cash. */
     data class TillVariance(override val sessionId: String, val variance: Money, val reason: ReasonCode) : TillAction
 
-    /** Give the open till to another staff member. */
-    data class Handover(override val sessionId: String, val to: HandoverOperator) : TillAction
+    /** Give the open till (and paired sibling drawer if dual-currency) to another staff member. */
+    data class Handover(
+        override val sessionId: String,
+        val to: HandoverOperator,
+        val drawerCount: Int = 1,
+    ) : TillAction
 }
 
 // ---------------------------------------------------------------- EPC browse

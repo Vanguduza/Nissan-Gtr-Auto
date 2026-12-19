@@ -119,6 +119,7 @@
     <string name="pos_needs_price">Needs price</string>
     <string name="pos_in_stock">%1$s in stock</string>
     <string name="pos_out_of_stock">Out of stock</string>
+    <string name="pos_other_branch_stock">0 here · %1$s other branch</string>
 
     <!-- Recent searches (SHELL-13) -->
     <string name="pos_recent_title">Recent Searches</string>
@@ -211,6 +212,26 @@
     <string name="pos_epc_pnc">PNC %1$s</string>
     <string name="pos_epc_ref">Ref %1$s</string>
     <string name="pos_epc_pick_model">Choose a model to browse the parts catalogue</string>
+    <string name="pos_epc_root_make">Nissan</string>
+    <string name="pos_epc_search_models">Search models</string>
+    <string name="pos_epc_search_hint">Model name, chassis or code</string>
+    <string name="pos_epc_all_regions">All regions</string>
+    <string name="pos_epc_all_years">All years</string>
+    <string name="pos_epc_era_2020s">2020s</string>
+    <string name="pos_epc_era_2010s">2010s</string>
+    <string name="pos_epc_era_2000s">2000s</string>
+    <string name="pos_epc_era_1990s">1990s</string>
+    <string name="pos_epc_era_classic">Classic</string>
+    <string name="pos_epc_no_model_matches">No Nissan models match these filters.</string>
+    <string name="pos_ct_zw_presets_title">Zimbabwe swipe machine presets</string>
+    <string name="pos_ct_zw_presets_hint">Add a standalone bank swipe machine for manual approval confirmation.</string>
+    <string name="pos_ct_swipe_title">Confirm approved swipe (%1$s)</string>
+    <string name="pos_ct_swipe_hint">Run %1$s on the paired swipe machine, then enter the slip details below.</string>
+    <string name="pos_ct_swipe_rrn">RRN / reference</string>
+    <string name="pos_ct_swipe_auth">Auth code</string>
+    <string name="pos_ct_swipe_last4">Card last 4 (optional)</string>
+    <string name="pos_ct_swipe_confirm">Confirm approved swipe</string>
+    <string name="pos_ct_swipe_standalone_subtitle">Standalone swipe machine</string>
     <string name="pos_find_customer">Find customer</string>
     <string name="pos_finish_current_first">Finish or park the current sale before resuming another.</string>
     <string name="pos_garage">Garage</string>
@@ -317,6 +338,14 @@
     <!-- Till sessions (delta D-016) -->
     <string name="pos_nav_till">Till</string>
     <string name="pos_till_status_open">Till open · %1$s</string>
+    <string name="pos_till_status_open_both">Till open · USD &amp; ZiG</string>
+    <string name="pos_till_mode_both">Both</string>
+    <string name="pos_till_warehouse">Selling warehouse</string>
+    <string name="pos_till_opening_float_currency">Opening float (%1$s)</string>
+    <string name="pos_till_open_second">Open %1$s drawer</string>
+    <string name="pos_till_handover_clocked_in">%1$s · Clocked in</string>
+    <string name="pos_till_handover_auto_clock">%1$s · Not clocked in — will auto clock in</string>
+    <string name="pos_till_handover_first_login">%1$s · First login — will auto clock in</string>
     <string name="pos_till_status_closed">Till closed</string>
     <string name="pos_till_status_variance">Till variance pending</string>
     <string name="pos_till_recent">Recent tills</string>
@@ -362,6 +391,8 @@
     <string name="pos_approve_till_variance_detail">Close the till %1$s. Reason: %2$s.</string>
     <string name="pos_approve_handover">Approve handover</string>
     <string name="pos_approve_handover_detail">Hand the open till to %1$s.</string>
+    <string name="pos_approve_handover_detail_auto">Hand the open till (%2$d drawer(s)) to %1$s and automatically clock them in.</string>
+    <string name="pos_approve_handover_detail_multi">Hand both open drawers (%2$d) to %1$s.</string>
     <string name="pos_notice_till_opened">Till open. You can start selling.</string>
     <string name="pos_notice_cash_recorded">Cash movement recorded.</string>
     <string name="pos_notice_till_closed">Till closed.</string>
@@ -554,6 +585,18 @@
     <!-- Card machine (ECR, Blueprint §10.7) -->
     <string name="pos_ct_machine">Card machine</string>
     <string name="pos_ct_title">Card machine</string>
+    <string name="pos_ct_zw_presets">Zimbabwe bank swipe machines</string>
+    <string name="pos_ct_zw_presets_hint">Add a standalone / Bluetooth ZimSwitch, Visa or Mastercard swipe terminal for this counter.</string>
+    <string name="pos_ct_swipe_title">Confirm swipe on %1$s</string>
+    <string name="pos_ct_swipe_hint">Swipe the customer\'s card on the paired bank machine, then enter the RRN or Auth Code from the approved slip.</string>
+    <string name="pos_ct_swipe_rrn">RRN</string>
+    <string name="pos_ct_swipe_auth">Auth code</string>
+    <string name="pos_ct_swipe_last4">Card last 4 (optional)</string>
+    <string name="pos_ct_swipe_confirm">Confirm approved swipe</string>
+    <string name="pos_epc_search_hint">Search model, chassis or engine</string>
+    <string name="pos_epc_all_regions">All regions</string>
+    <string name="pos_epc_all_years">All years</string>
+    <string name="pos_epc_root_make">Nissan</string>
     <string name="pos_ct_not_set">Choose this tablet\'s card machine in Settings.</string>
     <string name="pos_ct_app_missing">The card machine app is not installed on this tablet.</string>
     <string name="pos_ct_not_paired">An admin must pair this tablet with the card machine (Settings).</string>

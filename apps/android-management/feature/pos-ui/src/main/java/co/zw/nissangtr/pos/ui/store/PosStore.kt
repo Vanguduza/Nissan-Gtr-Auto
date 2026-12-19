@@ -157,20 +157,22 @@ class PosStore(
             is PosEffect.Search -> {
                 searchJob?.cancel()
                 searchJob = scope.launch {
+                    val wh = state.value.till.activeWarehouseId
                     // Offline the counter searches the last catalogue snapshot (§10.12).
-                    val result = if (state.value.online) gateways.catalog.search(effect.query, effect.vehicle)
+                    val result = if (state.value.online) gateways.catalog.search(effect.query, effect.vehicle, wh)
                     else gateways.offline.searchLocal(effect.query, effect.vehicle)
                     result.onOk { apply(PosEvent.SearchLoaded(effect.query, it)) }
                 }
             }
             PosEffect.LoadPopular -> {
+                val wh = state.value.till.activeWarehouseId
                 launch { gateways.pins.pins().onOk { apply(PosEvent.PinsLoaded(it)) } }
-                launch { gateways.catalog.bestSellers().onOk { apply(PosEvent.BestSellersLoaded(it)) } }
+                launch { gateways.catalog.bestSellers(wh).onOk { apply(PosEvent.BestSellersLoaded(it)) } }
                 launch { gateways.pins.hiddenBestSellers().onOk { apply(PosEvent.HiddenLoaded(it)) } }
             }
             is PosEffect.AddToCart -> cartMutation {
                 val cartId = state.value.cart.cartId.ifEmpty {
-                    when (val opened = gateways.cart.open(state.value.currency)) {
+                    when (val opened = gateways.cart.open(state.value.currency, state.value.till.activeWarehouseId)) {
                         is PosResult.Ok -> {
                             apply(PosEvent.CartUpdated(opened.value))
                             attachToTill(opened.value.cartId)
@@ -384,7 +386,7 @@ class PosStore(
             }
             is PosSaleEffect.PromoteLocalCart -> cartMutation {
                 // The reducer already released the local cart; rebuild it line by line on the server.
-                val opened = gateways.cart.open(effect.cart.currency)
+                val opened = gateways.cart.open(effect.cart.currency, state.value.till.activeWarehouseId)
                 if (opened !is PosResult.Ok) return@cartMutation opened
                 attachToTill(opened.value.cartId)
                 state.value.vehicle?.let { gateways.cart.setVehicle(opened.value.cartId, it).onOk { } }
@@ -425,7 +427,7 @@ class PosStore(
         when (effect) {
             is CompanionEffect.Create -> launch {
                 var opened: CartProjection? = null
-                val cartId = effect.cartId ?: when (val r = gateways.cart.open(state.value.currency)) {
+                val cartId = effect.cartId ?: when (val r = gateways.cart.open(state.value.currency, state.value.till.activeWarehouseId)) {
                     is PosResult.Ok -> r.value.also { opened = it }.cartId
                     is PosResult.Err -> return@launch apply(CompanionEvent.Failed(r.error))
                 }
@@ -471,17 +473,43 @@ class PosStore(
         val till = gateways.till
         when (effect) {
             TillEffect.Load -> launch {
-                when (val r = till.current()) {
-                    is PosResult.Ok -> apply(TillEvent.Loaded(r.value, enforced = till !== TillGateway.None))
+                val whs = (till.warehouses() as? PosResult.Ok)?.value.orEmpty()
+                when (val r = till.currentAll()) {
+                    is PosResult.Ok -> {
+                        apply(TillEvent.LoadedAll(r.value, enforced = till !== TillGateway.None, warehouses = whs))
+                        gateways.catalog.bestSellers(state.value.till.activeWarehouseId).onOk { apply(PosEvent.BestSellersLoaded(it)) }
+                    }
                     is PosResult.Err -> apply(TillEvent.Failed(r.error))
                 }
             }
             is TillEffect.Open -> launch {
-                when (val r = till.open(effect.openingFloat)) {
+                when (val r = till.openAt(state.value.till.activeWarehouseId, effect.openingFloat)) {
                     is PosResult.Ok -> {
                         apply(TillEvent.Opened(r.value))
-                        // A sale started before the till was open joins it now.
                         state.value.cart.serverCartId?.let { attachToTill(it) }
+                        gateways.catalog.bestSellers(r.value.warehouseId).onOk { apply(PosEvent.BestSellersLoaded(it)) }
+                    }
+                    is PosResult.Err -> apply(TillEvent.Failed(r.error))
+                }
+            }
+            is TillEffect.OpenAt -> launch {
+                when (val r = till.openAt(effect.warehouseId, effect.openingFloat)) {
+                    is PosResult.Ok -> {
+                        apply(TillEvent.Opened(r.value))
+                        state.value.cart.serverCartId?.let { attachToTill(it) }
+                        gateways.catalog.bestSellers(r.value.warehouseId).onOk { apply(PosEvent.BestSellersLoaded(it)) }
+                    }
+                    is PosResult.Err -> apply(TillEvent.Failed(r.error))
+                }
+            }
+            is TillEffect.OpenDual -> launch {
+                when (val r = till.openDual(effect.warehouseId, effect.usdOpeningFloat, effect.zigOpeningFloat)) {
+                    is PosResult.Ok -> {
+                        apply(TillEvent.OpenedAll(r.value))
+                        state.value.cart.serverCartId?.let { attachToTill(it) }
+                        r.value.firstOrNull()?.warehouseId?.let { wh ->
+                            gateways.catalog.bestSellers(wh).onOk { apply(PosEvent.BestSellersLoaded(it)) }
+                        }
                     }
                     is PosResult.Err -> apply(TillEvent.Failed(r.error))
                 }
@@ -916,6 +944,18 @@ class PosStore(
                     )
                 }
             }
+            is TerminalEffect.RecordStandaloneSwipe -> launch {
+                when (val r = t.recordStandaloneSwipe(effect.attempt, effect.rrn, effect.authCode, effect.cardScheme, effect.cardLast4)) {
+                    is PosResult.Ok -> apply(TerminalEvent.Answered(r.value))
+                    is PosResult.Err -> apply(TerminalEvent.Failed(r.error))
+                }
+            }
+            is TerminalEffect.RegisterZimbabwePreset -> launch {
+                when (val r = t.registerZimbabwePreset(effect.warehouseId, effect.label, effect.acquirerName, effect.bankCode)) {
+                    is PosResult.Ok -> apply(TerminalEvent.SetupLoaded(r.value))
+                    is PosResult.Err -> apply(TerminalEvent.Failed(r.error))
+                }
+            }
         }
     }
 
@@ -924,9 +964,10 @@ class PosStore(
         is PosResult.Err -> apply(SplitEvent.Failed(r.error))
     }
 
-    /** Cash from this sale counts towards the open till (checkout needs `cart.till_session_id`). */
+    /** Cash from this sale counts towards the matching currency open till (checkout needs `cart.till_session_id`). */
     private suspend fun attachToTill(cartId: String) {
-        val session = state.value.till.session?.takeIf { state.value.till.isOpen } ?: return
+        val open = state.value.till.openSessions
+        val session = open.firstOrNull { it.currency == state.value.cart.currency } ?: open.firstOrNull() ?: return
         gateways.till.attachCart(cartId, session.id).onOk { }
     }
 

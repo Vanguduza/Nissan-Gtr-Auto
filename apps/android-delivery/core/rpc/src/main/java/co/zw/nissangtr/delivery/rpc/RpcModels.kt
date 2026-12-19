@@ -99,6 +99,10 @@ data class DeliveryJobSummary(
     val dropoffAddressText: String? = null,
     /** DN/invoice lines for receipt banner (Fake seeds; Live via get_delivery_job_lines). */
     val lineItems: List<DeliveryJobLineItem> = emptyList(),
+    /** Customer/invoice reference (e.g. `gtrXXXXXX`) when exposed by the live query. */
+    val orderDocumentNumber: String? = null,
+    /** Pickup warehouse name (e.g. `Shop Stock`, `Warehouse 2 (Remote)`) when exposed. */
+    val pickupWarehouseName: String? = null,
 )
 
 data class GeofenceSuggestion(

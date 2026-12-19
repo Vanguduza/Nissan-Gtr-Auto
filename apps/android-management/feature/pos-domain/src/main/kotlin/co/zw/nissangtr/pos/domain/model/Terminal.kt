@@ -1,12 +1,15 @@
 package co.zw.nissangtr.pos.domain.model
 
-/** A card machine (`pos_card_terminals`, adapter `android_intent_v1`). */
+/** A card machine (`pos_card_terminals`, adapter `android_intent_v1` or `zw_paired_terminal_v1`). */
 data class CardTerminal(
     val id: String,
     val label: String,
     val acquirer: String?,
     val config: Map<String, String?>,
-)
+    val adapterKey: String = "android_intent_v1",
+) {
+    val isStandaloneSwipe: Boolean get() = adapterKey == "zw_paired_terminal_v1"
+}
 
 /**
  * One card-machine operation (`pos_card_terminal_attempts`). Card data never reaches the POS: only

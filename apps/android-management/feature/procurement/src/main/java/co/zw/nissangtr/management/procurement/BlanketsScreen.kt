@@ -47,14 +47,28 @@ fun BlanketsScreen(
                 singleLine = true,
                 enabled = !state.busy,
             )
-            OutlinedTextField(
-                value = state.warehouseId,
-                onValueChange = viewModel::onWarehouseIdChange,
-                label = { Text("Warehouse UUID") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                enabled = !state.busy,
-            )
+            if (state.warehouses.isNotEmpty()) {
+                Text("Warehouse", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.warehouses.forEach { wh ->
+                        FilterChip(
+                            selected = state.warehouseId == wh.id,
+                            onClick = { viewModel.onWarehouseIdChange(wh.id) },
+                            label = { Text(wh.name) },
+                            enabled = !state.busy,
+                        )
+                    }
+                }
+            } else {
+                OutlinedTextField(
+                    value = state.warehouseId,
+                    onValueChange = viewModel::onWarehouseIdChange,
+                    label = { Text("Warehouse UUID") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    enabled = !state.busy,
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CurrencyCode.entries.forEach { code ->
                     FilterChip(

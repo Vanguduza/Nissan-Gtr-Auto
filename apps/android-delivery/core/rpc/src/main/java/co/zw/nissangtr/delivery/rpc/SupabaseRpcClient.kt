@@ -90,19 +90,30 @@ class SupabaseRpcClient(
 
     override suspend fun listMyDeliveryJobs(): List<DeliveryJobSummary> {
         val uid = currentUserId() ?: return emptyList()
-        return client.from("delivery_jobs")
-            .select(JOB_COLUMNS) {
-                filter { eq("assignee_user_id", uid) }
-                order("route_sequence", Order.ASCENDING)
-                order("created_at", Order.DESCENDING)
-                limit(100)
-            }
-            .decodeList<DeliveryJobRow>()
-            .map { row ->
-                val settlement = runCatching { fetchSettlement(row.id) }.getOrNull()
-                val lines = runCatching { fetchLines(row.id) }.getOrElse { emptyList() }
-                row.toSummary(settlement, lines)
-            }
+        val rows = try {
+            client.from("delivery_jobs")
+                .select(JOB_COLUMNS_ENRICHED) {
+                    filter { eq("assignee_user_id", uid) }
+                    order("route_sequence", Order.ASCENDING)
+                    order("created_at", Order.DESCENDING)
+                    limit(100)
+                }
+                .decodeList<DeliveryJobRow>()
+        } catch (_: Exception) {
+            client.from("delivery_jobs")
+                .select(JOB_COLUMNS) {
+                    filter { eq("assignee_user_id", uid) }
+                    order("route_sequence", Order.ASCENDING)
+                    order("created_at", Order.DESCENDING)
+                    limit(100)
+                }
+                .decodeList<DeliveryJobRow>()
+        }
+        return rows.map { row ->
+            val settlement = runCatching { fetchSettlement(row.id) }.getOrNull()
+            val lines = runCatching { fetchLines(row.id) }.getOrElse { emptyList() }
+            row.toSummary(settlement, lines)
+        }
     }
 
     override suspend fun listMyDeliveryOffers(): List<DeliveryOffer> {
@@ -120,14 +131,21 @@ class SupabaseRpcClient(
 
     override suspend fun getDeliveryJob(jobId: String): DeliveryJobSummary? {
         require(jobId.isNotBlank())
-        val row = client.from("delivery_jobs")
-            .select(JOB_COLUMNS) {
-                filter { eq("id", jobId) }
-                limit(1)
-            }
-            .decodeList<DeliveryJobRow>()
-            .firstOrNull()
-            ?: return null
+        val row = (try {
+            client.from("delivery_jobs")
+                .select(JOB_COLUMNS_ENRICHED) {
+                    filter { eq("id", jobId) }
+                    limit(1)
+                }
+                .decodeList<DeliveryJobRow>()
+        } catch (_: Exception) {
+            client.from("delivery_jobs")
+                .select(JOB_COLUMNS) {
+                    filter { eq("id", jobId) }
+                    limit(1)
+                }
+                .decodeList<DeliveryJobRow>()
+        }).firstOrNull() ?: return null
         val settlement = runCatching { fetchSettlement(row.id) }.getOrNull()
         val lines = runCatching { fetchLines(row.id) }.getOrElse { emptyList() }
         return row.toSummary(settlement, lines)
@@ -644,6 +662,10 @@ class SupabaseRpcClient(
             "assignee_user_id",
         )
 
+        private val JOB_COLUMNS_ENRICHED = Columns.raw(
+            "id,delivery_note_id,document_number,status,dropoff_lat,dropoff_lng,eta_at,eta_seconds,notes,route_sequence,reattempt_of,failure_reason_code,pod_photo_path,pod_signature_path,assignee_user_id,delivery_notes(warehouses(name,collection_point),sales_invoices(document_number))",
+        )
+
         fun create(supabaseUrl: String, supabaseAnonKey: String): SupabaseRpcClient {
             val client = createSupabaseClient(
                 supabaseUrl = supabaseUrl,
@@ -672,6 +694,23 @@ private data class DriverPresenceRow(
 )
 
 @Serializable
+private data class DeliveryWarehouseRef(
+    val name: String? = null,
+    @SerialName("collection_point") val collectionPoint: String? = null,
+)
+
+@Serializable
+private data class DeliveryInvoiceRef(
+    @SerialName("document_number") val documentNumber: String? = null,
+)
+
+@Serializable
+private data class DeliveryNoteRef(
+    val warehouses: DeliveryWarehouseRef? = null,
+    @SerialName("sales_invoices") val salesInvoices: DeliveryInvoiceRef? = null,
+)
+
+@Serializable
 private data class DeliveryJobRow(
     val id: String,
     @SerialName("delivery_note_id") val deliveryNoteId: String,
@@ -688,6 +727,7 @@ private data class DeliveryJobRow(
     @SerialName("pod_photo_path") val podPhotoPath: String? = null,
     @SerialName("pod_signature_path") val podSignaturePath: String? = null,
     @SerialName("assignee_user_id") val assigneeUserId: String? = null,
+    @SerialName("delivery_notes") val deliveryNotes: DeliveryNoteRef? = null,
 ) {
     fun toSummary(
         settlement: DeliveryJobSettlement? = null,
@@ -710,6 +750,8 @@ private data class DeliveryJobRow(
         assigneeUserId = assigneeUserId,
         settlement = settlement,
         lineItems = lineItems,
+        orderDocumentNumber = deliveryNotes?.salesInvoices?.documentNumber,
+        pickupWarehouseName = deliveryNotes?.warehouses?.name,
     )
 }
 

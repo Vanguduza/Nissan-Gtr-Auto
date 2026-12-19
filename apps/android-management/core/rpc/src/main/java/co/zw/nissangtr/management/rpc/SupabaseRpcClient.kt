@@ -599,20 +599,25 @@ class SupabaseRpcClient(
 
     override suspend fun setPosCartLineQty(lineId: String, qty: Double, unitPrice: Double) {
         require(lineId.isNotBlank())
-        require(qty > 0) { "qty must be > 0" }
-        val total = kotlin.math.round(unitPrice * qty * 100.0) / 100.0
-        client.from("pos_cart_lines").update(
-            PosCartLineQtyUpdate(qty = qty, lineTotal = total),
-        ) {
-            filter { eq("id", lineId) }
-        }
+        require(qty >= 0) { "qty must be >= 0" }
+        client.postgrest.rpc(
+            RpcNames.SET_POS_CART_LINE_QTY,
+            buildJsonObject {
+                put("p_line_id", lineId)
+                put("p_qty", qty)
+            },
+        )
     }
 
     override suspend fun deletePosCartLine(lineId: String) {
         require(lineId.isNotBlank())
-        client.from("pos_cart_lines").delete {
-            filter { eq("id", lineId) }
-        }
+        client.postgrest.rpc(
+            RpcNames.SET_POS_CART_LINE_QTY,
+            buildJsonObject {
+                put("p_line_id", lineId)
+                put("p_qty", 0)
+            },
+        )
     }
 
     override suspend fun listPosCartLines(cartId: String): List<PosCartLineSummary> {
@@ -704,13 +709,44 @@ class SupabaseRpcClient(
 
     override suspend fun listWarehouses(): List<WarehouseRef> {
         warehouseReadCache?.invoke()?.let { return it }
-        return client.from("warehouses")
-            .select(Columns.list("id", "code", "name")) {
-                order("code", Order.ASCENDING)
-                limit(50)
-            }
-            .decodeList<WarehouseRow>()
-            .map { WarehouseRef(id = it.id, code = it.code, name = it.name) }
+        val rows = try {
+            client.from("warehouses")
+                .select(Columns.list("id", "code", "name", "role_code", "is_remote", "collection_point")) {
+                    filter {
+                        eq("is_active", true)
+                        eq("is_quarantine", false)
+                    }
+                    order("code", Order.ASCENDING)
+                    limit(50)
+                }
+                .decodeList<WarehouseRow>()
+        } catch (_: Exception) {
+            client.from("warehouses")
+                .select(Columns.list("id", "code", "name")) {
+                    order("code", Order.ASCENDING)
+                    limit(50)
+                }
+                .decodeList<WarehouseRow>()
+        }
+        return rows.map {
+            val remote = it.isRemote ?: (it.code.equals("WH2", ignoreCase = true) || it.roleCode.equals("WH2", ignoreCase = true))
+            WarehouseRef(
+                id = it.id,
+                code = it.code,
+                name = it.name,
+                roleCode = it.roleCode,
+                isRemote = remote,
+                collectionPoint = it.collectionPoint,
+            )
+        }.sortedWith(
+            compareBy<WarehouseRef> {
+                when {
+                    !it.isRemote && it.code.equals("MAIN", ignoreCase = true) -> 0
+                    !it.isRemote -> 1
+                    else -> 2
+                }
+            }.thenBy { it.code },
+        )
     }
 
     override suspend fun createPosScanSession(cartId: String): PosScanSessionCreated {
@@ -981,14 +1017,31 @@ class SupabaseRpcClient(
     override suspend fun listPosPopularSpares(
         days: Int,
         limit: Int,
+    ): List<PopularPosSpare> = listPosPopularSparesAtWarehouse(days, limit, null)
+
+    override suspend fun listPosPopularSparesAtWarehouse(
+        days: Int,
+        limit: Int,
+        warehouseId: String?,
     ): List<PopularPosSpare> {
-        val rows = client.postgrest.rpc(
-            RpcNames.LIST_POS_POPULAR_SPARES,
-            buildJsonObject {
-                put("p_days", days.coerceIn(1, 365))
-                put("p_limit", limit.coerceIn(1, 24))
-            },
-        ).decodeList<PopularPosSpareRow>()
+        val rows = if (!warehouseId.isNullOrBlank()) {
+            client.postgrest.rpc(
+                RpcNames.LIST_POS_POPULAR_SPARES_AT_WAREHOUSE,
+                buildJsonObject {
+                    put("p_days", days.coerceIn(1, 365))
+                    put("p_limit", limit.coerceIn(1, 24))
+                    put("p_warehouse_id", warehouseId)
+                },
+            ).decodeList<PopularPosSpareRow>()
+        } else {
+            client.postgrest.rpc(
+                RpcNames.LIST_POS_POPULAR_SPARES,
+                buildJsonObject {
+                    put("p_days", days.coerceIn(1, 365))
+                    put("p_limit", limit.coerceIn(1, 24))
+                },
+            ).decodeList<PopularPosSpareRow>()
+        }
         return rows.map { row ->
             PopularPosSpare(
                 stockItemId = row.stockItemId,
@@ -1307,7 +1360,7 @@ class SupabaseRpcClient(
         }
     }
 
-    override suspend fun hydratePosParts(oemPartNumbers: List<String>): List<PosPartMeta> {
+    override suspend fun hydratePosParts(oemPartNumbers: List<String>, warehouseId: String?): List<PosPartMeta> {
         val oems = oemPartNumbers.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(60)
         if (oems.isEmpty()) return emptyList()
         val items = client.from("stock_items")
@@ -1328,8 +1381,8 @@ class SupabaseRpcClient(
             .decodeList<PosPriceRow>()
             .groupBy { it.stockItemId }
             .mapValues { it.value.first() }
-        val levels = client.from("stock_levels")
-            .select(Columns.raw("stock_item_id, quantity, warehouses!inner(is_active, is_quarantine)")) {
+        val rawLevels = client.from("stock_levels")
+            .select(Columns.raw("stock_item_id, warehouse_id, quantity, warehouses!inner(is_active, is_quarantine)")) {
                 filter {
                     isIn("stock_item_id", ids)
                     eq("warehouses.is_active", true)
@@ -1337,8 +1390,37 @@ class SupabaseRpcClient(
                 }
             }
             .decodeList<PosLevelRow>()
-            .groupBy { it.stockItemId }
-            .mapValues { entry -> entry.value.sumOf { it.quantity } }
+        val reservedByItemWh = try {
+            val nowMs = System.currentTimeMillis()
+            client.from("inventory_reservations")
+                .select(Columns.list("stock_item_id", "warehouse_id", "reserved_qty", "consumed_qty", "state", "expires_at")) {
+                    filter {
+                        isIn("stock_item_id", ids)
+                        isIn("state", listOf("active", "allocated"))
+                    }
+                }
+                .decodeList<PosReservationRow>()
+                .filter { r ->
+                    r.state == "allocated" || r.expiresAt == null ||
+                        runCatching { java.time.Instant.parse(r.expiresAt).toEpochMilli() > nowMs }.getOrDefault(false)
+                }
+                .groupBy { it.stockItemId to it.warehouseId }
+                .mapValues { entry -> entry.value.sumOf { (it.reservedQty - it.consumedQty).coerceAtLeast(0.0) } }
+        } catch (_: Exception) {
+            emptyMap()
+        }
+        val availableByItemWh = mutableMapOf<String, MutableMap<String, Double>>()
+        for (lvl in rawLevels) {
+            val whId = lvl.warehouseId ?: continue
+            val map = availableByItemWh.getOrPut(lvl.stockItemId) { mutableMapOf() }
+            map[whId] = (map[whId] ?: 0.0) + lvl.quantity
+        }
+        for ((itemId, whMap) in availableByItemWh) {
+            for (whId in whMap.keys.toList()) {
+                val res = reservedByItemWh[itemId to whId] ?: 0.0
+                whMap[whId] = ((whMap[whId] ?: 0.0) - res).coerceAtLeast(0.0)
+            }
+        }
         val images = client.from("stock_item_images")
             .select(Columns.list("stock_item_id", "storage_path", "is_primary", "sort_order")) {
                 filter { isIn("stock_item_id", ids) }
@@ -1350,6 +1432,17 @@ class SupabaseRpcClient(
             .mapValues { it.value.first().storagePath }
         return items.map { row ->
             val price = prices[row.id]
+            val whMap = availableByItemWh[row.id].orEmpty()
+            val scopedQty = if (!warehouseId.isNullOrBlank()) {
+                whMap[warehouseId] ?: 0.0
+            } else {
+                rawLevels.filter { it.stockItemId == row.id }.sumOf { it.quantity }
+            }
+            val otherQty = if (!warehouseId.isNullOrBlank()) {
+                whMap.entries.filter { it.key != warehouseId }.sumOf { it.value }
+            } else {
+                null
+            }
             PosPartMeta(
                 stockItemId = row.id,
                 uomId = row.baseUomId,
@@ -1357,8 +1450,9 @@ class SupabaseRpcClient(
                 description = row.description,
                 unitPrice = price?.unitPrice,
                 currency = price?.priceList?.currency?.let { c -> CurrencyCode.entries.find { it.rpcValue == c } },
-                saleableQty = levels[row.id] ?: 0.0,
+                saleableQty = scopedQty,
                 imageUrl = images[row.id]?.let(::productImageUrl),
+                otherBranchesQty = otherQty,
             )
         }
     }
@@ -3035,6 +3129,51 @@ class SupabaseRpcClient(
             )
         }
 
+    override suspend fun upsertPosCardTerminal(
+        warehouseId: String?,
+        deviceId: String?,
+        label: String,
+        acquirerName: String,
+        adapterKey: String,
+        adapterConfig: Map<String, String?>,
+        code: String?,
+    ): PosCardTerminalRow {
+        val termCode = code?.takeIf { it.isNotBlank() }
+            ?: "ZW-${acquirerName.uppercase().replace(Regex("[^A-Z0-9]+"), "-").trim('-').take(12)}-${java.util.UUID.randomUUID().toString().take(4).uppercase()}"
+        val id = client.postgrest.rpc(
+            RpcNames.UPSERT_POS_CARD_TERMINAL,
+            buildJsonObject {
+                put("p_id", JsonNull)
+                put("p_code", termCode)
+                put("p_label", label)
+                put("p_acquirer_name", acquirerName)
+                put("p_external_terminal_id", JsonNull)
+                put("p_adapter_key", adapterKey)
+                put(
+                    "p_adapter_config",
+                    buildJsonObject {
+                        adapterConfig.forEach { (k, v) ->
+                            if (v == null) put(k, JsonNull) else put(k, v)
+                        }
+                    },
+                )
+                if (warehouseId.isNullOrBlank()) put("p_warehouse_id", JsonNull) else put("p_warehouse_id", warehouseId)
+                if (deviceId.isNullOrBlank()) put("p_device_id", JsonNull) else put("p_device_id", deviceId)
+                put("p_is_active", true)
+            },
+        ).decodeAs<String>()
+        return PosCardTerminalRow(
+            id = id,
+            code = termCode,
+            label = label,
+            acquirerName = acquirerName,
+            adapterKey = adapterKey,
+            adapterConfig = adapterConfig,
+            warehouseId = warehouseId,
+            deviceId = deviceId,
+        )
+    }
+
     override suspend fun beginPosCardTerminalPurchase(orderId: String, terminalId: String, requestId: String) = attemptRpc(
         "begin_pos_card_terminal_purchase",
         buildJsonObject { put("p_order_id", orderId); put("p_terminal_id", terminalId); put("p_request_id", requestId) },
@@ -3821,6 +3960,16 @@ class SupabaseRpcClient(
         return (raw as? JsonObject)?.toTillRow()
     }
 
+    override suspend fun listMyOpenPosTillSessions(deviceId: String?): List<PosTillSessionRow> = try {
+        val raw = client.postgrest.rpc(
+            RpcNames.LIST_MY_OPEN_POS_TILL_SESSIONS,
+            buildJsonObject { if (deviceId.isNullOrBlank()) put("p_device_id", JsonNull) else put("p_device_id", deviceId) },
+        ).decodeAs<kotlinx.serialization.json.JsonElement>()
+        (raw as? JsonArray)?.mapNotNull { (it as? JsonObject)?.toTillRow() }.orEmpty()
+    } catch (_: Exception) {
+        listOfNotNull(getMyOpenPosTillSession(deviceId))
+    }
+
     override suspend fun openPosTillSession(warehouseId: String, deviceId: String, openingFloat: Double, currency: CurrencyCode): String =
         client.postgrest.rpc(
             "open_pos_till_session",
@@ -3831,6 +3980,24 @@ class SupabaseRpcClient(
                 put("p_currency", currency.rpcValue)
             },
         ).decodeAs<String>()
+
+    override suspend fun openPosDualTillSession(
+        warehouseId: String,
+        deviceId: String,
+        usdOpeningFloat: Double,
+        zigOpeningFloat: Double,
+    ): List<PosTillSessionRow> {
+        client.postgrest.rpc(
+            RpcNames.OPEN_POS_DUAL_TILL_SESSION,
+            buildJsonObject {
+                put("p_warehouse_id", warehouseId)
+                put("p_device_id", deviceId)
+                put("p_usd_opening_float", usdOpeningFloat)
+                put("p_zig_opening_float", zigOpeningFloat)
+            },
+        )
+        return listMyOpenPosTillSessions(deviceId)
+    }
 
     override suspend fun attachPosCartTillSession(cartId: String, sessionId: String) {
         client.postgrest.rpc(
@@ -3913,7 +4080,15 @@ class SupabaseRpcClient(
             .mapNotNull { e ->
                 val o = e as? JsonObject ?: return@mapNotNull null
                 val id = o.stringOrNull("user_id") ?: return@mapNotNull null
-                PosHandoverOperatorRow(id, o.stringOrNull("employee_code") ?: "", o.stringOrNull("full_name") ?: "")
+                val roles = (o["roles"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull }.orEmpty()
+                PosHandoverOperatorRow(
+                    userId = id,
+                    employeeCode = o.stringOrNull("employee_code") ?: "",
+                    fullName = o.stringOrNull("full_name") ?: "",
+                    roles = roles,
+                    isClockedIn = o["is_clocked_in"]?.jsonPrimitive?.booleanOrNull == true,
+                    hasLoggedIn = o["has_logged_in"]?.jsonPrimitive?.booleanOrNull != false,
+                )
             }
 
     override suspend fun handoverPosTillSession(sessionId: String, newOperatorUserId: String, notes: String?) {
@@ -4126,6 +4301,9 @@ private data class WarehouseRow(
     val id: String,
     val code: String,
     val name: String,
+    @SerialName("role_code") val roleCode: String? = null,
+    @SerialName("is_remote") val isRemote: Boolean? = null,
+    @SerialName("collection_point") val collectionPoint: String? = null,
 )
 
 @Serializable
@@ -4593,7 +4771,18 @@ private data class PosPriceRow(
 @Serializable
 private data class PosLevelRow(
     @SerialName("stock_item_id") val stockItemId: String,
+    @SerialName("warehouse_id") val warehouseId: String? = null,
     val quantity: Double,
+)
+
+@Serializable
+private data class PosReservationRow(
+    @SerialName("stock_item_id") val stockItemId: String,
+    @SerialName("warehouse_id") val warehouseId: String,
+    @SerialName("reserved_qty") val reservedQty: Double,
+    @SerialName("consumed_qty") val consumedQty: Double = 0.0,
+    val state: String,
+    @SerialName("expires_at") val expiresAt: String? = null,
 )
 
 @Serializable
@@ -4645,5 +4834,6 @@ private fun JsonObject.toTillRow(): PosTillSessionRow? {
         varianceReasonCode = stringOrNull("variance_reason_code"),
         openedAt = stringOrNull("opened_at") ?: "",
         closedAt = stringOrNull("closed_at"),
+        drawerGroupId = stringOrNull("drawer_group_id"),
     )
 }

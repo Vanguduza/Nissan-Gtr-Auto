@@ -8,6 +8,7 @@ import co.zw.nissangtr.bridges.qr.InventoryQrValuation
 import co.zw.nissangtr.bridges.qr.QrScannerBridge
 import co.zw.nissangtr.bridges.qr.parseInventoryQrPayload
 import co.zw.nissangtr.management.rpc.CurrencyCode
+import co.zw.nissangtr.management.rpc.FakeRpcClient
 import co.zw.nissangtr.management.rpc.ReceiptLineInput
 import co.zw.nissangtr.management.rpc.ReconciliationLineInput
 import co.zw.nissangtr.management.rpc.ReconciliationScope
@@ -15,6 +16,7 @@ import co.zw.nissangtr.management.rpc.RpcClient
 import co.zw.nissangtr.management.rpc.RpcNames
 import co.zw.nissangtr.management.rpc.TransferLineInput
 import co.zw.nissangtr.management.rpc.ValuationMethod
+import co.zw.nissangtr.management.rpc.WarehouseRef
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +24,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class WarehouseUiState(
+    val warehouses: List<WarehouseRef> = emptyList(),
     // Receive
     val receiveWarehouseId: String = "",
     val receiveNotes: String = "",
@@ -67,6 +70,28 @@ class WarehouseViewModel(
 ) : ViewModel() {
     private val _state = MutableStateFlow(WarehouseUiState())
     val state: StateFlow<WarehouseUiState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val warehouses = runCatching { rpc.listWarehouses() }.getOrDefault(emptyList())
+            val shop = warehouses.firstOrNull { !it.isRemote && it.code.equals("MAIN", ignoreCase = true) }
+                ?: warehouses.firstOrNull { !it.isRemote }
+                ?: warehouses.firstOrNull()
+            val remote = warehouses.firstOrNull { it.isRemote && it.id != shop?.id }
+                ?: warehouses.firstOrNull { it.id != shop?.id }
+            val defaultShopId = shop?.id ?: if (rpc is FakeRpcClient) FakeRpcClient.FAKE_WAREHOUSE_ID else ""
+            val defaultRemoteId = remote?.id ?: if (rpc is FakeRpcClient) FakeRpcClient.FAKE_REMOTE_WAREHOUSE_ID else ""
+            _state.update {
+                it.copy(
+                    warehouses = warehouses,
+                    receiveWarehouseId = it.receiveWarehouseId.ifBlank { defaultShopId },
+                    reconWarehouseId = it.reconWarehouseId.ifBlank { defaultShopId },
+                    fromWarehouseId = it.fromWarehouseId.ifBlank { defaultShopId },
+                    toWarehouseId = it.toWarehouseId.ifBlank { defaultRemoteId },
+                )
+            }
+        }
+    }
 
     fun onReceiveWarehouseIdChange(v: String) =
         _state.update { it.copy(receiveWarehouseId = v, error = null) }

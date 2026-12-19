@@ -11,6 +11,7 @@ data class CatalogPart(
     val price: Money?,
     val saleableQty: Double?,
     val imageUrl: String?,
+    val otherBranchesQty: Double? = null,
 ) {
     /** Normalised OEM number used to match pins, best sellers and cart lines. */
     val oemKey: String get() = oemPartNumber.trim().uppercase()
