@@ -583,7 +583,9 @@ export function StaffCustomerPdpEditor({
 
             {editing ? (
               <form className={ui.editorCard} onSubmit={onSaveMerch}>
-                <h2 className={ui.editorCardTitle}>Pricing, discount &amp; rails</h2>
+                <h2 className={ui.editorCardTitle}>
+                  Edit · {item.oem_part_number}
+                </h2>
                 <label className={acct.field}>
                   Product price (USD retail list)
                   <input

@@ -467,7 +467,7 @@ const server = createServer(async (req, res) => {
       s.funded = true;
       return send({ payroll_run_id: runId, funded_count: 1, skipped_count: 0, accrual_journal_id: null, payment_journal_id: journalId, total_net: 80, currency: "USD", cash_account_code: "1100", payslip_ids: [] });
     }
-    if (fn === "list_staff_product_pages") return send(user.name === "empty" ? [] : body.p_query==='FIXTURE-OEM-2'?[{...s.product,stock_item_id:otherItemId,oem_part_number:"FIXTURE-OEM-2",catalog_title:"Nissan air filter",qty_saleable:7}]:[s.product]);
+    if (fn === "list_staff_product_pages") return send(user.name === "empty" ? [] : (body.p_query==='FIXTURE-OEM-2'||body.p_query===otherItemId)?[{...s.product,stock_item_id:otherItemId,oem_part_number:"FIXTURE-OEM-2",catalog_title:"Nissan air filter",qty_saleable:7}]:[s.product]);
     if (fn === "upsert_staff_product_page") {
       for (const key of ["unit_price", "discount_kind", "discount_value", "discount_description", "pin_featured", "pin_movers", "pin_newest", "pin_sort"]) s.product[key] = body[`p_${key}`];
       return send(itemId);

@@ -71,7 +71,7 @@ export function StaffProductPagesPanel() {
     );
     if (matches.length === 1) {
       router.replace(
-        `/staff/crm/product-pages/${encodeURIComponent(matches[0].stock_item_id)}?insight=1`,
+        `/staff/crm/product-pages/${encodeURIComponent(matches[0].oem_part_number)}?insight=1`,
       );
     } else {
       setMessage("Select the exact stock item to review its price and discount.");

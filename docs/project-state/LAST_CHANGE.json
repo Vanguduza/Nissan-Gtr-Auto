@@ -1,18 +1,19 @@
 {
   "actor": "agy-tapiwa",
   "branch_at_record": "feat/storefront-studio-media-and-pdp-editor",
-  "change_id": "f627006b19f8e8edd44d",
+  "change_id": "b5c1bd635af27e59d1a6",
   "changed_files": [
-    "apps/android-customer/feature/catalog/src/test/java/co/zw/nissangtr/customer/catalog/PreviewLockedScreenshotTest.kt",
-    "apps/web/components/staff-customer-pdp-editor.tsx"
+    "apps/web/components/staff-customer-pdp-editor.tsx",
+    "apps/web/components/staff-product-pages-panel.tsx",
+    "tests/staff/backend-fixture.mjs"
   ],
-  "diff_sha256": "f627006b19f8e8edd44df9f734acc8b8228d550d5d1b0af54c7a2734371f6fc8",
+  "diff_sha256": "b5c1bd635af27e59d1a658c19328eaa6e75e334d920e9a32fd7bcd57052ffbc3",
   "domains": [
-    "customer-android",
+    "repository",
     "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-19T17:45:05.608589+00:00",
+  "recorded_at_utc": "2026-12-19T17:53:31.655616+00:00",
   "schema_version": 2,
-  "source_parent": "dc45e0443fef9322e4091ee842e7d00351b3a69c"
+  "source_parent": "4327d01b4976f5e8077023f5993d22dc1a497376"
 }
