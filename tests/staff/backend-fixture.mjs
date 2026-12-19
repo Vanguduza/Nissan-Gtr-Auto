@@ -473,6 +473,21 @@ const server = createServer(async (req, res) => {
       return send(itemId);
     }
     if (["list_staff_home_carousel", "list_storefront_home_carousel", "list_storefront_home_rails"].includes(fn)) return send([]);
+    if (fn === "list_staff_storefront_campaigns") return send(s.campaigns || []);
+    if (fn === "save_staff_storefront_campaign") {
+      s.campaigns = s.campaigns || [];
+      const row = { id: body.p_id || "80000000-0000-4000-8000-000000000001", title: body.p_title, subtitle: body.p_subtitle || "", stock_item_id: body.p_stock_item_id, target_model: body.p_model || null, starts_at: body.p_start, ends_at: body.p_end, display_order: body.p_order ?? 0, enabled: Boolean(body.p_enabled) };
+      const idx = s.campaigns.findIndex((c) => c.id === row.id);
+      if (idx >= 0) s.campaigns[idx] = row; else s.campaigns.push(row);
+      return send(row.id);
+    }
+    if (fn === "list_customer_vehicle_master") return send([
+      { id: "VM-navara-d23", make: "nissan", model_family: "Navara", model_variant: "Nissan Navara", chassis_code: "D23", engine_code: "YS23DDTT", production_year: 2020, vin_prefix: "MNT" },
+      { id: "VM-xtrail-t32", make: "nissan", model_family: "X-Trail", model_variant: "Nissan X-Trail", chassis_code: "T32", engine_code: "QR25DE", production_year: 2019, vin_prefix: "JN1" },
+    ]);
+    if (fn === "get_staff_storefront_product_content") return send({ description: "", specifications: [], installation_notes: "", video_url: null, published: false });
+    if (fn === "save_staff_storefront_product_content") return send(true);
+    if (fn === "get_storefront_product_content") return send(null);
     if (fn === "set_storefront_home_carousel") {
       s.carousel = body.p_rank == null ? [] : [{ stock_item_id: body.p_stock_item_id, home_carousel_rank: body.p_rank, home_carousel_caption: body.p_caption, stock_items: { description: s.product.catalog_title } }];
       return send(null);

@@ -299,6 +299,24 @@
   outline: none;
 }
 
+.modelRowLead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.modelThumb {
+  flex: 0 0 auto;
+  width: 5.5rem;
+  height: 3.4rem;
+  object-fit: cover;
+  object-position: center 56%;
+  border-radius: 6px;
+  background: var(--dir-surface-subtle);
+  border: 1px solid var(--dir-border);
+}
+
 .modelText {
   display: grid;
   gap: 2px;

@@ -10,6 +10,7 @@ import {
   formatEpcModelYears,
   type EpcDirectoryModel,
 } from "@/lib/epc-model-directory";
+import { modelArtworkDirectUrl } from "@/lib/storefront-model-art";
 import styles from "./epc-model-directory.module.css";
 
 export function EpcModelDirectory({
@@ -215,6 +216,7 @@ export function EpcModelDirectory({
                       model.yearStart,
                       model.yearEnd,
                     );
+                    const heroUrl = modelArtworkDirectUrl(model.name);
                     return (
                       <li key={model.slug}>
                         <button
@@ -222,13 +224,27 @@ export function EpcModelDirectory({
                           className={styles.modelRow}
                           onClick={() => onSelectModel(model.slug)}
                         >
-                          <span className={styles.modelText}>
-                            <span className={styles.modelName}>
-                              {model.name}
-                            </span>
-                            {years ? (
-                              <span className={styles.modelYears}>{years}</span>
+                          <span className={styles.modelRowLead}>
+                            {heroUrl ? (
+                              /* eslint-disable-next-line @next/next/no-img-element */
+                              <img
+                                src={heroUrl}
+                                alt=""
+                                loading="lazy"
+                                className={styles.modelThumb}
+                                onError={(e) => {
+                                  e.currentTarget.style.display = "none";
+                                }}
+                              />
                             ) : null}
+                            <span className={styles.modelText}>
+                              <span className={styles.modelName}>
+                                {model.name}
+                              </span>
+                              {years ? (
+                                <span className={styles.modelYears}>{years}</span>
+                              ) : null}
+                            </span>
                           </span>
                           <ChevronRight
                             size={16}

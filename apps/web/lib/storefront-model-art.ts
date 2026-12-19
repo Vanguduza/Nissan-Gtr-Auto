@@ -1,12 +1,319 @@
-/** Existing canonical Nissan customer artwork. Representative family illustration,
- * not a fitment identity or a promise about the selected generation. */
-const artwork: Record<string,string> = {
- navara:"nissan_navara_d23.webp", xtrail:"nissan_x_trail_t32.webp",
- note:"nissan_note.webp", march:"nissan_march_micra.webp",
- micra:"nissan_march_micra.webp", serena:"nissan_serena_c26.webp",
- tiida:"nissan_tiida_hatch.webp", juke:"nissan_juke.webp", altima:"nissan_altima.webp",
+import type { SupabaseClient } from "@gtr/supabase-client";
+
+/** Canonical 93 Nissan catalog models from `public.catalog_r2_vehicle_master`. */
+export const CATALOG_NISSAN_MODELS: readonly string[] = [
+  "Nissan 180SX",
+  "Nissan 200SX",
+  "Nissan 240SX",
+  "Nissan 280ZX",
+  "Nissan 300ZX",
+  "Nissan 310/310GX",
+  "Nissan 350Z",
+  "Nissan 370Z",
+  "Nissan Altima",
+  "Nissan Armada",
+  "Nissan Atlas/Condor",
+  "Nissan Auster/Stanza",
+  "Nissan Avenir",
+  "Nissan Axxess",
+  "Nissan Bassara",
+  "Nissan BE",
+  "Nissan Bluebird",
+  "Nissan Bluebird Sylphy",
+  "Nissan Caravan/Homy",
+  "Nissan Cedric/Gloria",
+  "Nissan Cefiro",
+  "Nissan Cima",
+  "Nissan Civilian",
+  "Nissan Clipper",
+  "Nissan Crew",
+  "Nissan Cube",
+  "Nissan Cube/Cube Cubic",
+  "Nissan Datsun",
+  "Nissan Datsun 810",
+  "Nissan Dualis",
+  "Nissan Elgrand",
+  "Nissan Exa",
+  "Nissan Fairlady Z",
+  "Nissan Figaro",
+  "Nissan Frontier",
+  "Nissan Fuga",
+  "Nissan Hypermini",
+  "Nissan Infiniti Q45",
+  "Nissan Lafesta",
+  "Nissan Largo",
+  "Nissan Laurel",
+  "Nissan Laurel Spirit",
+  "Nissan Leopard",
+  "Nissan March",
+  "Nissan Maxima",
+  "Nissan Micra C+C",
+  "Nissan Mistral",
+  "Nissan Moco",
+  "Nissan Murano",
+  "Nissan GT-R",
+  "Nissan Van",
+  "Nissan Note",
+  "Nissan Otti",
+  "Nissan Pao",
+  "Nissan Passat (Volkswagen)",
+  "Nissan Pathfinder",
+  "Nissan Pickup",
+  "Nissan Pino",
+  "Nissan Prairie/Liberty",
+  "Nissan Presage",
+  "Nissan Presea",
+  "Nissan President",
+  "Nissan Primera",
+  "Nissan Pulsar",
+  "Nissan Pulsar/Langley/Liberta Villa",
+  "Nissan Quest",
+  "Nissan R`Nessa",
+  "Nissan Rasheen",
+  "Nissan Rogue",
+  "Nissan S-Cargo",
+  "Nissan Safari",
+  "Nissan Santana (Volkswagen)",
+  "Nissan Sentra/200SX",
+  "Nissan Serena",
+  "Nissan Silvia",
+  "Nissan Silvia/Gazelle",
+  "Nissan Skyline",
+  "Nissan Stagea",
+  "Nissan Stanza",
+  "Nissan Sunny Truck",
+  "Nissan Sunny/Luchino",
+  "Nissan Teana",
+  "Nissan Terrano",
+  "Nissan Terrano Regulus",
+  "Nissan Tiida/Tiida Latio",
+  "Nissan Tino",
+  "Nissan Titan",
+  "Nissan Truck-Hardbody",
+  "Nissan Vanette",
+  "Nissan Versa",
+  "Nissan Wingroad/AD/Expert",
+  "Nissan X-Trail",
+  "Nissan Xterra",
+];
+
+/**
+ * Existing canonical Nissan customer hero artwork filenames in `vehicle-artwork` bucket.
+ * Covers all 93 catalog models plus generation-specific overrides.
+ */
+const ARTWORK_BY_MODEL: Record<string, string> = {
+  "180sx": "nissan_180sx.webp",
+  "200sx": "nissan_200sx_silvia.webp",
+  "240sx": "nissan_200sx_silvia.webp",
+  "280zx": "nissan_fairlady_z_z33.webp",
+  "300zx": "nissan_fairlady_z_z33.webp",
+  "310310gx": "nissan_sunny_hatch.webp",
+  "350z": "nissan_350z.webp",
+  "370z": "nissan_370z.webp",
+  ad: "nissan_ad_wagon.webp",
+  adwagon: "nissan_ad_wagon.webp",
+  almera: "nissan_almera.webp",
+  altima: "nissan_altima.webp",
+  armada: "nissan_patrol_y61.webp",
+  atlas: "nissan_atlas.webp",
+  atlascondor: "nissan_atlas.webp",
+  austerstanza: "nissan_stanza.webp",
+  avenir: "nissan_avenir_wagon.webp",
+  axxess: "nissan_prairie_hatch.webp",
+  bassara: "nissan_elgrand_e50.webp",
+  be: "nissan_march_micra.webp",
+  bluebird: "nissan_bluebird.webp",
+  bluebirdsylphy: "nissan_sylphy.webp",
+  cabstar: "nissan_cabstar.webp",
+  caravan: "nissan_nv350_caravan.webp",
+  caravanhomy: "nissan_nv350_caravan.webp",
+  cedric: "nissan_cedric.webp",
+  cedricgloria: "nissan_cedric.webp",
+  cefiro: "nissan_cefiro.webp",
+  cima: "nissan_cima.webp",
+  civilian: "nissan_civilian.webp",
+  clipper: "nissan_clipper.webp",
+  crew: "nissan_cedric.webp",
+  cube: "nissan_note.webp",
+  cubecubecubic: "nissan_note.webp",
+  datsun: "nissan_navara_d22.webp",
+  datsun810: "nissan_bluebird.webp",
+  dayz: "nissan_dayz.webp",
+  dualis: "nissan_x_trail_t31.webp",
+  elgrand: "nissan_elgrand_e52.webp",
+  exa: "nissan_pulsar_hatch.webp",
+  expert: "nissan_expert.webp",
+  fairladyz: "nissan_fairlady_z_z34.webp",
+  figaro: "nissan_march_micra.webp",
+  frontier: "nissan_frontier.webp",
+  fuga: "nissan_fuga.webp",
+  gloria: "nissan_gloria.webp",
+  gtr: "nissan_gt_r_r35.webp",
+  hypermini: "nissan_leaf.webp",
+  infinitiq45: "nissan_cima.webp",
+  juke: "nissan_juke.webp",
+  kicks: "nissan_kicks.webp",
+  lafesta: "nissan_lafesta.webp",
+  largo: "nissan_serena_c24.webp",
+  laurel: "nissan_laurel.webp",
+  laurelspirit: "nissan_laurel.webp",
+  leaf: "nissan_leaf.webp",
+  leopard: "nissan_cefiro.webp",
+  march: "nissan_march_micra.webp",
+  maxima: "nissan_maxima.webp",
+  micra: "nissan_march_micra.webp",
+  micracc: "nissan_march_micra.webp",
+  mistral: "nissan_terrano.webp",
+  moco: "nissan_roox.webp",
+  murano: "nissan_murano_z51.webp",
+  navara: "nissan_navara_d23.webp",
+  note: "nissan_note.webp",
+  np200: "nissan_np300.webp",
+  np300: "nissan_np300.webp",
+  nv200: "nissan_nv200.webp",
+  nv350: "nissan_nv350_caravan.webp",
+  otti: "nissan_dayz.webp",
+  pao: "nissan_march_micra.webp",
+  passatvolkswagen: "nissan_bluebird.webp",
+  pathfinder: "nissan_pathfinder_r51.webp",
+  patrol: "nissan_patrol_y61.webp",
+  pickup: "nissan_navara_d22.webp",
+  pino: "nissan_dayz.webp",
+  prairie: "nissan_prairie_hatch.webp",
+  prairieliberty: "nissan_prairie_hatch.webp",
+  presage: "nissan_elgrand_e51.webp",
+  presea: "nissan_presea.webp",
+  president: "nissan_cima.webp",
+  primera: "nissan_primera.webp",
+  pulsar: "nissan_pulsar.webp",
+  pulsarlangleylibertavilla: "nissan_pulsar_hatch.webp",
+  qashqai: "nissan_x_trail_t32.webp",
+  quest: "nissan_quest.webp",
+  rasheen: "nissan_x_trail_t30.webp",
+  rnessa: "nissan_avenir_wagon.webp",
+  rogue: "nissan_x_trail_t32.webp",
+  roox: "nissan_roox.webp",
+  safari: "nissan_patrol_y61.webp",
+  santanavolkswagen: "nissan_laurel.webp",
+  scargo: "nissan_nv200.webp",
+  sentra: "nissan_sentra.webp",
+  sentra200sx: "nissan_sentra.webp",
+  serena: "nissan_serena_c26.webp",
+  silvia: "nissan_silvia_s15.webp",
+  silviagazelle: "nissan_silvia_s13.webp",
+  skyline: "nissan_skyline_v37.webp",
+  stagea: "nissan_stagea.webp",
+  stanza: "nissan_stanza.webp",
+  sunny: "nissan_sunny.webp",
+  sunnyluchino: "nissan_sunny.webp",
+  sunnytruck: "nissan_navara_d22.webp",
+  sylphy: "nissan_sylphy.webp",
+  teana: "nissan_teana.webp",
+  terrano: "nissan_terrano.webp",
+  terranoregulus: "nissan_terrano.webp",
+  tiida: "nissan_tiida_hatch.webp",
+  tiidatiidalatio: "nissan_tiida_sedan.webp",
+  tino: "nissan_note.webp",
+  titan: "nissan_titan.webp",
+  truckhardbody: "nissan_navara_d22.webp",
+  van: "nissan_vanette.webp",
+  vanette: "nissan_vanette.webp",
+  versa: "nissan_versa.webp",
+  vertex: "nissan_vertex.webp",
+  wingroad: "nissan_wingroad.webp",
+  wingroadadexpert: "nissan_wingroad.webp",
+  xtrail: "nissan_x_trail_t32.webp",
+  xterra: "nissan_pathfinder_r51.webp",
 };
-export function modelArtworkFilename(model:string):string|null {
- const name=model.trim().toLowerCase().replace(/^nissan\s+/,"").replace(/[^a-z0-9]/g,"");
- return artwork[name]??null;
+
+const GEN_OVERRIDES: Array<{ match: RegExp; file: string }> = [
+  { match: /^d22/i, file: "nissan_navara_d22.webp" },
+  { match: /^d40/i, file: "nissan_navara_d40.webp" },
+  { match: /^d23/i, file: "nissan_navara_d23.webp" },
+  { match: /^(bn)?r32/i, file: "nissan_gt_r_r32.webp" },
+  { match: /^(bcn)?r33/i, file: "nissan_gt_r_r33.webp" },
+  { match: /^(bn)?r34/i, file: "nissan_gt_r_r34.webp" },
+  { match: /^r35/i, file: "nissan_gt_r_r35.webp" },
+  { match: /^t30/i, file: "nissan_x_trail_t30.webp" },
+  { match: /^t31/i, file: "nissan_x_trail_t31.webp" },
+  { match: /^t32/i, file: "nissan_x_trail_t32.webp" },
+  { match: /^t33/i, file: "nissan_x_trail_t33.webp" },
+  { match: /^e50/i, file: "nissan_elgrand_e50.webp" },
+  { match: /^e51/i, file: "nissan_elgrand_e51.webp" },
+  { match: /^e52/i, file: "nissan_elgrand_e52.webp" },
+  { match: /^c24/i, file: "nissan_serena_c24.webp" },
+  { match: /^c25/i, file: "nissan_serena_c25.webp" },
+  { match: /^c26/i, file: "nissan_serena_c26.webp" },
+  { match: /^c27/i, file: "nissan_serena_c27.webp" },
+  { match: /^(p|r)?s13/i, file: "nissan_silvia_s13.webp" },
+  { match: /^(c)?s14/i, file: "nissan_silvia_s14.webp" },
+  { match: /^s15/i, file: "nissan_silvia_s15.webp" },
+  { match: /^(h)?z33/i, file: "nissan_fairlady_z_z33.webp" },
+  { match: /^(h)?z34/i, file: "nissan_fairlady_z_z34.webp" },
+  { match: /^z50/i, file: "nissan_murano_z50.webp" },
+  { match: /^z51/i, file: "nissan_murano_z51.webp" },
+  { match: /^z52/i, file: "nissan_murano_z52.webp" },
+  { match: /^r51/i, file: "nissan_pathfinder_r51.webp" },
+  { match: /^r52/i, file: "nissan_pathfinder_r52.webp" },
+  { match: /^y60/i, file: "nissan_patrol_y60.webp" },
+  { match: /^y61/i, file: "nissan_patrol_y61.webp" },
+  { match: /^v35/i, file: "nissan_skyline_v35.webp" },
+  { match: /^v36/i, file: "nissan_skyline_v36.webp" },
+  { match: /^v37/i, file: "nissan_skyline_v37.webp" },
+];
+
+export function modelArtworkFilename(
+  model: string,
+  generation?: string | null,
+): string | null {
+  const gen = (generation ?? "").trim().replace(/[^a-z0-9]/gi, "");
+  if (gen) {
+    for (const rule of GEN_OVERRIDES) {
+      if (rule.match.test(gen)) return rule.file;
+    }
+  }
+  const key = model
+    .trim()
+    .toLowerCase()
+    .replace(/^(nissan|datsun(?=\s+810))\s+/i, (m) =>
+      m.toLowerCase().startsWith("nissan") ? "" : m,
+    )
+    .replace(/[^a-z0-9]/g, "");
+  if (ARTWORK_BY_MODEL[key]) return ARTWORK_BY_MODEL[key];
+  const fullKey = model.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (ARTWORK_BY_MODEL[fullKey]) return ARTWORK_BY_MODEL[fullKey];
+  // Check slash-separated compound names by first segment.
+  const firstPart = model
+    .trim()
+    .toLowerCase()
+    .replace(/^nissan\s+/, "")
+    .split("/")[0]
+    .replace(/[^a-z0-9]/g, "");
+  return ARTWORK_BY_MODEL[firstPart] ?? null;
+}
+
+export function modelArtworkPublicUrl(
+  client: SupabaseClient,
+  model: string,
+  generation?: string | null,
+): string | null {
+  const filename = modelArtworkFilename(model, generation);
+  if (!filename) return null;
+  return client.storage.from("vehicle-artwork").getPublicUrl(filename).data
+    .publicUrl;
+}
+
+export function modelArtworkDirectUrl(
+  model: string,
+  generation?: string | null,
+  supabaseUrl?: string,
+): string | null {
+  const filename = modelArtworkFilename(model, generation);
+  if (!filename) return null;
+  const origin = (
+    supabaseUrl ||
+    process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    "https://api.nissangtrauto.co.zw"
+  ).replace(/\/$/, "");
+  return `${origin}/storage/v1/object/public/vehicle-artwork/${filename}`;
 }

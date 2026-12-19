@@ -13,6 +13,7 @@ import {
   type VehicleMasterRow,
 } from "@/lib/vehicle-catalog";
 import { saveCustomerVehicle } from "@/lib/customer-vehicle-session";
+import { modelArtworkDirectUrl } from "@/lib/storefront-model-art";
 import { createWebClient, friendlyError } from "@/lib/supabase";
 import styles from "./vehicle-selector.module.css";
 
@@ -81,6 +82,9 @@ export function VehicleSelector({ showNote = true, initialModel }: VehicleSelect
 
   const rows = load.kind === "ready" ? load.rows : [];
   const controlsDisabled = load.kind !== "ready";
+  const selectedHeroUrl = form.model
+    ? modelArtworkDirectUrl(form.model, form.generation || null)
+    : null;
 
   function completeSelection(
     selected: NonNullable<ReturnType<typeof VehicleCascade.fromCascade>>,
@@ -164,6 +168,20 @@ export function VehicleSelector({ showNote = true, initialModel }: VehicleSelect
         showNote={showNote}
         error={formError}
       />
+      {selectedHeroUrl ? (
+        <figure className={styles.heroPreview}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={selectedHeroUrl}
+            alt={form.model}
+            className={styles.heroPreviewImg}
+          />
+          <figcaption className={styles.heroPreviewCaption}>
+            <strong>{form.model}</strong>
+            {form.generation ? <span> · {form.generation}</span> : null}
+          </figcaption>
+        </figure>
+      ) : null}
       <button
         type="submit"
         className={styles.submit}
