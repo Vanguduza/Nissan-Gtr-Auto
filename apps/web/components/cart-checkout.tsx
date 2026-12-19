@@ -30,16 +30,21 @@ import {
   getCustomerOrder,
   fulfillmentLabel,
   getMyAccountSuspension,
+  listCollectionWarehouses,
+  listItemCollectionStock,
   loadCartLines,
   loadOpenCart,
   loadOwnCustomer,
   requireSession,
   setCartDeliveryPaymentMethod,
   setCustomerCartLineQty,
+  setCustomerCartWarehouse,
   type CartLineRow,
   type CartRow,
+  type CollectionWarehouse,
   type CustomerRow,
   type DeliveryPaymentMethod,
+  type ItemCollectionStock,
 } from "@/lib/customer-storefront";
 import { GuestCartCheckout } from "@/components/guest-cart-checkout";
 import { PaynowButton, PaynowInlineBadge } from "@/components/paynow-button";
@@ -91,8 +96,12 @@ export function CartCheckout() {
   const [onDelivery, setOnDelivery] = useState<OnDeliveryMethod>("cash_or_card_on_delivery");
   const [suspension, setSuspension] = useState<{ reason: string; owed: Owed } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [warehouseBusy, setWarehouseBusy] = useState(false);
   const [lineBusyId, setLineBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [collectionWarehouses, setCollectionWarehouses] = useState<CollectionWarehouse[]>([]);
+  const [collectionStock, setCollectionStock] = useState<ItemCollectionStock[]>([]);
+  const [selectedWarehouseId, setSelectedWarehouseId] = useState<string>("");
 
   const refresh = useCallback(async () => {
     const client = createWebClient();
@@ -115,6 +124,11 @@ export function CartCheckout() {
 
     const suspended = await getMyAccountSuspension(client);
     setSuspension(suspended.ok ? suspended.data : null);
+
+    const whs = await listCollectionWarehouses(client);
+    const whList = whs.ok ? whs.data : [];
+    setCollectionWarehouses(whList);
+    const defaultWh = whList.find((w) => !w.is_remote) ?? whList[0] ?? null;
 
     const cart = await loadOpenCart(client);
     if (!cart.ok) {
@@ -159,6 +173,7 @@ export function CartCheckout() {
         }
       }
       setFulfillment(activeCart.fulfillment_mode);
+      setSelectedWarehouseId(activeCart.warehouse_id || defaultWh?.id || "");
       // Column newer than the generated types: the cart remembers a pay-on-delivery choice.
       const saved = (activeCart as unknown as { delivery_payment_method?: string }).delivery_payment_method;
       if (saved && saved !== "prepay" && activeCart.fulfillment_mode === "dispatch") {
@@ -170,6 +185,15 @@ export function CartCheckout() {
         setStatus({ kind: "error", message: lines.error });
         return;
       }
+      const primaryItemIds = lines.data
+        .filter((l) => !l.is_core_charge && l.stock_item_id)
+        .map((l) => l.stock_item_id as string);
+      if (primaryItemIds.length > 0) {
+        const stockRes = await listItemCollectionStock(client, primaryItemIds);
+        setCollectionStock(stockRes.ok ? stockRes.data : []);
+      } else {
+        setCollectionStock([]);
+      }
       setCartCount(countPrimaryCartItems(lines.data));
       setStatus({
         kind: "ready",
@@ -180,6 +204,8 @@ export function CartCheckout() {
       return;
     }
 
+    setSelectedWarehouseId(defaultWh?.id ?? "");
+    setCollectionStock([]);
     setCartCount(0);
     setStatus({
       kind: "ready",
@@ -328,6 +354,31 @@ export function CartCheckout() {
     notifyCartChanged();
   }
 
+  async function switchCollectionWarehouse(nextWarehouseId: string) {
+    if (!nextWarehouseId || busy || warehouseBusy || lineBusyId !== null) return;
+    setMessage(null);
+    const cartId = status.kind === "ready" ? status.cart?.id : null;
+    if (!cartId) {
+      setSelectedWarehouseId(nextWarehouseId);
+      return;
+    }
+    const client = createWebClient();
+    if (!client) {
+      setMessage("Supabase is not configured.");
+      return;
+    }
+    setWarehouseBusy(true);
+    const res = await setCustomerCartWarehouse(client, cartId, nextWarehouseId);
+    setWarehouseBusy(false);
+    if (!res.ok) {
+      setMessage(res.error);
+      return;
+    }
+    clearCheckoutRequestId(cartId);
+    setSelectedWarehouseId(res.data);
+    await refresh();
+  }
+
   async function onCheckout() {
     setBusy(true);
     setMessage(null);
@@ -344,6 +395,7 @@ export function CartCheckout() {
         currency: "USD",
         fulfillmentMode: fulfillment,
         exchangeRate: 1,
+        warehouseId: selectedWarehouseId || undefined,
       });
       if (!created.ok) {
         setMessage(created.error);
@@ -514,6 +566,9 @@ export function CartCheckout() {
           Cart <code className={styles.sku}>{cart.document_number ?? cart.id}</code>
           {" · "}
           {fulfillmentLabel(cart.fulfillment_mode)}
+          {effectiveFulfillment === "immediate" && collectionWarehouses.length > 0
+            ? ` · ${(collectionWarehouses.find((w) => w.id === (selectedWarehouseId || cart.warehouse_id)) ?? collectionWarehouses[0]).name}`
+            : ""}
           {" · USD"}
         </p>
       ) : (
@@ -643,7 +698,7 @@ export function CartCheckout() {
               <span>
                 <strong>Click &amp; collect</strong>
                 <span className={styles.muted}>
-                  Pick up at Harare counter when ready
+                  Pick up at your chosen collection point when ready
                 </span>
               </span>
             </label>
@@ -659,6 +714,50 @@ export function CartCheckout() {
                 <span className={styles.muted}>Courier to your address</span>
               </span>
             </label>
+          </div>
+        </section>
+      ) : null}
+
+      {effectiveFulfillment === "immediate" && collectionWarehouses.length > 1 ? (
+        <section className={styles.fulfill} aria-labelledby="collection-point-heading">
+          <h2 id="collection-point-heading" className={styles.fulfillTitle}>
+            Collection point
+          </h2>
+          <div className={styles.fulfillOptions}>
+            {collectionWarehouses.map((wh) => {
+              const primaryLines = lines.filter((l) => !l.is_core_charge && l.stock_item_id);
+              const allAvailable =
+                primaryLines.length === 0 ||
+                collectionStock.length === 0 ||
+                primaryLines.every((line) => {
+                  const row = collectionStock.find(
+                    (s) => s.stock_item_id === line.stock_item_id && s.warehouse_id === wh.id,
+                  );
+                  return (row?.qty_available ?? 0) >= Number(line.qty);
+                });
+              return (
+                <label key={wh.id} className={styles.fulfillCard}>
+                  <input
+                    type="radio"
+                    name="collectionPoint"
+                    checked={(selectedWarehouseId || cart?.warehouse_id || collectionWarehouses[0]?.id) === wh.id}
+                    disabled={busy || warehouseBusy || lineBusyId !== null}
+                    onChange={() => void switchCollectionWarehouse(wh.id)}
+                  />
+                  <span>
+                    <strong>{wh.name}</strong>
+                    <span className={styles.muted} style={{ display: "block" }}>
+                      {wh.collection_point}
+                      {primaryLines.length > 0 && collectionStock.length > 0
+                        ? allAvailable
+                          ? " · All items available here"
+                          : " · Some items out of stock at this collection point"
+                        : ""}
+                    </span>
+                  </span>
+                </label>
+              );
+            })}
           </div>
         </section>
       ) : null}

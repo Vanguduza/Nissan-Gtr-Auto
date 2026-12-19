@@ -498,6 +498,19 @@ const server = createServer(async (req, res) => {
     if (fn === "list_pos_popular_spares" || fn === "list_pos_popular_spares_at_warehouse") return send([]);
     if (fn === "list_pos_popular_pins") return send([]);
     if (fn === "list_pos_hidden_bestsellers") return send([]);
+    if (fn === "list_public_collection_warehouses") return send([
+      { id: warehouseId, code: "MAIN", name: "Shop Stock", is_remote: false, collection_point: "Shop counter (main store)" },
+      { id: "90000000-0000-4000-8000-000000000099", code: "WH2", name: "Warehouse 2 (Remote)", is_remote: true, collection_point: "Warehouse 2 (Remote collection point)" },
+    ]);
+    if (fn === "list_public_item_collection_stock") {
+      const ids = Array.isArray(body.p_stock_item_ids) ? body.p_stock_item_ids : [];
+      return send(ids.flatMap((id) => [
+        { stock_item_id: id, warehouse_id: warehouseId, warehouse_code: "MAIN", warehouse_name: "Shop Stock", is_remote: false, collection_point: "Shop counter (main store)", qty_available: 10 },
+        { stock_item_id: id, warehouse_id: "90000000-0000-4000-8000-000000000099", warehouse_code: "WH2", warehouse_name: "Warehouse 2 (Remote)", is_remote: true, collection_point: "Warehouse 2 (Remote collection point)", qty_available: 0 },
+      ]));
+    }
+    if (fn === "set_customer_cart_warehouse") return send(body.p_warehouse_id);
+    if (fn === "quote_guest_cart_at_warehouse" || fn === "checkout_guest_cart_at_warehouse") return send({ lines: [], total: 0, currency: "USD", pickup_location: "Shop Stock" });
     if (fn === "get_my_pos_approver_status") {
       const ok = user.roles.includes("admin");
       return send({ is_approver: ok, source: ok ? "admin_role" : null });
@@ -516,7 +529,10 @@ const server = createServer(async (req, res) => {
     if (table === "payroll_lines") return send(user.name === "empty" ? [] : [{ id: lineId, employee_id: employeeId, gross_amount: 100, deductions_amount: 20, net_amount: 80, currency: "USD", payroll_run_id: runId, funded_at: s.funded ? new Date().toISOString() : null, payment_journal_id: s.funded ? journalId : null }]);
     if (table === "payroll_deduction_lines") return send([{ id: itemId, payroll_line_id: lineId, label: "Advance", amount: 20 }]);
     if (table === "hr_payslip_schedules") return send(s.schedules);
-    if (table === "warehouses") return send([{id:warehouseId,code:"MAIN",name:"Main warehouse"}]);
+    if (table === "warehouses") return send([
+      { id: warehouseId, code: "MAIN", name: "Shop Stock", role_code: "WH1", is_remote: false, collection_point: "Shop counter (main store)" },
+      { id: "90000000-0000-4000-8000-000000000099", code: "WH2", name: "Warehouse 2 (Remote)", role_code: "WH2", is_remote: true, collection_point: "Warehouse 2 (Remote collection point)" },
+    ]);
     if (table === "suppliers") return send([{id:"90000000-0000-4000-8000-000000000001",code:"FIX",name:"Fixture supplier",default_currency:"USD"}]);
     if (table === "stock_items") return send([{id:itemId,oem_part_number:"FIXTURE-OEM-1",description:"Nissan service filter",base_uom_id:"90000000-0000-4000-8000-000000000002"}]);
     if (table === "stock_item_shop_merch") return send(s.carousel);

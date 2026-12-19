@@ -93,7 +93,14 @@ export type PosResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
 // ───────── Sale setup (Quick Sale) ─────────
 export type FulfillmentMode = "immediate" | "dispatch";
-export type Warehouse = { id: string; code: string; name: string; roleCode?: string | null };
+export type Warehouse = {
+  id: string;
+  code: string;
+  name: string;
+  roleCode?: string | null;
+  isRemote?: boolean;
+  collectionPoint?: string | null;
+};
 export type SaleSetup = { warehouseId: string | null; currency: PosCurrency; fulfillmentMode: FulfillmentMode };
 
 // ───────── Customers + garage ─────────

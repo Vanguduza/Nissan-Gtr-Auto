@@ -1,16 +1,16 @@
 {
   "actor": "agy-tapiwa",
-  "branch_at_record": "feat/pos-dual-till-handover-cart-merge",
-  "change_id": "0732ef6d68f7b637bfe0",
+  "branch_at_record": "feat/two-warehouse-shop-stock-and-remote-wh2",
+  "change_id": "84117069c224f2626369",
   "changed_files": [
-    "apps/web/lib/pos/supabase-gateway.ts"
+    "supabase/tests/two_warehouse_collection_points_smoke.sql"
   ],
-  "diff_sha256": "0732ef6d68f7b637bfe066abe9ac2c4b2bf77f89753252a6feb1df82b1bce857",
+  "diff_sha256": "84117069c224f2626369c0107445a9f29b6d4c2c49dc8ab9292ca8ede709cb24",
   "domains": [
-    "web"
+    "backend"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-19T20:10:36.233161+00:00",
+  "recorded_at_utc": "2026-12-19T20:55:53.807968+00:00",
   "schema_version": 2,
-  "source_parent": "44dcc34174daead1f3f73e725eb56c8cc8441564"
+  "source_parent": "3cd833ae40df9e5845d958439de26c49f15724b4"
 }

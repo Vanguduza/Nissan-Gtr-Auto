@@ -399,7 +399,25 @@ export function createPreviewPosGateway(): PosGateway {
       return ok(true as const);
     },
 
-    listWarehouses: () => ok([{ id: "wh-main", code: "WH2", name: "Main counter" }, { id: "wh-yard", code: "WH3", name: "Yard store" }]),
+    listWarehouses: () =>
+      ok([
+        {
+          id: "wh-main",
+          code: "MAIN",
+          name: "Shop Stock",
+          roleCode: "WH1",
+          isRemote: false,
+          collectionPoint: "Shop counter (main store)",
+        },
+        {
+          id: "wh-remote",
+          code: "WH2",
+          name: "Warehouse 2 (Remote)",
+          roleCode: "WH2",
+          isRemote: true,
+          collectionPoint: "Warehouse 2 (Remote collection point)",
+        },
+      ]),
     openCart: (setup) => ok(save({ ...emptyCart(), currency: setup.currency, warehouseId: setup.warehouseId ?? "wh-main", fulfillmentMode: setup.fulfillmentMode })),
     createScanSession: (cartId) => {
       get(cartId);

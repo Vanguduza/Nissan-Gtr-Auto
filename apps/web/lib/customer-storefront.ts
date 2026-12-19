@@ -254,6 +254,96 @@ export async function requireSession(
   return { ok: true, data: { userId: data.session.user.id } };
 }
 
+export type CollectionWarehouse = {
+  id: string;
+  code: string;
+  name: string;
+  is_remote: boolean;
+  collection_point: string;
+};
+
+export type ItemCollectionStock = {
+  stock_item_id: string;
+  warehouse_id: string;
+  warehouse_code: string;
+  warehouse_name: string;
+  is_remote: boolean;
+  collection_point: string;
+  qty_available: number;
+};
+
+export async function listCollectionWarehouses(
+  client: SupabaseClient,
+): Promise<StorefrontResult<CollectionWarehouse[]>> {
+  const { data, error } = await storefrontRpc(
+    client,
+    "list_public_collection_warehouses",
+    {},
+  );
+  if (error) return { ok: false, error: error.message };
+  const rows = Array.isArray(data) ? data : [];
+  return {
+    ok: true,
+    data: rows.map((row) => {
+      const r = row as Record<string, unknown>;
+      return {
+        id: String(r.id ?? ""),
+        code: String(r.code ?? ""),
+        name: String(r.name ?? ""),
+        is_remote: Boolean(r.is_remote),
+        collection_point: String(r.collection_point ?? r.name ?? ""),
+      };
+    }),
+  };
+}
+
+export async function listItemCollectionStock(
+  client: SupabaseClient,
+  stockItemIds: string[],
+): Promise<StorefrontResult<ItemCollectionStock[]>> {
+  const ids = [...new Set(stockItemIds.map((x) => x.trim()).filter(Boolean))].slice(0, 100);
+  if (ids.length === 0) return { ok: true, data: [] };
+  const { data, error } = await storefrontRpc(
+    client,
+    "list_public_item_collection_stock",
+    { p_stock_item_ids: ids },
+  );
+  if (error) return { ok: false, error: error.message };
+  const rows = Array.isArray(data) ? data : [];
+  return {
+    ok: true,
+    data: rows.map((row) => {
+      const r = row as Record<string, unknown>;
+      return {
+        stock_item_id: String(r.stock_item_id ?? ""),
+        warehouse_id: String(r.warehouse_id ?? ""),
+        warehouse_code: String(r.warehouse_code ?? ""),
+        warehouse_name: String(r.warehouse_name ?? ""),
+        is_remote: Boolean(r.is_remote),
+        collection_point: String(r.collection_point ?? r.warehouse_name ?? ""),
+        qty_available: Number(r.qty_available ?? 0),
+      };
+    }),
+  };
+}
+
+export async function setCustomerCartWarehouse(
+  client: SupabaseClient,
+  cartId: string,
+  warehouseId: string,
+): Promise<StorefrontResult<string>> {
+  const { data, error } = await storefrontRpc(
+    client,
+    "set_customer_cart_warehouse",
+    {
+      p_cart_id: cartId,
+      p_warehouse_id: warehouseId,
+    },
+  );
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, data: typeof data === "string" ? data : warehouseId };
+}
+
 export async function resolveMainWarehouseId(
   client: SupabaseClient,
 ): Promise<StorefrontResult<string>> {
@@ -315,6 +405,7 @@ export async function ensureOpenCart(
     currency?: Currency;
     fulfillmentMode?: FulfillmentMode;
     exchangeRate?: number;
+    warehouseId?: string;
   } = {},
 ): Promise<StorefrontResult<CartRow>> {
   const existing = await loadOpenCart(client);
@@ -344,7 +435,9 @@ export async function ensureOpenCart(
     }
   }
 
-  const warehouse = await resolveMainWarehouseId(client);
+  const warehouse = opts.warehouseId?.trim()
+    ? { ok: true as const, data: opts.warehouseId.trim() }
+    : await resolveMainWarehouseId(client);
   if (!warehouse.ok) return warehouse;
 
   const currency = opts.currency ?? "USD";

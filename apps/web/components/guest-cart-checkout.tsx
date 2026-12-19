@@ -6,7 +6,8 @@ import { OrderStageIndicator, computeOrderStages } from "@/components/order-stag
 import { PaynowButton, PaynowInlineBadge } from "@/components/paynow-button";
 import { notifyCartChanged } from "@/lib/cart-count";
 import { createWebClient, friendlyError } from "@/lib/supabase";
-import { listGuestDeliveryZones,quoteGuestDelivery,checkoutGuestDelivery,checkoutGuestDeliveryOnDelivery,type GuestDeliveryPaymentMethod,type GuestDeliveryZone,initiateGuestPaynow, checkoutGuestCart, clearGuestReceipt, finishGuestCart, guestCheckoutStatus, guestRequest, pendingGuestRequest, lastGuestRequest, quoteGuestCart, readGuestCart, writeGuestCart, type GuestLine, type GuestQuote, type GuestReceipt } from "@/lib/guest-cart";
+import { listGuestDeliveryZones,quoteGuestDelivery,checkoutGuestDelivery,checkoutGuestDeliveryOnDelivery,type GuestDeliveryPaymentMethod,type GuestDeliveryZone,initiateGuestPaynow, checkoutGuestCartAtWarehouse, clearGuestReceipt, finishGuestCart, guestCheckoutStatus, guestRequest, pendingGuestRequest, lastGuestRequest, quoteGuestCartAtWarehouse, readGuestCart, writeGuestCart, type GuestLine, type GuestQuote, type GuestReceipt } from "@/lib/guest-cart";
+import { listCollectionWarehouses, type CollectionWarehouse } from "@/lib/customer-storefront";
 import styles from "@/app/(storefront)/page.module.css";
 import guest from "./guest-cart-checkout.module.css";
 
@@ -25,7 +26,9 @@ export function GuestCartCheckout(){
   const [zone,setZone]=useState("");
   const [payMethod,setPayMethod]=useState<GuestDeliveryPaymentMethod>("prepay");
   const [line1,setLine1]=useState(""),[line2,setLine2]=useState("");
-  useEffect(()=>{const c=createWebClient();let active=true;if(c)void listGuestDeliveryZones(c).then(v=>{if(active&&Array.isArray(v))setZones(v);}).catch(()=>{});return()=>{active=false};},[]);
+  const [warehouses,setWarehouses]=useState<CollectionWarehouse[]>([]);
+  const [warehouseId,setWarehouseId]=useState("");
+  useEffect(()=>{const c=createWebClient();let active=true;if(c){void listGuestDeliveryZones(c).then(v=>{if(active&&Array.isArray(v))setZones(v);}).catch(()=>{});void listCollectionWarehouses(c).then(v=>{if(active&&v.ok)setWarehouses(v.data);}).catch(()=>{});}return()=>{active=false};},[]);
 
   useEffect(()=>{setLines(readGuestCart());setLoading(false);},[]);
   useEffect(()=>{
@@ -49,13 +52,13 @@ export function GuestCartCheckout(){
         if(result){setReceipt(result);return;}
       }
       if(lines.length){
-        const result=zone?await quoteGuestDelivery(client,lines,zone):await quoteGuestCart(client,lines);
+        const result=zone?await quoteGuestDelivery(client,lines,zone):await quoteGuestCartAtWarehouse(client,lines,warehouseId||null);
         if(active)setQuote(result);
       }
     }
     void refresh().catch(e=>{if(active)setMessage(friendlyError(e instanceof Error?e.message:""));});
     return()=>{active=false;};
-  },[lines,loading,revision,zone]);
+  },[lines,loading,revision,zone,warehouseId]);
   function change(id:string,qty:number){
     setMessage("");
     const next=lines.flatMap(x=>x.id!==id?[x]:qty>0?[{...x,qty}]:[]);
@@ -70,7 +73,7 @@ export function GuestCartCheckout(){
       const req=guestRequest();
       const previous=await guestCheckoutStatus(client,req);
       const normalizedPhone=phone.replace(/[\s()-]/g,"");
-      const result=previous??(zone?(payMethod==="prepay"?await checkoutGuestDelivery(client,req,lines,quote.total,name.trim(),normalizedPhone,zone,line1.trim(),line2.trim()):await checkoutGuestDeliveryOnDelivery(client,req,lines,quote.total,name.trim(),normalizedPhone,zone,line1.trim(),line2.trim(),payMethod)):await checkoutGuestCart(client,req,lines,quote.total,name.trim(),normalizedPhone));
+      const result=previous??(zone?(payMethod==="prepay"?await checkoutGuestDelivery(client,req,lines,quote.total,name.trim(),normalizedPhone,zone,line1.trim(),line2.trim()):await checkoutGuestDeliveryOnDelivery(client,req,lines,quote.total,name.trim(),normalizedPhone,zone,line1.trim(),line2.trim(),payMethod)):await checkoutGuestCartAtWarehouse(client,req,lines,quote.total,name.trim(),normalizedPhone,warehouseId||null));
       if(!result?.order_id)throw new Error("Checkout response unavailable. Retry to check your existing order.");
       finishGuestCart(req);notifyCartChanged();setReceipt(result);setLines([]);
     }catch(e){setMessage(friendlyError(e instanceof Error?e.message:""));setRevision(v=>v+1);}
@@ -103,7 +106,8 @@ export function GuestCartCheckout(){
       </section>
       <form className={guest.panel} onSubmit={e=>void place(e)}>
         <h2>Guest checkout</h2><p>{zone?"Delivery · online payment before dispatch.":"Click & collect · Pay at the parts counter."} Stock is reserved for 20 minutes. {process.env.NEXT_PUBLIC_GUEST_ONLINE_CHECKOUT_ENABLED==="1"?"Online payment is available after reservation.":""}</p>
-        {quote?.pickup_location&&<p>Collection stock location: <strong>{quote.pickup_location}</strong></p>}
+        {quote?.pickup_location&&<p>Collection stock location: <strong>{quote.pickup_location}</strong>{quote.collection_point&&quote.collection_point!==quote.pickup_location?` — ${quote.collection_point}`:""}</p>}
+        {!zone&&warehouses.length>1&&<label>Collection point<select disabled={busy} value={warehouseId} onChange={e=>{setWarehouseId(e.target.value);setQuote(null);setMessage("");}}><option value="">Auto (Shop Stock first)</option>{warehouses.map(w=><option key={w.id} value={w.id}>{w.name}{w.collection_point&&w.collection_point!==w.name?` — ${w.collection_point}`:""}</option>)}</select></label>}
         {process.env.NEXT_PUBLIC_GUEST_ONLINE_CHECKOUT_ENABLED==="1"&&zones.length>0&&<><label>Fulfilment<select disabled={busy} value={zone} onChange={e=>{const next=e.target.value;setZone(next);if(!next)setPayMethod("prepay");setQuote(null);setMessage("");}}><option value="">Click & collect</option>{zones.map(z=><option key={z.id} value={z.id}>Delivery — {z.city} ({money(z.fee_usd)})</option>)}</select></label>{zone&&<><label>Street address<input required minLength={5} maxLength={200} autoComplete="address-line1" disabled={busy} value={line1} onChange={e=>setLine1(e.target.value)}/></label><label>Suburb / additional details<input maxLength={200} autoComplete="address-line2" disabled={busy} value={line2} onChange={e=>setLine2(e.target.value)}/></label><fieldset className={styles.fulfill} aria-label="Payment method"><legend className={styles.fulfillTitle}>How will you pay?</legend><div className={styles.fulfillOptions}><label className={styles.fulfillCard}><input type="radio" name="guestPay" checked={payMethod==="prepay"} onChange={()=>setPayMethod("prepay")} /><span><PaynowInlineBadge /></span></label><label className={styles.fulfillCard}><input type="radio" name="guestPay" checked={payMethod!=="prepay"} onChange={()=>setPayMethod("cash_or_card_on_delivery")} /><span><strong>Pay on delivery</strong><span className={styles.muted}>Cash or card (Zimbabwe bank swipe machine)</span></span></label></div>{payMethod!=="prepay"&&<label style={{marginTop:"0.5rem"}}>Pay on delivery option<select disabled={busy} value={payMethod} onChange={e=>setPayMethod(e.target.value as GuestDeliveryPaymentMethod)}><option value="cash_or_card_on_delivery">Cash or card (swipe machine)</option><option value="cash_on_delivery">Cash only (USD)</option><option value="card_on_delivery">Card (driver brings swipe machine)</option></select></label>}</fieldset></>}</>}
         <label>Full name<input autoComplete="name" disabled={busy} value={name} onChange={e=>setName(e.target.value)} required minLength={2} maxLength={100}/></label>
         <label>Contact phone<input type="tel" autoComplete="tel" disabled={busy} placeholder="+263771234567" value={phone} onChange={e=>setPhone(e.target.value)} required pattern="[+][1-9][0-9]{7,14}"/></label>

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@gtr/supabase-client";
 
 export type GuestLine = { id: string; qty: number };
-export type GuestQuote = { lines: {id: string; title: string; qty: number; unit_price: number; core_charge: number; line_total: number}[]; total: number; currency: "USD"; pickup_location?: string; delivery_city?:string; delivery_fee?:number; parts_total?:number; min_days?:number; max_days?:number };
+export type GuestQuote = { lines: {id: string; title: string; qty: number; unit_price: number; core_charge: number; line_total: number}[]; total: number; currency: "USD"; pickup_location?: string; collection_point?: string; is_remote?: boolean; delivery_city?:string; delivery_fee?:number; parts_total?:number; min_days?:number; max_days?:number };
 export type GuestDeliveryPaymentMethod = "prepay" | "cash_or_card_on_delivery" | "cash_on_delivery" | "card_on_delivery";
 export type GuestReceipt = { order_id: string; reference: string; state: string; total: number; expires_at: string | null; pickup_location?: string; fulfillment_mode?:string; delivery_payment_method?:GuestDeliveryPaymentMethod; paid?:boolean; invoice_created?:boolean; delivery_city?:string; delivery_fee?:number; min_days?:number; max_days?:number; delivery_status?:string; delivery_eta?:string; pick_list_status?:string|null; delivery_note_status?:string|null };
 type Request = { id: string; token: string };
@@ -61,8 +61,18 @@ async function rpc<T>(client: SupabaseClient,name:string,args:Record<string,unkn
 export function quoteGuestCart(client:SupabaseClient,lines:GuestLine[]) {
   return rpc<GuestQuote>(client,"quote_guest_cart",{p_lines:lines});
 }
+export function quoteGuestCartAtWarehouse(client:SupabaseClient,lines:GuestLine[],warehouseId:string|null) {
+  return warehouseId
+    ? rpc<GuestQuote>(client,"quote_guest_cart_at_warehouse",{p_lines:lines,p_warehouse_id:warehouseId})
+    : quoteGuestCart(client,lines);
+}
 export function checkoutGuestCart(client:SupabaseClient,req:Request,lines:GuestLine[],total:number,name:string,phone:string) {
   return rpc<GuestReceipt>(client,"checkout_guest_cart",{p_request_id:req.id,p_token:req.token,p_lines:lines,p_expected_total:total,p_name:name,p_phone:phone});
+}
+export function checkoutGuestCartAtWarehouse(client:SupabaseClient,req:Request,lines:GuestLine[],total:number,name:string,phone:string,warehouseId:string|null) {
+  return warehouseId
+    ? rpc<GuestReceipt>(client,"checkout_guest_cart_at_warehouse",{p_request_id:req.id,p_token:req.token,p_lines:lines,p_expected_total:total,p_name:name,p_phone:phone,p_warehouse_id:warehouseId})
+    : checkoutGuestCart(client,req,lines,total,name,phone);
 }
 export function guestCheckoutStatus(client:SupabaseClient,req:Request) {
   return rpc<GuestReceipt|null>(client,"guest_checkout_status",{p_request_id:req.id,p_token:req.token});
