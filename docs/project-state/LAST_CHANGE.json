@@ -1,34 +1,16 @@
 {
   "actor": "agy-tapiwa",
   "branch_at_record": "feat/pos-dual-till-handover-cart-merge",
-  "change_id": "f390f9a91fc1e3bf39fd",
+  "change_id": "0732ef6d68f7b637bfe0",
   "changed_files": [
-    "apps/web/components/pos/CurrentSale.tsx",
-    "apps/web/components/pos/PartCard.tsx",
-    "apps/web/components/pos/PosDialogs.tsx",
-    "apps/web/components/pos/PosHeader.tsx",
-    "apps/web/components/pos/PosScreens.tsx",
-    "apps/web/components/pos/TillScreen.tsx",
-    "apps/web/lib/pos/gateway.ts",
-    "apps/web/lib/pos/offline/gateway.ts",
-    "apps/web/lib/pos/preview-gateway.ts",
-    "apps/web/lib/pos/supabase-gateway.ts",
-    "apps/web/lib/pos/types.ts",
-    "apps/web/lib/pos/use-pos.ts",
-    "apps/web/tests/pos-till-cart.test.ts",
-    "scripts/verify-database-baseline.py",
-    "supabase/migrations/20261219201500_pos_dual_till_handover_clockin_cart_merge.sql",
-    "supabase/tests/pos_dual_till_handover_cart_merge_smoke.sql",
-    "tests/staff/backend-fixture.mjs"
+    "apps/web/lib/pos/supabase-gateway.ts"
   ],
-  "diff_sha256": "f390f9a91fc1e3bf39fd9cceb145a9583ad6406dc6bd7bfc79804a31d08cb5c5",
+  "diff_sha256": "0732ef6d68f7b637bfe066abe9ac2c4b2bf77f89753252a6feb1df82b1bce857",
   "domains": [
-    "backend",
-    "repository",
     "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-19T20:07:19.178019+00:00",
+  "recorded_at_utc": "2026-12-19T20:10:36.233161+00:00",
   "schema_version": 2,
-  "source_parent": "255c6e7194836f1793aef36ea615a8e45d61fa87"
+  "source_parent": "44dcc34174daead1f3f73e725eb56c8cc8441564"
 }

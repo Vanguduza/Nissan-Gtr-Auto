@@ -405,7 +405,7 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
   }
 
   /** Vehicle-filtered search over the full catalogue (R2 shard + shop stock); null = not available. */
-  async liveVehicleSearch(v: SelectedVehicle, q: string, warehouseId?: string | null): Promise<PosPart[] | null> {
+  async function liveVehicleSearch(v: SelectedVehicle, q: string, warehouseId?: string | null): Promise<PosPart[] | null> {
     const id = await vehicleMasterId(v);
     if (!id) return null;
     try {
