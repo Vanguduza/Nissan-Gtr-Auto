@@ -1,19 +1,23 @@
 {
   "actor": "agy-tapiwa",
-  "branch_at_record": "feat/storefront-studio-media-and-pdp-editor",
-  "change_id": "b5c1bd635af27e59d1a6",
+  "branch_at_record": "fix/home-carousel-images-models-directory",
+  "change_id": "017b682e279b0db2fb63",
   "changed_files": [
-    "apps/web/components/staff-customer-pdp-editor.tsx",
-    "apps/web/components/staff-product-pages-panel.tsx",
-    "tests/staff/backend-fixture.mjs"
+    "apps/web/app/(storefront)/vehicle/models/page.tsx",
+    "apps/web/app/(storefront)/vehicle/page.tsx",
+    "apps/web/components/discovery-collections.tsx",
+    "apps/web/components/product-rail.module.css",
+    "apps/web/components/storefront-model-directory.tsx",
+    "apps/web/lib/catalog-product.ts",
+    "apps/web/lib/storefront-model-directory.test.mjs",
+    "apps/web/lib/storefront-model-directory.ts"
   ],
-  "diff_sha256": "b5c1bd635af27e59d1a658c19328eaa6e75e334d920e9a32fd7bcd57052ffbc3",
+  "diff_sha256": "017b682e279b0db2fb631fdfd4e6123267103f9ab281acc57d9e10118cefe06f",
   "domains": [
-    "repository",
     "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-19T17:53:31.655616+00:00",
+  "recorded_at_utc": "2026-12-19T19:29:26.246469+00:00",
   "schema_version": 2,
-  "source_parent": "4327d01b4976f5e8077023f5993d22dc1a497376"
+  "source_parent": "c3fd7178eeb919c4b6ff7039cb8376f652404e11"
 }
