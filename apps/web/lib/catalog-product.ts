@@ -1056,14 +1056,33 @@ export async function listHomeCarousel(
   }
   // Older rails RPC has no stock id: link to a shop search by name instead of
   // putting the part number in the URL.
-  const data = rails.featured.slice(0, limit).map((item, i) => ({
+  const featured = rails.featured.slice(0, limit);
+  const ids = featured.flatMap((item) => (item.id ? [item.id] : []));
+  const imageById = new Map<string, string>();
+  if (ids.length) {
+    const db = client as unknown as {
+      from: (t: string) => ReturnType<SupabaseClient["from"]>;
+    };
+    const { data: imgRows } = await db
+      .from("stock_item_images")
+      .select("stock_item_id, storage_path, is_primary, sort_order")
+      .in("stock_item_id", ids)
+      .order("is_primary", { ascending: false })
+      .order("sort_order", { ascending: true });
+    for (const row of (imgRows ?? []) as Array<{ stock_item_id: string; storage_path: string }>) {
+      if (!imageById.has(row.stock_item_id)) {
+        imageById.set(row.stock_item_id, productImagePublicUrl(client, row.storage_path));
+      }
+    }
+  }
+  const data = featured.map((item, i) => ({
       id: item.id ?? `featured-${i}`,
       href: item.id
         ? partHref({ id: item.id })
         : `/shop?q=${encodeURIComponent(item.name)}`,
       name: item.name,
       caption: item.discountDescription ?? null,
-      imageUrl: null,
+      imageUrl: item.id ? imageById.get(item.id) ?? null : null,
       usd: item.usd,
       zig: item.zig,
       stock: item.stock,

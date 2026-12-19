@@ -11,7 +11,8 @@ export default async function VehiclePage({searchParams}:{searchParams:Promise<{
       <div className={styles.sectionHead}>
         <h1 className={styles.sectionTitle}>Select your vehicle</h1>
         <p className={styles.sectionLede}>
-          Make / model / engine or VIN. Saved vehicles live in{" "}
+          Make / model / engine or VIN, or{" "}
+          <Link href="/vehicle/models">browse all models</Link>. Saved vehicles live in{" "}
           <Link href="/account/garage">My Account → My Garage</Link>.
         </p>
       </div>

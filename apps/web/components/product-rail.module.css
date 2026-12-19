@@ -163,7 +163,8 @@
 .actions { display:grid;grid-template-columns:repeat(3,minmax(0,1fr)); gap:.2rem;padding:.2rem .4rem .4rem; }
 .actions button { display:flex; align-items:center;justify-content:center; min-height:44px; border:1px solid #ddd;border-radius:.4rem;background:white;color:#252833;cursor:pointer; }
 .actions button[aria-pressed=true] { color:var(--gtr-red); }
-.actions .quickAdd { background:var(--gtr-red);color:#fff;border-color:transparent; }
+.actions .quickAdd { background:#f3f4f6;color:var(--gtr-steel,#15181f);border-color:#d9dce1; }
+.actions .quickAdd:hover:not(:disabled),.actions .quickAdd:focus-visible { background:var(--gtr-steel,#15181f);color:#fff;border-color:var(--gtr-steel,#15181f); }
 .actions button:disabled,.dialogAdd:disabled{opacity:.5;cursor:default;}
 .feedback{font-size:.72rem;padding:.3rem;margin:0;color:#1c6d4c;overflow-wrap:anywhere;}
 .quickDialog { position:fixed; inset:0; margin:auto; max-height:90dvh; max-width:min(30rem,94vw); width:100%;border:1px solid #ddd;border-radius:1rem;padding:0;color:#15181f; }

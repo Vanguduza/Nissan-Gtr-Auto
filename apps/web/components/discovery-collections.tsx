@@ -17,7 +17,6 @@ const preferred = [
   "tiida",
   "qashqai",
   "juke",
-  "gt-r",
   "altima",
   "pathfinder",
   "elgrand",
@@ -35,7 +34,9 @@ export function DiscoveryCollections() {
       void listVehicleMaster(c)
         .then((r) => {
           if (!active || !r.ok) return;
-          const all = VehicleCascade.models(r.data, "Nissan");
+          const all = VehicleCascade.models(r.data, "Nissan").filter(
+            (m) => !/gt-?r/i.test(m),
+          );
           const choices = preferred
             .flatMap((p) => {
               const match = all.find((m) => m.toLowerCase().includes(p));
@@ -73,7 +74,7 @@ export function DiscoveryCollections() {
         <section aria-label="Shop by Nissan model">
           <header>
             <h2>Shop by Nissan model</h2>
-            <Link href="/vehicle">All vehicles →</Link>
+            <Link href="/vehicle/models">All models →</Link>
           </header>
           <ul className={styles.models}>
             {models.map((model) => (
