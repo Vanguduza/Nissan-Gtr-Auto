@@ -1,17 +1,16 @@
 {
   "actor": "agy-tapiwa",
-  "branch_at_record": "feat/android-management-delivery-parity",
-  "change_id": "f07526ba733d7729ed8c",
+  "branch_at_record": "feat/android-customer-parity",
+  "change_id": "97ff61283633bc2d344b",
   "changed_files": [
-    "apps/android-management/feature/pos-ui/src/main/java/co/zw/nissangtr/pos/ui/sale/PosCardTerminal.kt",
-    "apps/android-management/feature/pos-ui/src/main/java/co/zw/nissangtr/pos/ui/sale/PosReservedPayment.kt"
+    "apps/android-customer/feature/catalog/src/test/snapshots/images/co.zw.nissangtr.customer.catalog_PreviewLockedScreenshotTest_themesShop_theme_shop_illustrated_light.png"
   ],
-  "diff_sha256": "f07526ba733d7729ed8cc7f4de114ab3490c93e944315be062858b0fd065fda1",
+  "diff_sha256": "97ff61283633bc2d344b8254dc3e8b408a1edfcaf7a7183812f9f28a5920168a",
   "domains": [
-    "management-android"
+    "customer-android"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-19T22:06:49.563456+00:00",
+  "recorded_at_utc": "2026-12-19T23:07:04.897749+00:00",
   "schema_version": 2,
-  "source_parent": "2e433d44948427774bc135131b6be07ce0aa146f"
+  "source_parent": "b57f5fc0391bccaab114c5aad434cdf876c29bef"
 }

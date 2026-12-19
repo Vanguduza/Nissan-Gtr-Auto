@@ -25,7 +25,11 @@ object ProductImageStorage {
     }
 
     fun publicUrl(storagePath: String?): String? {
-        val path = storagePath?.trim()?.trimStart('/')?.takeIf { it.isNotEmpty() } ?: return null
+        val trimmed = storagePath?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (trimmed.startsWith("https://", ignoreCase = true) || trimmed.startsWith("http://", ignoreCase = true)) {
+            return trimmed
+        }
+        val path = trimmed.trimStart('/')
         return base?.let { it + path }
     }
 }

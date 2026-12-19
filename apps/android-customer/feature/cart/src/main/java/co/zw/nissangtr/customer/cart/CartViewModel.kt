@@ -3,7 +3,9 @@ package co.zw.nissangtr.customer.cart
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import co.zw.nissangtr.customer.rpc.CartLineSummary
 import co.zw.nissangtr.customer.rpc.CartSummary
+import co.zw.nissangtr.customer.rpc.CollectionWarehouse
 import co.zw.nissangtr.customer.rpc.CurrencyCode
 import co.zw.nissangtr.customer.rpc.DeliveryPaymentMethod
 import co.zw.nissangtr.customer.rpc.FulfillmentMode
@@ -21,6 +23,9 @@ data class CartUiState(
     val cart: CartSummary? = null,
     val addresses: List<co.zw.nissangtr.customer.rpc.CustomerAddress> = emptyList(),
     val selectedAddressId: String? = null,
+    val warehouses: List<CollectionWarehouse> = emptyList(),
+    val selectedWarehouseId: String? = null,
+    val stockByItemWarehouse: Map<String, Map<String, Double>> = emptyMap(),
     val lastInvoiceId: String? = null,
     /** [DeliveryPaymentMethod.PREPAY]: pay online after placing; otherwise the driver collects. */
     val deliveryPayment: DeliveryPaymentMethod = DeliveryPaymentMethod.PREPAY,
@@ -78,6 +83,89 @@ class CartViewModel(
     }
     fun onAddressSelect(id: String) = _state.update { it.copy(selectedAddressId = id) }
 
+    fun selectCollectionWarehouse(warehouseId: String) {
+        val prevWarehouseId = _state.value.selectedWarehouseId
+        val cart = _state.value.cart
+        _state.update { it.copy(selectedWarehouseId = warehouseId, error = null) }
+        if (cart == null || cart.fulfillmentMode != FulfillmentMode.IMMEDIATE) return
+        viewModelScope.launch {
+            runCatching { rpc.setCustomerCartWarehouse(cart.id, warehouseId) }
+                .onSuccess { resolvedId ->
+                    _state.update { st ->
+                        st.copy(
+                            selectedWarehouseId = resolvedId,
+                            cart = st.cart?.copy(warehouseId = resolvedId),
+                        )
+                    }
+                }
+                .onFailure { e ->
+                    _state.update {
+                        it.copy(
+                            selectedWarehouseId = prevWarehouseId,
+                            error = e.message ?: "Could not switch collection point.",
+                        )
+                    }
+                }
+        }
+    }
+
+    fun updateLineQty(
+        line: CartLineSummary,
+        nextQty: Double,
+        onChanged: () -> Unit = {},
+    ) {
+        if (_state.value.busy) return
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, error = null, message = null) }
+            try {
+                rpc.setCustomerCartLineQty(line.id, nextQty.coerceAtLeast(0.0))
+                val updatedCart = rpc.getOpenCart()
+                val stock = if (updatedCart != null && updatedCart.lines.isNotEmpty()) {
+                    runCatching {
+                        rpc.listPublicItemCollectionStock(updatedCart.lines.map { it.stockItemId }.distinct())
+                    }.getOrDefault(_state.value.stockByItemWarehouse)
+                } else {
+                    emptyMap()
+                }
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        cart = updatedCart,
+                        stockByItemWarehouse = stock,
+                    )
+                }
+                onChanged()
+            } catch (e: Exception) {
+                _state.update { it.copy(busy = false, error = e.message ?: "Could not update cart item.") }
+            }
+        }
+    }
+
+    fun removeLine(line: CartLineSummary, onChanged: () -> Unit = {}) =
+        updateLineQty(line = line, nextQty = 0.0, onChanged = onChanged)
+
+    fun cancelCheckoutReservation(onChanged: () -> Unit = {}) {
+        val orderId = _state.value.cart?.checkoutOrderId ?: return
+        if (_state.value.busy) return
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, error = null, message = null) }
+            try {
+                rpc.cancelCustomerCommerceOrder(orderId)
+                val updatedCart = rpc.getOpenCart()
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        cart = updatedCart,
+                        message = "Reservation cancelled. You can edit your cart now.",
+                    )
+                }
+                onChanged()
+            } catch (e: Exception) {
+                _state.update { it.copy(busy = false, error = e.message ?: "Could not cancel reservation.") }
+            }
+        }
+    }
+
     fun refresh() {
         viewModelScope.launch {
             _state.update { it.copy(busy = true, error = null) }
@@ -86,8 +174,18 @@ class CartViewModel(
                 val cart = rpc.getOpenCart()
                 val addresses = runCatching { rpc.listOwnAddresses() }.getOrDefault(emptyList())
                 val suspension = runCatching { rpc.getMyAccountSuspension() }.getOrNull()
+                val warehouses = runCatching { rpc.listPublicCollectionWarehouses() }.getOrDefault(emptyList())
+                val stockByItemWarehouse = if (cart != null && cart.lines.isNotEmpty()) {
+                    runCatching {
+                        rpc.listPublicItemCollectionStock(cart.lines.map { it.stockItemId }.distinct())
+                    }.getOrDefault(emptyMap())
+                } else {
+                    emptyMap()
+                }
                 val defaultId = addresses.firstOrNull { it.isDefault }?.id
                     ?: addresses.firstOrNull()?.id
+                val defaultWarehouseId = warehouses.firstOrNull { !it.isRemote }?.id
+                    ?: warehouses.firstOrNull()?.id
                 _state.update {
                     it.copy(
                         busy = false,
@@ -95,6 +193,9 @@ class CartViewModel(
                         cart = cart,
                         addresses = addresses,
                         selectedAddressId = it.selectedAddressId ?: defaultId,
+                        warehouses = warehouses,
+                        selectedWarehouseId = cart?.warehouseId ?: it.selectedWarehouseId ?: defaultWarehouseId,
+                        stockByItemWarehouse = stockByItemWarehouse,
                         suspension = suspension,
                         deliveryPayment = if (suspension != null) DeliveryPaymentMethod.PREPAY else it.deliveryPayment,
                         currency = cart?.currency ?: it.currency,
@@ -163,6 +264,15 @@ class CartViewModel(
                     return@launch
                 }
                 val mode = cart.fulfillmentMode
+                if (mode == FulfillmentMode.IMMEDIATE) {
+                    val warehouseId = s.selectedWarehouseId?.takeIf { it.isNotBlank() }
+                    if (warehouseId != null && cart.warehouseId != warehouseId) {
+                        val synced = runCatching { rpc.setCustomerCartWarehouse(cart.id, warehouseId) }
+                        if (synced.isSuccess) {
+                            cart = cart.copy(warehouseId = synced.getOrNull() ?: warehouseId)
+                        }
+                    }
+                }
                 if (mode == FulfillmentMode.DISPATCH) {
                     val addrId = _state.value.selectedAddressId
                     if (addrId.isNullOrBlank()) {

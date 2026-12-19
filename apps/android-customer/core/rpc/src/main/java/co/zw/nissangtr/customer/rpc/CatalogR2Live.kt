@@ -94,6 +94,9 @@ object CatalogR2Live {
             val price = row["price"] as? JsonObject
             val currency = price?.get("currency")?.jsonPrimitive?.contentOrNull?.uppercase()
             val amount = price?.get("amount")?.jsonPrimitive?.doubleOrNull
+            val imagePath = row["image_path"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+                ?: row["image_url"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+                ?: row["primary_image_url"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
             CatalogListItem(
                 stockItemId = row["stock_item_id"]?.jsonPrimitive?.contentOrNull.orEmpty(),
                 oem = internalRef,
@@ -102,11 +105,21 @@ object CatalogR2Live {
                 usd = if (currency == "USD") amount else null,
                 category = row["subcategory"]?.jsonPrimitive?.contentOrNull
                     ?: row["category"]?.jsonPrimitive?.contentOrNull,
+                imagePath = imagePath,
             )
         }
+        val missingIds = items.filter { it.imagePath == null && it.stockItemId.isNotBlank() }.map { it.stockItemId }.distinct()
+        val backfilled = if (missingIds.isNotEmpty()) {
+            runCatching { CatalogRpcLive.loadPrimaryImagePathByItem(client, missingIds) }.getOrDefault(emptyMap())
+        } else {
+            emptyMap()
+        }
+        val hydratedItems = if (backfilled.isEmpty()) items else items.map { item ->
+            if (item.imagePath == null) item.copy(imagePath = backfilled[item.stockItemId]) else item
+        }
         return CatalogBrowseResult(
-            items = items,
-            categories = items.mapNotNull { it.category?.trim()?.takeIf(String::isNotEmpty) }
+            items = hydratedItems,
+            categories = hydratedItems.mapNotNull { it.category?.trim()?.takeIf(String::isNotEmpty) }
                 .distinct()
                 .sorted(),
         )

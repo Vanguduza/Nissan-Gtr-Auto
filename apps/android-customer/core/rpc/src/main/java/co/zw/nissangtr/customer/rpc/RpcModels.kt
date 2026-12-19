@@ -44,12 +44,22 @@ enum class PaynowMethod(val rpcValue: String) {
     CARD("card"),
 }
 
+data class CollectionWarehouse(
+    val id: String,
+    val code: String,
+    val name: String,
+    val isRemote: Boolean = false,
+    val collectionPoint: String? = null,
+)
+
 data class CartSummary(
     val id: String,
     val currency: CurrencyCode,
     val fulfillmentMode: FulfillmentMode,
     val status: String = "open",
     val lines: List<CartLineSummary> = emptyList(),
+    val warehouseId: String? = null,
+    val checkoutOrderId: String? = null,
 )
 
 data class CartLineSummary(

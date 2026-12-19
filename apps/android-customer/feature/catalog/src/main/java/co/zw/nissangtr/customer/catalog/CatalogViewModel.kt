@@ -12,6 +12,7 @@ import co.zw.nissangtr.customer.rpc.GarageVehicle
 import co.zw.nissangtr.customer.rpc.ProductReviewStats
 import co.zw.nissangtr.customer.rpc.RpcClient
 import co.zw.nissangtr.customer.rpc.SelectedFitmentVehicle
+import co.zw.nissangtr.customer.rpc.StorefrontCarouselSlide
 import co.zw.nissangtr.customer.rpc.UserFacingErrors
 import co.zw.nissangtr.customer.rpc.VehicleCascade
 import co.zw.nissangtr.customer.rpc.VehicleMasterRow
@@ -28,12 +29,17 @@ enum class CatalogScreenRoute {
     Categories,
     CategoryBrowse,
     Newest,
+    Models,
     Product,
 }
 
 data class CatalogUiState(
     val route: CatalogScreenRoute = CatalogScreenRoute.Home,
     val browseItems: List<CatalogListItem> = emptyList(),
+    val carouselSlides: List<StorefrontCarouselSlide> = emptyList(),
+    val featuredItems: List<CatalogListItem> = emptyList(),
+    val popularItems: List<CatalogListItem> = emptyList(),
+    val newestItems: List<CatalogListItem> = emptyList(),
     /** Category filter applied on Home rails (chip / categories grid). */
     val activeCategory: String? = null,
     /** Title shown on category PLP. */
@@ -128,6 +134,37 @@ class CatalogViewModel(
             } catch (_: Exception) {
                 // Stub use case never throws today.
             }
+            val carousel = runCatching { useCases.listHomeCarousel() }.getOrDefault(emptyList())
+            val rails = runCatching { useCases.listHomeRails() }.getOrNull()
+            _state.update {
+                it.copy(
+                    carouselSlides = carousel,
+                    featuredItems = rails?.featured.orEmpty(),
+                    popularItems = rails?.movers.orEmpty(),
+                    newestItems = rails?.newest.orEmpty(),
+                )
+            }
+        }
+    }
+
+    fun openModelsDirectory() {
+        _state.update { it.copy(route = CatalogScreenRoute.Models, error = null, message = null) }
+    }
+
+    fun selectModelFromDirectory(modelName: String) {
+        val target = modelName.trim().removePrefix("Nissan ").trim()
+        val match = _state.value.vehicleRows.firstOrNull { row ->
+            row.modelVariant.trim().removePrefix("Nissan ").trim().equals(target, ignoreCase = true)
+        }
+        if (match != null) {
+            confirmCascadeVehicle(
+                maker = VehicleCascade.deriveMaker(match) ?: "Nissan",
+                model = match.modelVariant.trim(),
+                generation = match.chassisCode.trim(),
+                engine = match.engineCode?.trim()?.takeIf { it.isNotEmpty() },
+            )
+        } else {
+            openCategoryBrowse(modelName)
         }
     }
 

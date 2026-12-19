@@ -93,7 +93,7 @@ jobs:
         working-directory: ${{ matrix.directory }}
         env:
           ANDROID_TASKS: ${{ matrix.tasks }}
-        run: bash ./gradlew $ANDROID_TASKS --no-daemon --console=plain
+        run: bash ./gradlew $ANDROID_TASKS --no-daemon --console=plain --continue
       - name: Verify native 16KB ELF and APK alignment
         run: >-
           python3 scripts/android_native_alignment.py --directory '${{ matrix.directory }}/app/build/outputs'
@@ -115,4 +115,5 @@ jobs:
             ${{ matrix.directory }}/**/build/test-results/**/*.xml
             ${{ matrix.directory }}/**/build/reports/tests/**
             ${{ matrix.directory }}/**/build/reports/paparazzi/**
+            ${{ matrix.directory }}/**/build/paparazzi/failures/**
           if-no-files-found: error

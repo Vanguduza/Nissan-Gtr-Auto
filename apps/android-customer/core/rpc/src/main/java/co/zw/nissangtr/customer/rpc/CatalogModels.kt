@@ -72,6 +72,23 @@ data class CatalogBrowseResult(
     val categories: List<String> = emptyList(),
 )
 
+data class StorefrontCarouselSlide(
+    val stockItemId: String,
+    val oem: String?,
+    val name: String,
+    val caption: String? = null,
+    val imagePath: String? = null,
+    val usd: Double? = null,
+    val stock: StockState = StockState.IN_STOCK,
+    val discountDescription: String? = null,
+)
+
+data class StorefrontHomeRails(
+    val featured: List<CatalogListItem> = emptyList(),
+    val movers: List<CatalogListItem> = emptyList(),
+    val newest: List<CatalogListItem> = emptyList(),
+)
+
 /** PDP subset aligned with web `CatalogProduct`. */
 data class CatalogProduct(
     val stockItemId: String,

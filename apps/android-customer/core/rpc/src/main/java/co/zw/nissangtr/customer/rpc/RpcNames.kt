@@ -18,6 +18,13 @@ object RpcNames {
 
     const val CREATE_CUSTOMER_CART = "create_customer_cart"
     const val ADD_CUSTOMER_CART_LINE = "add_customer_cart_line"
+    const val SET_CUSTOMER_CART_LINE_QTY = "set_customer_cart_line_qty"
+    const val SET_CUSTOMER_CART_WAREHOUSE = "set_customer_cart_warehouse"
+    const val CANCEL_CUSTOMER_COMMERCE_ORDER = "cancel_customer_commerce_order"
+    const val LIST_PUBLIC_COLLECTION_WAREHOUSES = "list_public_collection_warehouses"
+    const val LIST_PUBLIC_ITEM_COLLECTION_STOCK = "list_public_item_collection_stock"
+    const val LIST_STOREFRONT_HOME_CAROUSEL = "list_storefront_home_carousel"
+    const val LIST_STOREFRONT_HOME_RAILS = "list_storefront_home_rails"
     const val CHECKOUT_CUSTOMER_CART = "checkout_customer_cart"
 
     /** Reserve-first checkout: holds stock while the customer pays online. */
