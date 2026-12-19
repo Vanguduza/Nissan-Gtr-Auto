@@ -1,4 +1,5 @@
 import type { EpcDiagram, EpcSection, VehicleModel, VehicleVariant } from "../types";
+import { aggregateEpcModelsFromVehicles } from "../../epc-model-directory";
 
 /**
  * POS offline catalogue bundle, format `gtr-pos-offline/1` (built by
@@ -115,18 +116,7 @@ export function yearRange(start: number | null, end: number | null): string | nu
 }
 
 export function modelsFrom(rows: VehicleMasterRow[]): VehicleModel[] {
-  const models = new Map<string, VehicleModel>();
-  for (const r of rows) {
-    const slug = familySlug(r.model_family);
-    const m = models.get(slug);
-    models.set(slug, {
-      slug,
-      name: r.model_family,
-      yearStart: minYear(m?.yearStart ?? null, r.year_start),
-      yearEnd: maxYear(m?.yearEnd ?? null, r.year_end),
-    });
-  }
-  return [...models.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return aggregateEpcModelsFromVehicles(rows);
 }
 
 export function variantsFrom(rows: VehicleMasterRow[], modelSlug: string): VehicleVariant[] {

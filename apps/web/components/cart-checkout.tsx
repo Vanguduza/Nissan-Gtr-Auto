@@ -543,6 +543,17 @@ export function CartCheckout() {
                 </div>
                 <div className={styles.cartItemControls}>
                   {editable ? (
+                    <button
+                      type="button"
+                      className={styles.removeBtn}
+                      aria-label={`Remove ${title} from cart`}
+                      disabled={controlsDisabled}
+                      onClick={() => void updateLineQty(line, 0)}
+                    >
+                      <Trash2 size={16} aria-hidden />
+                    </button>
+                  ) : null}
+                  {editable ? (
                     <div
                       className={styles.qtyStepper}
                       role="group"
@@ -576,18 +587,6 @@ export function CartCheckout() {
                   <span className={`${styles.moneyUsd} ${styles.cartLineTotal}`}>
                     {formatMoney(Number(line.line_total), "USD")}
                   </span>
-                  {editable ? (
-                    <button
-                      type="button"
-                      className={styles.removeBtn}
-                      aria-label={`Remove ${title} from cart`}
-                      disabled={controlsDisabled}
-                      onClick={() => void updateLineQty(line, 0)}
-                    >
-                      <Trash2 size={15} aria-hidden />
-                      <span>Remove</span>
-                    </button>
-                  ) : null}
                 </div>
               </div>
             );

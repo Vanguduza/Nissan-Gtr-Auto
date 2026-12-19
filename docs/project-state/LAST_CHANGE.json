@@ -1,16 +1,35 @@
 {
   "actor": "agy-tapiwa",
-  "branch_at_record": "fix/storefront-cart-controls-and-retry-checkout-20261219",
-  "change_id": "41229970e1a29c0628e7",
+  "branch_at_record": "feat/cart-bin-and-epc-all-models-20261219",
+  "change_id": "846facb73bf224843865",
   "changed_files": [
+    "apps/web/app/(storefront)/catalog/[maker]/page.tsx",
+    "apps/web/app/(storefront)/catalog/page.tsx",
+    "apps/web/app/(storefront)/page.module.css",
+    "apps/web/components/cart-checkout.tsx",
+    "apps/web/components/epc/epc-model-directory.module.css",
+    "apps/web/components/epc/epc-model-directory.tsx",
+    "apps/web/components/guest-cart-checkout.module.css",
+    "apps/web/components/guest-cart-checkout.tsx",
+    "apps/web/components/pos/PosScreens.tsx",
+    "apps/web/components/pos/pos.module.css",
+    "apps/web/components/staff-catalog-browser.module.css",
+    "apps/web/components/staff-catalog-browser.tsx",
+    "apps/web/lib/epc-model-directory.ts",
+    "apps/web/lib/pos/offline/format.ts",
+    "apps/web/lib/pos/supabase-gateway.ts",
+    "apps/web/lib/pos/types.ts",
+    "apps/web/tests/cart-controls.test.ts",
+    "apps/web/tests/epc-model-directory.test.ts",
     "tests/web/release-boundaries.spec.ts"
   ],
-  "diff_sha256": "41229970e1a29c0628e70f632231b1bb2e9ca6df8a9b0715928b712c303e6925",
+  "diff_sha256": "846facb73bf2248438656cf74ddef7adb9336802083d03af53ed4d7da2a9f8ab",
   "domains": [
-    "repository"
+    "repository",
+    "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-19T06:23:48.373390+00:00",
+  "recorded_at_utc": "2026-12-19T12:55:15.427859+00:00",
   "schema_version": 2,
-  "source_parent": "9b1bb9daf0eafd923c251995dc9541d38f06478a"
+  "source_parent": "309019ae174418ae5a31e9c4217ac27101eff67d"
 }

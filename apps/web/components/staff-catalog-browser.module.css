@@ -197,3 +197,140 @@
 .activeRow td {
   background: color-mix(in srgb, var(--gtr-color-brand-red) 10%, transparent);
 }
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.backBtn {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid #292e37;
+  border-radius: 999px;
+  background: #181c24;
+  color: #f7f7f8;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.backBtn:hover,
+.backBtn:focus-visible {
+  border-color: #c8102e;
+  outline: none;
+}
+
+.pickerSection {
+  display: grid;
+  gap: 12px;
+}
+
+.pickerHeading {
+  margin: 0;
+  font-size: 16px;
+}
+
+.pickerGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.pickerCard {
+  display: grid;
+  gap: 4px;
+  min-height: 70px;
+  padding: 12px 14px;
+  border: 1px solid #292e37;
+  border-radius: 12px;
+  background: #181c24;
+  color: #f7f7f8;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pickerCard span {
+  color: #a8abb2;
+  font-size: 12px;
+}
+
+.pickerCard:hover,
+.pickerCard:focus-visible {
+  border-color: #c8102e;
+  outline: none;
+}
+
+.shellLight {
+  max-width: 72rem;
+  margin: 0 auto;
+  color: #12151c;
+}
+
+.shellLight .intro {
+  background: #ffffff;
+  border-color: #e2e6ed;
+}
+
+.shellLight .intro p {
+  color: #5b6370;
+}
+
+.shellLight .liveBadge {
+  color: #12151c;
+  background: rgba(200, 16, 46, 0.08);
+}
+
+.shellLight .backBtn {
+  background: #ffffff;
+  border-color: #d0d5dd;
+  color: #12151c;
+}
+
+.shellLight .cascade {
+  background: #ffffff;
+  border-color: #e2e6ed;
+}
+
+.shellLight .cascade label > span {
+  color: #5b6370;
+}
+
+.shellLight .cascade select {
+  background: #f4f5f7;
+  border-color: #d0d5dd;
+  color: #12151c;
+}
+
+.shellLight .pickerCard,
+.shellLight .diagramCard,
+.shellLight .diagramPane,
+.shellLight .partsPane,
+.shellLight .imagePlaceholder,
+.shellLight .loading,
+.shellLight .message {
+  background: #ffffff;
+  border-color: #e2e6ed;
+  color: #12151c;
+}
+
+.shellLight .pickerCard span,
+.shellLight .diagramCard span,
+.shellLight .paneHead > span,
+.shellLight .imagePlaceholder,
+.shellLight .loading {
+  color: #5b6370;
+}
+
+.shellLight .paneHead,
+.shellLight .tableWrap th,
+.shellLight .tableWrap td {
+  border-color: #e2e6ed;
+}
+
+.shellLight .tableWrap th {
+  background: #f4f5f7;
+  color: #5b6370;
+}

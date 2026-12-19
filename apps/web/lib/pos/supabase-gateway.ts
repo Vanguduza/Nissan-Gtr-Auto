@@ -49,6 +49,7 @@ import {
 import { searchPosCatalog } from "@/lib/staff-pos";
 
 import { VEHICLE_MASTER_PAGE } from "@/lib/vehicle-catalog";
+import { aggregateEpcModelsFromVehicles } from "@/lib/epc-model-directory";
 
 function depositFrom(r: Record<string, unknown>): FulfillmentDeposit {
   const s = (v: unknown) => (typeof v === "string" && v ? v : null);
@@ -612,18 +613,7 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
     async listModels() {
       const res = await loadVehicleMaster();
       if (!res.ok) return res;
-      const models = new Map<string, VehicleModel>();
-      for (const r of res.data) {
-        const slug = familySlug(r.model_family);
-        const m = models.get(slug);
-        models.set(slug, {
-          slug,
-          name: r.model_family,
-          yearStart: minYear(m?.yearStart ?? null, r.year_start),
-          yearEnd: maxYear(m?.yearEnd ?? null, r.year_end),
-        });
-      }
-      return { ok: true, data: [...models.values()].sort((a, b) => a.name.localeCompare(b.name)) };
+      return { ok: true, data: aggregateEpcModelsFromVehicles(res.data) };
     },
 
     async listVariants(modelSlug) {
