@@ -1,18 +1,28 @@
 {
   "actor": "agy-tapiwa",
-  "branch_at_record": "fix/paynow-gtr-invoices-stages-pod",
-  "change_id": "a66fa87b3e71cf187b5a",
+  "branch_at_record": "fix/unfreeze-cart-product-controls",
+  "change_id": "4a58b65114165fb47756",
   "changed_files": [
-    "apps/ios/Sources/GTRCustomerCore/LiveStorefrontApi.swift",
-    "supabase/tests/gtr_invoice_numbers_and_zw_swipe_smoke.sql"
+    "apps/web/components/cart-checkout.tsx",
+    "apps/web/components/guest-cart-checkout.tsx",
+    "apps/web/components/order-detail.tsx",
+    "apps/web/lib/customer-storefront.ts",
+    "apps/web/tests/cart-controls.test.ts",
+    "scripts/verify-database-baseline.py",
+    "supabase/functions/_shared/payment_provider_simulation_test.ts",
+    "supabase/functions/paynow-initiate/handler.ts",
+    "supabase/functions/paynow-webhook/handler.ts",
+    "supabase/migrations/20261219164500_unlock_unpaid_customer_cart_on_edit.sql",
+    "supabase/tests/unlock_unpaid_customer_cart_smoke.sql"
   ],
-  "diff_sha256": "a66fa87b3e71cf187b5a90169fc382e5375c92891d3ad4949926d0e359740ff8",
+  "diff_sha256": "4a58b65114165fb4775607463a8b9f6e69380fd0df91a269a2a2c69dfa64c4da",
   "domains": [
     "backend",
-    "ios"
+    "repository",
+    "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-19T14:47:11.124058+00:00",
+  "recorded_at_utc": "2026-12-19T16:45:12.699780+00:00",
   "schema_version": 2,
-  "source_parent": "839db6352681ddef529a03e4928fec1f75adf045"
+  "source_parent": "fd06fecd1d5e134eab9a9246702b57a5a58db986"
 }

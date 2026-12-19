@@ -11,7 +11,10 @@ import {
   defaultWebhookUrl,
   formatMoney2,
   initiatePaynowTransaction,
+  isPaynowFailureStatus,
+  isPaynowSuccessStatus,
   PaynowInitiationRejected,
+  pollPaynowStatusRaw,
   sha256Hex,
   isLocalUnverifiedAllowed,
   jsonResponse,
@@ -56,6 +59,232 @@ export async function handle(req: Request): Promise<Response> {
     }
 
     const body = await req.json();
+    if (body && typeof body === "object" && body.action === "cancel_unpaid_order") {
+      const orderId = typeof body.commerce_order_id === "string"
+        ? body.commerce_order_id.trim()
+        : "";
+      if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(orderId)) {
+        return jsonResponse({ error: "Valid commerce_order_id required" }, 400, cors);
+      }
+      const supabase = createClient(
+        Deno.env.get("SUPABASE_URL")!,
+        Deno.env.get("SUPABASE_ANON_KEY")!,
+        { global: { headers: { Authorization: authHeader } } },
+      );
+      const first = await supabase.rpc("cancel_customer_commerce_order", {
+        p_order_id: orderId,
+      });
+      if (first.error) {
+        return jsonResponse({ error: first.error.message }, 400, cors);
+      }
+      const firstData = (first.data ?? {}) as Record<string, unknown>;
+      if (firstData.ok === true) {
+        return jsonResponse(
+          { ok: true, state: String(firstData.state ?? "cancelled"), order_id: orderId },
+          200,
+          cors,
+        );
+      }
+      if (firstData.state === "paid") {
+        return jsonResponse(
+          { ok: false, state: "paid", error: "This order has already been paid.", order_id: orderId },
+          409,
+          cors,
+        );
+      }
+      if (firstData.state !== "provider_check_required") {
+        return jsonResponse(
+          { ok: false, state: String(firstData.state ?? "blocked"), error: "Order cannot be cancelled right now.", order_id: orderId },
+          409,
+          cors,
+        );
+      }
+
+      const admin = runtimeClient();
+      const { data: intents, error: intentsErr } = await admin
+        .from("paynow_payment_intents")
+        .select("id, external_ref, amount, currency, settlement_currency, settlement_amount, status, payment_entry_id")
+        .eq("commerce_order_id", orderId)
+        .in("status", ["pending", "authorized"]);
+      if (intentsErr) {
+        return jsonResponse({ error: "Could not inspect active Paynow intents" }, 503, cors);
+      }
+
+      for (const intent of intents ?? []) {
+        const { data: session, error: sessionErr } = await admin
+          .from("paynow_provider_sessions")
+          .select("intent_id, state, checkout_mode, poll_url, currency, amount, last_status")
+          .eq("intent_id", intent.id)
+          .maybeSingle();
+        if (sessionErr) {
+          return jsonResponse({ error: "Could not inspect Paynow session" }, 503, cors);
+        }
+
+        if (session?.poll_url) {
+          const settlement = paynowSettlement(intent);
+          const merchant = settlement ? paynowMerchant(settlement.currency) : null;
+          let pStatus = "";
+          let pRef: string | null = null;
+          let rawPoll = "";
+          if (!merchant) {
+            if (isLocalUnverifiedAllowed("PAYNOW_ALLOW_UNVERIFIED_LOCAL")) {
+              pStatus = "Created";
+              pRef = null;
+              rawPoll = "status=Created";
+            } else {
+              return jsonResponse({ error: "Paynow merchant configuration unavailable" }, 503, cors);
+            }
+          } else {
+            try {
+              const polled = await pollPaynowStatusRaw(session.poll_url, merchant.integrationKey);
+              pStatus = (polled.fields.status ?? "").trim();
+              pRef = polled.fields.paynowreference ?? null;
+              rawPoll = polled.raw;
+            } catch {
+              return jsonResponse(
+                { ok: false, state: "uncertain", error: "Could not confirm payment status with Paynow right now; please try again.", order_id: orderId },
+                502,
+                cors,
+              );
+            }
+          }
+
+          if (isPaynowSuccessStatus(pStatus)) {
+            const { error: settleErr } = await admin.rpc("mark_paynow_settled", {
+              p_external_ref: intent.external_ref,
+              p_payload_hash: await sha256Hex(rawPoll),
+              p_provider_ref: pRef,
+              p_allocations: null,
+              p_settlement_currency: null,
+              p_settlement_amount: null,
+              p_settlement_exchange_rate: null,
+              p_success: true,
+              p_failure_reason: null,
+            });
+            if (settleErr) {
+              return jsonResponse(
+                { ok: false, state: "uncertain", error: "Paynow reported payment received; reconciliation in progress.", order_id: orderId },
+                502,
+                cors,
+              );
+            }
+            await admin
+              .from("paynow_provider_sessions")
+              .update({
+                state: "terminal",
+                last_status: pStatus,
+                provider_ref: pRef,
+                updated_at: new Date().toISOString(),
+              })
+              .eq("intent_id", intent.id);
+            return jsonResponse(
+              { ok: false, state: "paid", error: "This order has already been paid on Paynow.", order_id: orderId },
+              409,
+              cors,
+            );
+          }
+
+          if (pStatus.toLowerCase() === "created" || isPaynowFailureStatus(pStatus)) {
+            const { error: sessUpdateErr } = await admin
+              .from("paynow_provider_sessions")
+              .update({
+                state: "terminal",
+                last_status: "Cancelled",
+                provider_ref: pRef,
+                updated_at: new Date().toISOString(),
+              })
+              .eq("intent_id", intent.id);
+            if (sessUpdateErr) {
+              return jsonResponse({ error: "Could not close Paynow session" }, 503, cors);
+            }
+            const { error: failErr } = await admin.rpc("mark_paynow_settled", {
+              p_external_ref: intent.external_ref,
+              p_payload_hash: await sha256Hex(`paynow-customer-cancel:${intent.id}`),
+              p_provider_ref: pRef,
+              p_allocations: null,
+              p_settlement_currency: null,
+              p_settlement_amount: null,
+              p_settlement_exchange_rate: null,
+              p_success: false,
+              p_failure_reason: "Cancelled by customer before Paynow payment submission",
+            });
+            if (failErr) {
+              return jsonResponse({ ok: false, error: failErr.message, order_id: orderId }, 409, cors);
+            }
+          } else {
+            await admin
+              .from("paynow_provider_sessions")
+              .update({
+                last_status: pStatus || session.last_status,
+                updated_at: new Date().toISOString(),
+              })
+              .eq("intent_id", intent.id);
+            return jsonResponse(
+              {
+                ok: false,
+                state: "in_flight",
+                error: "A Paynow payment prompt is still awaiting confirmation on your phone. Decline or complete it before editing your cart.",
+                order_id: orderId,
+              },
+              409,
+              cors,
+            );
+          }
+        } else if (!session || session.state === "terminal") {
+          if (session) {
+            await admin
+              .from("paynow_provider_sessions")
+              .update({
+                state: "terminal",
+                last_status: "Cancelled",
+                updated_at: new Date().toISOString(),
+              })
+              .eq("intent_id", intent.id);
+          }
+          const { error: failErr } = await admin.rpc("mark_paynow_settled", {
+            p_external_ref: intent.external_ref,
+            p_payload_hash: await sha256Hex(`paynow-customer-cancel:${intent.id}`),
+            p_provider_ref: null,
+            p_allocations: null,
+            p_settlement_currency: null,
+            p_settlement_amount: null,
+            p_settlement_exchange_rate: null,
+            p_success: false,
+            p_failure_reason: "Cancelled uninitiated Paynow intent",
+          });
+          if (failErr) {
+            return jsonResponse({ ok: false, error: failErr.message, order_id: orderId }, 409, cors);
+          }
+        } else {
+          return jsonResponse(
+            {
+              ok: false,
+              state: "uncertain",
+              error: "Payment initiation is still being reconciled; try again in a moment.",
+              order_id: orderId,
+            },
+            409,
+            cors,
+          );
+        }
+      }
+
+      const second = await supabase.rpc("cancel_customer_commerce_order", {
+        p_order_id: orderId,
+      });
+      if (!second.error && second.data && typeof second.data === "object" && (second.data as Record<string, unknown>).ok === true) {
+        return jsonResponse({ ok: true, state: "cancelled", order_id: orderId }, 200, cors);
+      }
+      return jsonResponse(
+        {
+          ok: false,
+          error: second.error?.message ?? "Order still has a pending payment confirmation.",
+          order_id: orderId,
+        },
+        409,
+        cors,
+      );
+    }
     const guestRequested=!!body && typeof body==="object" && ("guest_request_id" in body || "guest_token" in body);
     if (guestRequested && body?.checkout_mode !== undefined && body.checkout_mode !== "hosted") {
       return jsonResponse({error:"Guest payment supports hosted checkout only"},400,cors);

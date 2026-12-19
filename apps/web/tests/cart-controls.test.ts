@@ -11,7 +11,10 @@ import {
   formatCartBadgeCount,
   isEditableCartLine,
 } from "../lib/cart-count.ts";
-import { setCustomerCartLineQty } from "../lib/customer-storefront.ts";
+import {
+  cancelCustomerCommerceOrder,
+  setCustomerCartLineQty,
+} from "../lib/customer-storefront.ts";
 
 const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -117,4 +120,96 @@ test("header, bottom nav, signed-in cart, and guest cart wire count badges and q
 
   const addButton = fs.readFileSync(path.join(WEB_ROOT, "components/add-to-cart-button.tsx"), "utf8");
   assert.match(addButton, /notifyCartChanged\(\)/);
+  assert.doesNotMatch(cartCheckout, /Boolean\(cart\?\.checkout_order_id\)/);
+  assert.doesNotMatch(cartCheckout, /controlsDisabled\s*\|\|\s*qty\s*<=\s*1/);
+  assert.doesNotMatch(guestCart, /busy\s*\|\|\s*line\.qty\s*<=\s*1/);
+  assert.match(cartCheckout, /cancelCustomerCommerceOrder\(/);
+  const orderDetail = fs.readFileSync(path.join(WEB_ROOT, "components/order-detail.tsx"), "utf8");
+  assert.match(orderDetail, /Cancel order &amp; edit cart/);
+  assert.match(orderDetail, /cancelCustomerCommerceOrder\(/);
+});
+
+test("cancelCustomerCommerceOrder handles RPC cancel, Edge cancel, paid response, and in-flight errors", async () => {
+  const rpcOnlyClient = {
+    async rpc() {
+      return { data: { ok: true, state: "cancelled", order_id: "ord-1" }, error: null };
+    },
+    functions: {
+      async invoke() {
+        throw new Error("should not invoke Edge when RPC already cancelled");
+      },
+    },
+  } as unknown as SupabaseClient;
+  assert.deepEqual(await cancelCustomerCommerceOrder(rpcOnlyClient, "ord-1"), {
+    ok: true,
+    data: { state: "cancelled" },
+  });
+
+  const edgeCancelCalls: unknown[] = [];
+  const edgeOkClient = {
+    async rpc() {
+      return { data: { ok: false, state: "provider_check_required", order_id: "ord-2" }, error: null };
+    },
+    functions: {
+      async invoke(fn: string, opts: { body: unknown }) {
+        edgeCancelCalls.push({ fn, body: opts.body });
+        return { data: { ok: true, state: "cancelled", order_id: "ord-2" }, error: null };
+      },
+    },
+  } as unknown as SupabaseClient;
+  assert.deepEqual(await cancelCustomerCommerceOrder(edgeOkClient, "ord-2"), {
+    ok: true,
+    data: { state: "cancelled" },
+  });
+  assert.deepEqual(edgeCancelCalls, [
+    { fn: "paynow-initiate", body: { action: "cancel_unpaid_order", commerce_order_id: "ord-2" } },
+  ]);
+
+  const paidClient = {
+    async rpc() {
+      return { data: { ok: false, state: "provider_check_required", order_id: "ord-3" }, error: null };
+    },
+    functions: {
+      async invoke() {
+        return {
+          data: null,
+          error: {
+            message: "Edge returned non-2xx",
+            context: new Response(JSON.stringify({ ok: false, state: "paid", error: "Already paid" }), {
+              status: 409,
+              headers: { "Content-Type": "application/json" },
+            }),
+          },
+        };
+      },
+    },
+  } as unknown as SupabaseClient;
+  assert.deepEqual(await cancelCustomerCommerceOrder(paidClient, "ord-3"), {
+    ok: true,
+    data: { state: "paid" },
+  });
+
+  const inFlightClient = {
+    async rpc() {
+      return { data: { ok: false, state: "provider_check_required", order_id: "ord-4" }, error: null };
+    },
+    functions: {
+      async invoke() {
+        return {
+          data: null,
+          error: {
+            message: "Edge returned non-2xx",
+            context: new Response(
+              JSON.stringify({ ok: false, state: "in_flight", error: "Prompt still awaiting confirmation" }),
+              { status: 409, headers: { "Content-Type": "application/json" } },
+            ),
+          },
+        };
+      },
+    },
+  } as unknown as SupabaseClient;
+  assert.deepEqual(await cancelCustomerCommerceOrder(inFlightClient, "ord-4"), {
+    ok: false,
+    error: "Prompt still awaiting confirmation",
+  });
 });

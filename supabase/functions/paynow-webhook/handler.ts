@@ -39,17 +39,62 @@ async function reconcile() {
   let resolved=0,pending=0,failed=0,review=0;
   for (const session of sessions??[]) {
     const merchant=paynowMerchant(session.currency);
+    let polledStatus="";
+    let expiredCreated=false;
     try {
       if (!merchant || !session.poll_url) throw new Error("Merchant or poll missing");
       const result=await pollPaynowStatusRaw(session.poll_url,merchant.integrationKey);
+      polledStatus=(result.fields.status??"").trim();
       const response=await handleCallback(result.raw,true,session.intent_id);
       const body=await response.json();
       if (!response.ok) throw new Error("Reconciliation not confirmed");
-      if (body.ignored) pending++; else if (body.review) review++; else resolved++;
+      if (body.ignored && polledStatus.toLowerCase()==="created") {
+        const {data:intent}=await db.from("paynow_payment_intents")
+          .select("id,external_ref,status,commerce_order_id,payment_entry_id")
+          .eq("id",session.intent_id).maybeSingle();
+        if (intent && intent.status==="pending" && !intent.payment_entry_id && intent.commerce_order_id) {
+          const {data:order}=await db.from("commerce_orders")
+            .select("id,state,reservation_expires_at,settled_payment_entry_id,finalized_at")
+            .eq("id",intent.commerce_order_id).maybeSingle();
+          if (order && !order.settled_payment_entry_id && !order.finalized_at &&
+              ["awaiting_payment","payment_processing","payment_failed"].includes(order.state) &&
+              order.reservation_expires_at && Date.parse(order.reservation_expires_at)<=now.getTime()) {
+            const {error:closeErr}=await db.from("paynow_provider_sessions").update({
+              state:"terminal",
+              last_status:"Cancelled",
+              provider_ref:result.fields.paynowreference??null,
+              updated_at:now.toISOString(),
+            }).eq("intent_id",session.intent_id);
+            if (closeErr) throw new Error("Could not close expired Created session");
+            const {error:failErr}=await db.rpc("mark_paynow_settled",{
+              p_external_ref:intent.external_ref,
+              p_payload_hash:await sha256Hex(`paynow-created-ttl-expired:${session.intent_id}`),
+              p_provider_ref:result.fields.paynowreference??null,
+              p_allocations:null,
+              p_settlement_currency:null,
+              p_settlement_amount:null,
+              p_settlement_exchange_rate:null,
+              p_success:false,
+              p_failure_reason:"Paynow hosted checkout expired without payment submission (Created)",
+            });
+            if (failErr) throw new Error("Could not expire Created Paynow intent");
+            await db.rpc("expire_commerce_checkouts");
+            expiredCreated=true;
+            resolved++;
+          }
+        }
+      }
+      if (!expiredCreated) {
+        if (body.ignored) pending++; else if (body.review) review++; else resolved++;
+      }
     } catch { failed++; }
-    const {error: updated} = await db.from("paynow_provider_sessions").update({next_check_at:new Date(now.getTime()+5*60_000).toISOString()})
-      .eq("intent_id",session.intent_id).in("state",["ready","uncertain"]);
-    if (updated) return jsonResponse({error:"Paynow recovery schedule update failed"},503);
+    if (!expiredCreated) {
+      const {error: updated} = await db.from("paynow_provider_sessions").update({
+        next_check_at:new Date(now.getTime()+5*60_000).toISOString(),
+        ...(polledStatus?{last_status:polledStatus}:{}),
+      }).eq("intent_id",session.intent_id).in("state",["ready","uncertain"]);
+      if (updated) return jsonResponse({error:"Paynow recovery schedule update failed"},503);
+    }
   }
   return jsonResponse({stub:false,checked:(sessions??[]).length,resolved,pending,failed,review});
 }
