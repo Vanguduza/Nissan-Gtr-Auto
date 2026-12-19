@@ -190,7 +190,7 @@ class PosTillTest {
         assertTrue(reduce(usdOnly, TillIntent.Open(usd(20.0))).effects.isEmpty())
 
         val openZig = reduce(usdOnly, TillIntent.Open(zig(500.0)))
-        assertEquals(TillEffect.Open(zig(500.0)), openZig.effects.single())
+        assertEquals(TillEffect.OpenAt("w1", zig(500.0)), openZig.effects.single())
 
         val merged = reduce(openZig.state, TillEvent.Opened(tillSession("t2", CurrencyCode.ZIG))).state
         assertTrue(merged.till.hasOpenCurrency(CurrencyCode.USD))
