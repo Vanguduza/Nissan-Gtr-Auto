@@ -8,6 +8,7 @@ package co.zw.nissangtr.ui.shop
  */
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,8 +55,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import co.zw.nissangtr.ui.R
 import co.zw.nissangtr.ui.theme.GtrColors
 
 private val ShopBorderColor = Color(0xFFDBDBDC)
@@ -502,7 +509,7 @@ fun ShopSortDialog(
 /** GTR payment methods only — never KMP PayPal / Apple Pay / Google Pay stubs. */
 enum class ShopGtrPayMethod(val label: String, val subtitle: String) {
     ContiPay("ContiPay", "Card · EcoCash via ContiPay"),
-    Paynow("Paynow", "Card · EcoCash via Paynow"),
+    Paynow("Paynow", "EcoCash, ZimSwitch, Visa, Mastercard, OneMoney & InnBucks"),
     EcoCash("EcoCash", "Direct C2B PIN prompt"),
 }
 
@@ -511,10 +518,11 @@ fun ShopPaymentMethodList(
     selected: ShopGtrPayMethod,
     onSelect: (ShopGtrPayMethod) -> Unit,
     modifier: Modifier = Modifier,
+    methods: List<ShopGtrPayMethod> = listOf(ShopGtrPayMethod.Paynow),
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         ShopSectionHeader(title = "Pay with", actionLabel = null)
-        ShopGtrPayMethod.entries.forEach { method ->
+        methods.forEach { method ->
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -526,17 +534,101 @@ fun ShopPaymentMethodList(
                 } else {
                     MaterialTheme.colorScheme.surface
                 },
+                border = if (method == selected) {
+                    BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+                } else {
+                    null
+                },
                 tonalElevation = 0.dp,
             ) {
-                Column(Modifier.padding(12.dp)) {
-                    Text(method.label, style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        method.subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                if (method == ShopGtrPayMethod.Paynow) {
+                    Row(
+                        Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = Color.White,
+                            border = BorderStroke(1.dp, Color(0x1A000000)),
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.paynow_badge),
+                                contentDescription = "Paynow",
+                                modifier = Modifier
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                                    .height(32.dp),
+                                contentScale = ContentScale.Fit,
+                            )
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(method.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                method.subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                } else {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(method.label, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            method.subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+/**
+ * Official Paynow Zimbabwe checkout button displaying the original Paynow badge asset.
+ */
+@Composable
+fun ShopPaynowButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = "Pay with Paynow",
+    enabled: Boolean = true,
+    busy: Boolean = false,
+) {
+    val active = enabled && !busy
+    Button(
+        onClick = onClick,
+        enabled = active,
+        shape = RoundedCornerShape(10.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Color(0xFF0A55E6),
+            contentColor = Color.White,
+            disabledContainerColor = Color(0xFF0A55E6).copy(alpha = 0.5f),
+            disabledContentColor = Color.White.copy(alpha = 0.85f),
+        ),
+        modifier = modifier
+            .height(52.dp)
+            .semantics { contentDescription = label },
+    ) {
+        Surface(
+            shape = RoundedCornerShape(6.dp),
+            color = Color.White,
+        ) {
+            Image(
+                painter = painterResource(R.drawable.paynow_badge),
+                contentDescription = null,
+                modifier = Modifier
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .height(28.dp),
+                contentScale = ContentScale.Fit,
+            )
+        }
+        Spacer(Modifier.size(10.dp))
+        Text(
+            text = if (busy) "Opening Paynow…" else label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+        )
     }
 }

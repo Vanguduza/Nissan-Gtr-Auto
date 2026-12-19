@@ -1285,6 +1285,10 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
             label: String(r.label ?? ""),
             acquirerName: (r.acquirer_name as string | null) ?? null,
             externalTerminalId: (r.external_terminal_id as string | null) ?? null,
+            adapterKey:
+              r.adapter_key === "zw_paired_terminal_v1"
+                ? "zw_paired_terminal_v1"
+                : "android_intent_v1",
             config: (r.adapter_config as CardTerminal["config"] | null) ?? {},
             warehouseId: (r.warehouse_id as string | null) ?? null,
             deviceId: (r.device_id as string | null) ?? null,
@@ -1304,7 +1308,7 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
         p_label: t.label.trim(),
         p_acquirer_name: t.acquirerName?.trim() || null,
         p_external_terminal_id: t.externalTerminalId?.trim() || null,
-        p_adapter_key: "android_intent_v1",
+        p_adapter_key: t.adapterKey ?? "android_intent_v1",
         p_adapter_config: config,
         p_warehouse_id: t.warehouseId,
         p_device_id: t.deviceId?.trim() || null,

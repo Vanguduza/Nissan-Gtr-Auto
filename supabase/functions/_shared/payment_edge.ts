@@ -276,7 +276,25 @@ export type PaynowInitiateResult = {
   raw: string;
 };
 
-export class PaynowInitiationRejected extends Error {}
+export function sanitizePaynowError(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const cleaned = raw
+    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "<redacted-email>")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return null;
+  return cleaned.length > 160 ? `${cleaned.slice(0, 157)}...` : cleaned;
+}
+
+export class PaynowInitiationRejected extends Error {
+  readonly providerReason: string | null;
+
+  constructor(message: string, providerReason: string | null = null) {
+    super(message);
+    this.providerReason = providerReason;
+  }
+}
 
 export async function initiatePaynowTransaction(
   params: PaynowInitiateParams,
@@ -322,8 +340,17 @@ export async function initiatePaynowTransaction(
   const { fields, orderedValues } = parsePaynowMessage(raw);
   const status = (fields.status ?? "").trim();
   if (res.ok && status.toLowerCase() === "error") {
+    const providerError = (fields.error ?? "").trim();
+    // Paynow Test Mode rejects hosted checkout when authemail differs from the merchant email.
+    // authemail is optional on hosted web checkout, so retry once without it.
+    if (params.authemail && /(test\s+mode|authemail)/i.test(providerError)) {
+      return await initiatePaynowTransaction({ ...params, authemail: undefined });
+    }
     // Paynow explicitly reports that initiation failed; transport failures remain ambiguous.
-    throw new PaynowInitiationRejected("Paynow rejected initiation");
+    throw new PaynowInitiationRejected(
+      "Paynow rejected initiation",
+      sanitizePaynowError(providerError),
+    );
   }
   if (!res.ok || status.toLowerCase() !== "ok") throw new Error("Paynow initiation not confirmed");
   if (!fields.hash?.trim()) throw new Error("Paynow initiate response hash missing");

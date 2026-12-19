@@ -251,6 +251,19 @@ public final class LiveStorefrontApi: StorefrontApi {
         )
     }
 
+    public func checkoutCartOnDelivery(
+        cartId: UUID,
+        deliveryPaymentMethod: DeliveryPaymentMethod
+    ) async throws -> UUID {
+        try await client.rpcUUID(
+            "checkout_customer_cart_v2",
+            body: [
+                "p_cart_id": JSONValue.uuid(cartId),
+                "p_delivery_payment_method": JSONValue.string(deliveryPaymentMethod.rawValue),
+            ]
+        )
+    }
+
     public func loadOpenCart() async throws -> CartSummary? {
         let carts: [PosCartRow] = try await client.selectDecode(
             table: "pos_carts",

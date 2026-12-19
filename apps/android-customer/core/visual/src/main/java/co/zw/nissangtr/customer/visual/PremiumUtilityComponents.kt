@@ -12,11 +12,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Info
@@ -249,23 +251,75 @@ fun PremiumOrderTimeline(
     activeIndex: Int,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier) {
         labels.forEachIndexed { index, label ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(14.dp)
-                        .background(
-                            if (index <= activeIndex) GtrPremiumColors.Red else GtrPremiumColors.SurfaceSoft,
-                            CircleShape,
+            val completed = index < activeIndex
+            val current = index == activeIndex
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .background(
+                                color = when {
+                                    current -> GtrPremiumColors.Red
+                                    completed -> GtrPremiumColors.TextPrimary
+                                    else -> GtrPremiumColors.SurfaceSoft
+                                },
+                                shape = CircleShape,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        when {
+                            completed -> Icon(
+                                Icons.Filled.Check,
+                                contentDescription = "Completed",
+                                tint = Color.White,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            current -> Box(
+                                Modifier
+                                    .size(8.dp)
+                                    .background(Color.White, CircleShape),
+                            )
+                            else -> Text(
+                                "${index + 1}",
+                                color = GtrPremiumColors.TextSecondary,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
+                    if (index < labels.lastIndex) {
+                        Box(
+                            Modifier
+                                .width(2.dp)
+                                .height(18.dp)
+                                .background(
+                                    if (completed) GtrPremiumColors.TextPrimary else GtrPremiumColors.SurfaceSoft,
+                                ),
                         )
-                )
-                Text(
-                    label,
-                    color = if (index <= activeIndex) GtrPremiumColors.TextPrimary else GtrPremiumColors.TextSecondary,
-                    modifier = Modifier.padding(start = 10.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .padding(start = 10.dp, bottom = if (index < labels.lastIndex) 12.dp else 0.dp)
+                        .weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        label,
+                        color = if (completed || current) GtrPremiumColors.TextPrimary else GtrPremiumColors.TextSecondary,
+                        fontWeight = if (current) FontWeight.Bold else if (completed) FontWeight.SemiBold else FontWeight.Normal,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (current) {
+                        PremiumStatusChip("Current stage", PremiumStatusTone.Premium)
+                    }
+                }
             }
         }
     }

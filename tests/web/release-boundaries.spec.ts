@@ -383,7 +383,10 @@ test("guest delivery requotes fee, preserves address and restores token-scoped r
  await page.getByLabel("Contact phone").fill("+263700000001");
  await page.getByRole("button",{name:"Place guest order"}).click();
  await expect(page.getByText("Order reference: DELIVERY-FIXTURE")).toBeVisible();
- await expect(page.getByRole("button",{name:"Pay online with Paynow"})).toBeVisible();
+ await expect(page.getByRole("list",{name:"Order processing stages"}).locator('[aria-current="step"]')).toContainText("Order received");
+ const paynowBtn=page.getByRole("button",{name:"Pay online with Paynow"});
+ await expect(paynowBtn).toBeVisible();
+ await expect(paynowBtn.locator('img[alt*="Paynow"]')).toBeAttached();
  await page.reload();
  await expect(page.getByText("Order reference: DELIVERY-FIXTURE")).toBeVisible();
  expect(writes).toBe(1);

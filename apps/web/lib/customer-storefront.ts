@@ -47,6 +47,7 @@ export type CommerceOrderState =
 
 export type CommerceOrderRow = {
   id: string;
+  document_number: string | null;
   customer_id: string;
   cart_id: string;
   checkout_request_id: string;
@@ -618,6 +619,10 @@ function parseCommerceOrder(raw: unknown): CommerceOrderRow | null {
   if (typeof o.id !== "string" || typeof o.cart_id !== "string") return null;
   return {
     id: o.id,
+    document_number:
+      typeof o.document_number === "string" && o.document_number.trim()
+        ? o.document_number.trim()
+        : null,
     customer_id: String(o.customer_id ?? ""),
     cart_id: o.cart_id,
     checkout_request_id: String(o.checkout_request_id ?? ""),
@@ -650,7 +655,7 @@ function commerceOrderAsCustomerOrder(row: CommerceOrderRow): CustomerOrder {
     id: row.id,
     commerce_order_id: row.id,
     invoice_id: row.sales_invoice_id,
-    document_number: null,
+    document_number: row.document_number,
     doc_type: "commerce_order",
     status: row.state,
     fulfillment_mode: row.fulfillment_mode,
@@ -701,7 +706,7 @@ export async function getCustomerOrder(
   orderRef: string,
 ): Promise<StorefrontResult<CustomerOrder>> {
   const staged = await storefrontFrom(client, "commerce_orders")
-    .select("id, customer_id, cart_id, checkout_request_id, warehouse_id, fulfillment_mode, currency, exchange_rate_applied, subtotal, total, state, reservation_expires_at, sales_invoice_id, active_payment_provider, active_payment_intent_id, settled_payment_entry_id, finalized_at, created_at, updated_at")
+    .select("id, document_number, customer_id, cart_id, checkout_request_id, warehouse_id, fulfillment_mode, currency, exchange_rate_applied, subtotal, total, state, reservation_expires_at, sales_invoice_id, active_payment_provider, active_payment_intent_id, settled_payment_entry_id, finalized_at, created_at, updated_at")
     .eq("id", orderRef)
     .maybeSingle();
   if (staged.error) return { ok: false, error: staged.error.message };
@@ -734,7 +739,7 @@ export async function listOwnOrderSummaries(
   client: SupabaseClient,
 ): Promise<StorefrontResult<CustomerOrderListItem[]>> {
   const staged = await storefrontFrom(client, "commerce_orders")
-    .select("id, fulfillment_mode, currency, total, state, reservation_expires_at, sales_invoice_id, settled_payment_entry_id, created_at")
+    .select("id, document_number, fulfillment_mode, currency, total, state, reservation_expires_at, sales_invoice_id, settled_payment_entry_id, created_at")
     .order("created_at", { ascending: false })
     .limit(50);
   if (staged.error) return { ok: false, error: staged.error.message };
@@ -762,7 +767,11 @@ export async function listOwnOrderSummaries(
         : total;
     out.push({
       id,
-      document_number: inv?.document_number ?? null,
+      document_number:
+        inv?.document_number ??
+        (typeof row.document_number === "string" && row.document_number.trim()
+          ? row.document_number.trim()
+          : null),
       status: inv?.status ?? String(row.state ?? ""),
       fulfillment_mode:
         (inv?.fulfillment_mode as FulfillmentMode | undefined) ??
@@ -1034,10 +1043,8 @@ export async function createCustomerPaynowIntent(
         ? meta.name
         : null;
 
-  const authemail =
-    clean(payer?.email) ??
-    clean(customerRow?.email) ??
-    clean(sessionUser?.email);
+  // Do not auto-attach authemail on Hosted Web Checkout: Paynow makes authemail optional
+  // for hosted checkout and rejects Test Mode requests whenever authemail != merchant email.
   const authphone =
     clean(payer?.phone) ??
     clean(customerRow?.phone_e164) ??
@@ -1056,7 +1063,6 @@ export async function createCustomerPaynowIntent(
       cancel_url: cancelUrl,
       metadata,
       ...(settleFields ?? {}),
-      ...(authemail ? { authemail } : {}),
       ...(authphone ? { authphone } : {}),
       ...(authname ? { authname } : {}),
     },
@@ -1066,7 +1072,52 @@ export async function createCustomerPaynowIntent(
     const parsed = parseEdgeIntent(edge.data);
     if (parsed?.checkoutUrl) return { ok: true, data: parsed };
   }
-  return { ok: false, error: "Paynow could not create a hosted checkout link. Payment has not been confirmed." };
+  const detail = await readPaynowErrorDetail(edge.error, edge.data);
+  return {
+    ok: false,
+    error: detail
+      ? `Paynow could not create a hosted checkout link (${detail}). Payment has not been confirmed.`
+      : "Paynow could not create a hosted checkout link. Payment has not been confirmed.",
+  };
+}
+
+async function readPaynowErrorDetail(
+  edgeError: unknown,
+  edgeData: unknown,
+): Promise<string | null> {
+  const fromPayload = (payload: unknown): string | null => {
+    if (!payload || typeof payload !== "object") return null;
+    const obj = payload as Record<string, unknown>;
+    const candidate =
+      typeof obj.provider_reason === "string"
+        ? obj.provider_reason
+        : typeof obj.error === "string"
+          ? obj.error
+          : null;
+    if (!candidate) return null;
+    const cleaned = candidate
+      .replace(/[\u0000-\u001f\u007f]+/g, " ")
+      .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "<redacted-email>")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!cleaned) return null;
+    return cleaned.length > 140 ? `${cleaned.slice(0, 137)}...` : cleaned;
+  };
+  const direct = fromPayload(edgeData);
+  if (direct) return direct;
+  if (edgeError && typeof edgeError === "object") {
+    const ctx = (edgeError as { context?: unknown }).context;
+    if (ctx && typeof ctx === "object" && "json" in ctx && typeof (ctx as Response).json === "function") {
+      try {
+        const res = ctx as Response;
+        const body = typeof res.clone === "function" ? await res.clone().json() : await res.json();
+        return fromPayload(body);
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
 }
 
 export type EcoCashPayerMode = "saved" | "other" | "profile";

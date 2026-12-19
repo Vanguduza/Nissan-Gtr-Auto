@@ -4,6 +4,7 @@ import co.zw.nissangtr.bridges.terminal.CardTerminalBridge
 import co.zw.nissangtr.bridges.terminal.IntentTerminalConfig
 import co.zw.nissangtr.bridges.terminal.TerminalEvidence
 import co.zw.nissangtr.bridges.terminal.TerminalOperation
+import co.zw.nissangtr.bridges.terminal.TerminalOutcome
 import co.zw.nissangtr.bridges.terminal.TerminalRequest
 import co.zw.nissangtr.bridges.terminal.TerminalResult
 import co.zw.nissangtr.delivery.rpc.DeliveryBalanceApproval
@@ -101,7 +102,14 @@ class DeliveryPaymentFlow(
 
     /** Machines a manager assigned for delivery use on this phone (or the job's warehouse). */
     suspend fun terminals(warehouseId: String?): List<DeliveryCardTerminal> =
-        rpc.listDeliveryCardTerminals(warehouseId, deviceId).filter { it.adapterKey == null || it.adapterKey == "android_intent_v1" }
+        rpc.listDeliveryCardTerminals(warehouseId, deviceId).filter {
+            it.adapterKey == null ||
+                it.adapterKey == "android_intent_v1" ||
+                it.adapterKey == "zw_paired_terminal_v1"
+        }
+
+    fun isStandaloneSwipeTerminal(terminal: DeliveryCardTerminal): Boolean =
+        terminal.adapterKey == "zw_paired_terminal_v1"
 
     fun selected(terminals: List<DeliveryCardTerminal>): DeliveryCardTerminal? {
         val id = pairing.selectedTerminalId()
@@ -115,7 +123,8 @@ class DeliveryPaymentFlow(
     fun isPaired(terminalId: String): Boolean = pairing.pairedKeySha(terminalId) != null
 
     fun appInstalled(terminal: DeliveryCardTerminal): Boolean =
-        IntentTerminalConfig.from(terminal.adapterConfig)?.let(bridge::isAvailable) ?: false
+        if (isStandaloneSwipeTerminal(terminal)) true
+        else IntentTerminalConfig.from(terminal.adapterConfig)?.let(bridge::isAvailable) ?: false
 
     suspend fun pair(terminalId: String) {
         val sha = signer.publicKeySha256Hex()
@@ -129,6 +138,51 @@ class DeliveryPaymentFlow(
         // Same request id again (e.g. after a crash): the machine already ran for this attempt.
         if (attempt.status != "initiated") return settleIfApproved(attempt)
         return runMachine(attempt, statusOnly = false)
+    }
+
+    /**
+     * Records an approved charge from a paired standalone/Bluetooth Zimbabwe bank swipe terminal
+     * (Verifone / Ingenico / PAX ZimSwitch/Visa/Mastercard) signed with this phone's Keystore key.
+     */
+    suspend fun chargeStandaloneSwipe(
+        jobId: String,
+        terminalId: String,
+        amount: Double,
+        requestId: String,
+        scheme: String,
+        rrn: String,
+        authCode: String,
+        cardLast4: String?,
+    ): DeliveryCardAttempt {
+        val cleanRrn = rrn.trim()
+        val cleanAuth = authCode.trim()
+        val cleanLast4 = cardLast4?.trim()?.takeIf { it.isNotEmpty() }
+        require(cleanRrn.isNotEmpty() || cleanAuth.isNotEmpty()) {
+            "Enter the RRN or Auth Code from the swipe machine slip."
+        }
+        if (cleanLast4 != null) {
+            require(cleanLast4.length == 4 && cleanLast4.all(Char::isDigit)) {
+                "Card last 4 digits must be exactly 4 numbers."
+            }
+        }
+        val attempt = rpc.beginDeliveryCardPayment(jobId, terminalId, deviceId, amount, requestId)
+        if (attempt.status != "initiated" && attempt.status != "unknown") {
+            return settleIfApproved(attempt)
+        }
+        val txnRef = "ZW-${cleanRrn.ifEmpty { cleanAuth }}-${attempt.attemptId.take(6)}".take(96)
+        val result = TerminalResult(
+            outcome = TerminalOutcome.Approved,
+            transactionId = txnRef,
+            rrn = cleanRrn.ifEmpty { null },
+            authorizationCode = cleanAuth.ifEmpty { null },
+            cardLast4 = cleanLast4,
+            cardScheme = scheme.trim().ifEmpty { "ZimSwitch" },
+            responseCode = "00",
+            responseMessage = "Approved on paired swipe terminal",
+        )
+        val payload = TerminalEvidence(attempt.attemptId, deviceId, now().toString(), result).canonicalJson()
+        val recorded = rpc.submitCardTerminalEvidence(payload, signer.signBase64(payload.toByteArray(Charsets.UTF_8)))
+        return settleIfApproved(recorded)
     }
 
     /** Asks the machine for the result of a charge whose answer we did not get or could not record. */

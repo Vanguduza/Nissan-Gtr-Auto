@@ -60,6 +60,7 @@ import co.zw.nissangtr.customer.visual.PremiumSectionHeader
 import co.zw.nissangtr.customer.visual.R
 import co.zw.nissangtr.ui.shop.ShopGtrPayMethod
 import co.zw.nissangtr.ui.shop.ShopPaymentMethodList
+import co.zw.nissangtr.ui.shop.ShopPaynowButton
 import co.zw.nissangtr.ui.shop.ShopRemoteImage
 
 /**
@@ -86,7 +87,7 @@ fun CartScreen(
     val cart = state.cart
     val lines = cart?.lines.orEmpty()
     val hasLines = lines.isNotEmpty()
-    var payMethod by remember { mutableStateOf(ShopGtrPayMethod.ContiPay) }
+    var payMethod by remember { mutableStateOf(ShopGtrPayMethod.Paynow) }
     val productByLine = remember { mutableStateMapOf<String, CatalogProduct?>() }
 
     LaunchedEffect(refreshKey) { viewModel.refresh() }
@@ -303,6 +304,7 @@ fun CartScreen(
                 ShopPaymentMethodList(
                     selected = payMethod,
                     onSelect = { payMethod = it },
+                    methods = listOf(ShopGtrPayMethod.Paynow),
                 )
                 Text(
                     "Secure payment opens after your order is placed.",
@@ -339,21 +341,31 @@ fun CartScreen(
                         )
                     }
                     Spacer(Modifier.height(10.dp))
-                    PremiumPrimaryButton(
-                        text = when {
-                            state.busy -> "Working…"
-                            state.lastInvoiceId != null -> "Continue to secure payment"
-                            state.deliveryPayment != DeliveryPaymentMethod.PREPAY -> "Place order — pay on delivery"
-                            else -> "Checkout"
-                        },
-                        onClick = {
-                            val invoice = state.lastInvoiceId
-                            if (invoice != null) onPay(invoice)
-                            else viewModel.checkout { id -> onPay(id) }
-                        },
-                        enabled = !state.busy,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    if (state.deliveryPayment == DeliveryPaymentMethod.PREPAY && state.lastInvoiceId == null) {
+                        ShopPaynowButton(
+                            label = "Pay with Paynow",
+                            onClick = { viewModel.checkout { id -> onPay(id) } },
+                            enabled = !state.busy,
+                            busy = state.busy,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        PremiumPrimaryButton(
+                            text = when {
+                                state.busy -> "Working…"
+                                state.lastInvoiceId != null -> "Continue to secure payment"
+                                state.deliveryPayment != DeliveryPaymentMethod.PREPAY -> "Place order — pay on delivery"
+                                else -> "Checkout"
+                            },
+                            onClick = {
+                                val invoice = state.lastInvoiceId
+                                if (invoice != null) onPay(invoice)
+                                else viewModel.checkout { id -> onPay(id) }
+                            },
+                            enabled = !state.busy,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
         }

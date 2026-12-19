@@ -4,8 +4,9 @@ import { CreditCard } from "lucide-react";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import type { PosGateway } from "@/lib/pos/gateway";
 import { formatMoney } from "@/lib/pos/money";
-import type { CardTerminal, CardTerminalConfig, CardTerminalInput, Warehouse } from "@/lib/pos/types";
+import type { CardTerminal, CardTerminalAdapterKey, CardTerminalConfig, CardTerminalInput, Warehouse } from "@/lib/pos/types";
 import type { PosStore } from "@/lib/pos/use-pos";
+import { ZW_SWIPE_PRESETS } from "@/lib/zw-swipe-presets";
 import { Modal } from "./PosDialogs";
 import { PaymentLetters } from "./PaymentLetters";
 import styles from "./pos.module.css";
@@ -94,13 +95,17 @@ const blank = (): CardTerminalInput => ({
   id: null,
   code: "",
   label: "",
-  acquirerName: null,
+  acquirerName: "ZimSwitch",
   externalTerminalId: null,
-  config: {},
+  adapterKey: "zw_paired_terminal_v1",
+  config: {
+    connection_mode: "bluetooth_or_standalone",
+    supported_schemes: "ZimSwitch,Visa,Mastercard",
+  },
   warehouseId: null,
   deviceId: null,
   isActive: true,
-  allowDelivery: false,
+  allowDelivery: true,
 });
 
 /**
@@ -168,6 +173,53 @@ export function CardMachinesSetting({ gateway }: { gateway: PosGateway }) {
             >
               <div className={styles.formGrid}>
                 <label className={styles.field}>
+                  <span className={styles.fieldLabel}>Zimbabwe swipe machine preset</span>
+                  <select
+                    className={styles.input}
+                    defaultValue=""
+                    onChange={(e) => {
+                      const preset = ZW_SWIPE_PRESETS.find((p) => p.id === e.target.value);
+                      if (!preset) return;
+                      set({
+                        acquirerName: preset.acquirerName,
+                        adapterKey: preset.adapterKey,
+                        label: editing.label || `${preset.acquirerName} Swipe`,
+                        config: { ...editing.config, ...preset.config },
+                      });
+                    }}
+                  >
+                    <option value="">Select bank / swipe machine preset…</option>
+                    {ZW_SWIPE_PRESETS.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className={styles.field}>
+                  <span className={styles.fieldLabel}>Pairing mode</span>
+                  <select
+                    className={styles.input}
+                    value={editing.adapterKey ?? "android_intent_v1"}
+                    onChange={(e) =>
+                      set({
+                        adapterKey: e.target.value as CardTerminalAdapterKey,
+                        config:
+                          e.target.value === "zw_paired_terminal_v1"
+                            ? {
+                                ...editing.config,
+                                connection_mode: editing.config.connection_mode || "bluetooth_or_standalone",
+                                supported_schemes: editing.config.supported_schemes || "ZimSwitch,Visa,Mastercard",
+                              }
+                            : editing.config,
+                      })
+                    }
+                  >
+                    <option value="zw_paired_terminal_v1">Standalone / Bluetooth Zimbabwe swipe terminal (signed RRN + Auth Code)</option>
+                    <option value="android_intent_v1">Android SmartPOS app-to-app Intent (PAX / Sunmi / Newland)</option>
+                  </select>
+                </label>
+                <label className={styles.field}>
                   <span className={styles.fieldLabel}>Code (unique)</span>
                   <input className={styles.input} value={editing.code} onChange={(e) => set({ code: e.target.value })} required />
                 </label>
@@ -199,30 +251,55 @@ export function CardMachinesSetting({ gateway }: { gateway: PosGateway }) {
                   <input className={styles.input} value={editing.deviceId ?? ""} onChange={(e) => set({ deviceId: e.target.value })} />
                 </label>
               </div>
-              <div className={styles.formGrid}>
-                {CONFIG_FIELDS.map((f) => (
-                  <label key={f.key} className={styles.field}>
-                    <span className={styles.fieldLabel}>
-                      {f.label}
-                      {f.required ? " (required)" : ""}
-                    </span>
-                    <input className={styles.input} placeholder={f.hint} value={editing.config[f.key] ?? ""} onChange={(e) => setConfig(f.key, e.target.value)} required={f.required} />
-                  </label>
-                ))}
-              </div>
-              <button type="button" className={styles.linkButton} style={{ marginTop: 8 }} onClick={() => setAdvanced((a) => !a)}>
-                {advanced ? "Hide extra names" : "Extra names the bank's app uses (only if it differs from the defaults)"}
-              </button>
-              {advanced ? (
+              {(editing.adapterKey ?? "android_intent_v1") === "zw_paired_terminal_v1" ? (
                 <div className={styles.formGrid}>
-                  {KEY_FIELDS.map((k) => (
-                    <label key={k} className={styles.field}>
-                      <span className={styles.fieldLabel}>{k.replace(/_key$/, "").replace(/_/g, " ")}</span>
-                      <input className={styles.input} value={editing.config[k] ?? ""} onChange={(e) => setConfig(k, e.target.value)} />
-                    </label>
-                  ))}
+                  <label className={styles.field}>
+                    <span className={styles.fieldLabel}>Terminal model</span>
+                    <input
+                      className={styles.input}
+                      placeholder="Verifone V240m / Ingenico Move 2500 / PAX A910"
+                      value={editing.config.terminal_model ?? ""}
+                      onChange={(e) => setConfig("terminal_model", e.target.value)}
+                    />
+                  </label>
+                  <label className={styles.field}>
+                    <span className={styles.fieldLabel}>Supported schemes</span>
+                    <input
+                      className={styles.input}
+                      placeholder="ZimSwitch,Visa,Mastercard"
+                      value={editing.config.supported_schemes ?? "ZimSwitch,Visa,Mastercard"}
+                      onChange={(e) => setConfig("supported_schemes", e.target.value)}
+                    />
+                  </label>
                 </div>
-              ) : null}
+              ) : (
+                <>
+                  <div className={styles.formGrid}>
+                    {CONFIG_FIELDS.map((f) => (
+                      <label key={f.key} className={styles.field}>
+                        <span className={styles.fieldLabel}>
+                          {f.label}
+                          {f.required ? " (required)" : ""}
+                        </span>
+                        <input className={styles.input} placeholder={f.hint} value={editing.config[f.key] ?? ""} onChange={(e) => setConfig(f.key, e.target.value)} required={f.required} />
+                      </label>
+                    ))}
+                  </div>
+                  <button type="button" className={styles.linkButton} style={{ marginTop: 8 }} onClick={() => setAdvanced((a) => !a)}>
+                    {advanced ? "Hide extra names" : "Extra names the bank's app uses (only if it differs from the defaults)"}
+                  </button>
+                  {advanced ? (
+                    <div className={styles.formGrid}>
+                      {KEY_FIELDS.map((k) => (
+                        <label key={k} className={styles.field}>
+                          <span className={styles.fieldLabel}>{k.replace(/_key$/, "").replace(/_/g, " ")}</span>
+                          <input className={styles.input} value={editing.config[k] ?? ""} onChange={(e) => setConfig(k, e.target.value)} />
+                        </label>
+                      ))}
+                    </div>
+                  ) : null}
+                </>
+              )}
               <label className={styles.checkRow}>
                 <input type="checkbox" checked={editing.isActive} onChange={(e) => set({ isActive: e.target.checked })} /> In use
               </label>
@@ -253,7 +330,13 @@ export function CardMachinesSetting({ gateway }: { gateway: PosGateway }) {
                         {t.label} <span className={styles.badge}>{t.code}</span>
                       </div>
                       <div className={styles.muted}>
-                        {[t.acquirerName, t.externalTerminalId, t.config.package_name, t.allowDelivery ? "deliveries" : null, t.deviceId ? `device ${t.deviceId}` : null]
+                        {[
+                          t.acquirerName,
+                          t.externalTerminalId,
+                          t.adapterKey === "zw_paired_terminal_v1" ? "ZW standalone swipe" : t.config.package_name,
+                          t.allowDelivery ? "deliveries" : null,
+                          t.deviceId ? `device ${t.deviceId}` : null,
+                        ]
                           .filter(Boolean)
                           .join(" · ")}
                       </div>

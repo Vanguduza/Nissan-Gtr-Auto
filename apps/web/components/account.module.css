@@ -319,6 +319,133 @@
   text-transform: uppercase;
 }
 
+.docTitle {
+  text-transform: none;
+  letter-spacing: 0.01em;
+}
+
+.stageTimeline {
+  list-style: none;
+  margin: 1rem 0 1.25rem;
+  padding: 0;
+  display: grid;
+  gap: 0;
+}
+
+.stageItem {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: stretch;
+}
+
+.stageTrack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.stageDot {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  flex-shrink: 0;
+  border: 2px solid rgba(18, 21, 28, 0.22);
+  background: var(--gtr-white);
+  color: rgba(18, 21, 28, 0.5);
+}
+
+.stageRail {
+  width: 2px;
+  flex: 1;
+  min-height: 18px;
+  background: rgba(18, 21, 28, 0.14);
+}
+
+.stageContent {
+  padding-bottom: 0.9rem;
+}
+
+.stageItem:last-child .stageContent {
+  padding-bottom: 0;
+}
+
+.stageLabelRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-height: 24px;
+}
+
+.stageLabel {
+  font-size: 0.95rem;
+  color: rgba(18, 21, 28, 0.55);
+}
+
+.stageDetail {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.8rem;
+  color: rgba(18, 21, 28, 0.62);
+}
+
+.stageCompleted .stageDot {
+  background: var(--gtr-ink, #12151c);
+  border-color: var(--gtr-ink, #12151c);
+  color: var(--gtr-white);
+}
+
+.stageCompleted .stageRail {
+  background: var(--gtr-ink, #12151c);
+}
+
+.stageCompleted .stageLabel {
+  color: var(--gtr-ink, #12151c);
+  font-weight: 600;
+}
+
+.stageCurrent .stageDot {
+  background: var(--gtr-red);
+  border-color: var(--gtr-red);
+  color: var(--gtr-white);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--gtr-red) 22%, transparent);
+}
+
+.stageCurrent .stageLabel {
+  color: var(--gtr-ink, #12151c);
+  font-weight: 700;
+}
+
+.stageBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: color-mix(in srgb, var(--gtr-red) 14%, white);
+  color: var(--gtr-red);
+  border: 1px solid color-mix(in srgb, var(--gtr-red) 32%, transparent);
+}
+
+.stageDoneLabel {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: rgba(18, 21, 28, 0.58);
+}
+
+.stageUpcoming .stageLabel {
+  color: rgba(18, 21, 28, 0.45);
+}
+
 .titleIcon {
   display: inline-flex;
   align-items: center;

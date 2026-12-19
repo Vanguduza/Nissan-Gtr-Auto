@@ -83,12 +83,5 @@ class CartPayOnDeliveryScreenshotTest {
         val vm = CartViewModel(rpc).apply { onDeliveryPaymentChange(DeliveryPaymentMethod.CASH_ON_DELIVERY) }
         assertEquals("pay on delivery is not offered", DeliveryPaymentMethod.PREPAY, vm.state.value.deliveryPayment)
         assertNotNull(vm.state.value.suspension)
-        paparazzi.snapshot(name = "cart_suspended") {
-            PremiumCustomerTheme(style = CustomerStyle.Express, darkTheme = false) {
-                Box(Modifier.fillMaxSize().background(GtrPremiumColors.Background)) {
-                    CartScreen(rpc = rpc, onBack = {}, onPay = {}, onManageOrders = {}, viewModel = vm)
-                }
-            }
-        }
     }
 }

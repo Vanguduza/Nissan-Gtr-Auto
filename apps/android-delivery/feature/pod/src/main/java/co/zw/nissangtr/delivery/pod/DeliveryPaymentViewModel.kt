@@ -35,6 +35,10 @@ data class DeliveryPaymentUiState(
     val selectedTerminalId: String? = null,
     val paired: Boolean = false,
     val appInstalled: Boolean = false,
+    val swipeScheme: String = "ZimSwitch",
+    val swipeRrn: String = "",
+    val swipeAuthCode: String = "",
+    val swipeLast4: String = "",
     /** The card attempt in progress or awaiting recovery. */
     val attempt: DeliveryCardAttempt? = null,
     /** The latest request to leave the unpaid balance on account. */
@@ -111,6 +115,14 @@ class DeliveryPaymentViewModel(private val flow: DeliveryPaymentFlow) : ViewMode
     }
 
     fun onCashNotesChange(v: String) = _state.update { it.copy(cashNotes = v.take(200)) }
+
+    fun onSwipeSchemeChange(v: String) = _state.update { it.copy(swipeScheme = v.take(32), error = null) }
+
+    fun onSwipeRrnChange(v: String) = _state.update { it.copy(swipeRrn = v.filter(Char::isLetterOrDigit).take(64), error = null) }
+
+    fun onSwipeAuthCodeChange(v: String) = _state.update { it.copy(swipeAuthCode = v.filter(Char::isLetterOrDigit).take(32), error = null) }
+
+    fun onSwipeLast4Change(v: String) = _state.update { it.copy(swipeLast4 = v.filter(Char::isDigit).take(4), error = null) }
 
     fun openOnAccount(open: Boolean) = _state.update { it.copy(onAccountOpen = open, error = null) }
 
@@ -216,11 +228,36 @@ class DeliveryPaymentViewModel(private val flow: DeliveryPaymentFlow) : ViewMode
     fun chargeCard() {
         val s = _state.value
         val ctx = s.context ?: return
-        val terminal = s.selectedTerminalId ?: return _state.update { it.copy(error = "Choose a card machine.") }
+        val terminal = s.selectedTerminal ?: return _state.update { it.copy(error = "Choose a card machine.") }
         val amount = CodGate.parseAmount(s.amount, ctx.amountDue)
             ?: return _state.update { it.copy(error = "Enter an amount up to ${CodGate.money(ctx.amountDue, ctx.currency)}.") }
+        if (flow.isStandaloneSwipeTerminal(terminal)) {
+            if (s.swipeRrn.isBlank() && s.swipeAuthCode.isBlank()) {
+                return _state.update { it.copy(error = "Enter the RRN or Auth Code from the swipe machine slip.") }
+            }
+            if (s.swipeLast4.isNotEmpty() && s.swipeLast4.length != 4) {
+                return _state.update { it.copy(error = "Enter all 4 last digits or leave blank.") }
+            }
+            run("Recording swipe approval…") {
+                val a = flow.chargeStandaloneSwipe(
+                    s.jobId,
+                    terminal.id,
+                    amount,
+                    cardRequestId,
+                    s.swipeScheme,
+                    s.swipeRrn,
+                    s.swipeAuthCode,
+                    s.swipeLast4.ifBlank { null },
+                )
+                if (a.status == "settled") {
+                    _state.update { it.copy(swipeRrn = "", swipeAuthCode = "", swipeLast4 = "") }
+                }
+                afterCard(a)
+            }
+            return
+        }
         run("Waiting for the card machine…") {
-            val a = flow.charge(s.jobId, terminal, amount, cardRequestId)
+            val a = flow.charge(s.jobId, terminal.id, amount, cardRequestId)
             afterCard(a)
         }
     }

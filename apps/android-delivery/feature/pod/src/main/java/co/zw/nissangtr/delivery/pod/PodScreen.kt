@@ -130,6 +130,10 @@ fun PodSection(
             onOnAccountReasonChange = payVm::onOnAccountReasonChange,
             onRequestOnAccount = payVm::requestOnAccount,
             onCheckDecision = payVm::checkDecision,
+            onSwipeSchemeChange = payVm::onSwipeSchemeChange,
+            onSwipeRrnChange = payVm::onSwipeRrnChange,
+            onSwipeAuthCodeChange = payVm::onSwipeAuthCodeChange,
+            onSwipeLast4Change = payVm::onSwipeLast4Change,
         )
         PodSectionContent(
             state = state,

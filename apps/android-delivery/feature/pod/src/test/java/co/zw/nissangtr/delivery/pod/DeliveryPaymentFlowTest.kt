@@ -141,6 +141,35 @@ class DeliveryPaymentFlowTest {
             assertTrue(e.message!!.contains("why"))
         }
     }
+
+    @Test
+    fun standaloneZimbabweSwipeTerminalPairsAndSettlesWithSignedRrnAndAuthCode() = runBlocking {
+        val zwTerminal = co.zw.nissangtr.delivery.rpc.DeliveryCardTerminal(
+            "term-zw-1",
+            "CBZ ZimSwitch Swipe",
+            "CBZ Bank / ZimSwitch",
+            "zw_paired_terminal_v1",
+            mapOf("connection_mode" to "bluetooth_or_standalone"),
+            "device-1",
+        )
+        assertTrue(flow.isStandaloneSwipeTerminal(zwTerminal))
+        assertTrue(flow.appInstalled(zwTerminal))
+        flow.pair(zwTerminal.id)
+        assertTrue(flow.isPaired(zwTerminal.id))
+        val settled = flow.chargeStandaloneSwipe(
+            jobId = job,
+            terminalId = zwTerminal.id,
+            amount = 45.50,
+            requestId = "zw-swipe-1",
+            scheme = "ZimSwitch",
+            rrn = "123456789012",
+            authCode = "AUTH42",
+            cardLast4 = "4321",
+        )
+        assertEquals("settled", settled.status)
+        assertEquals("4321", settled.cardLast4)
+        assertNull(CodGate.blockingReason(flow.context(job), settled))
+    }
 }
 
 private object DeliveryCardAttemptFixtures {

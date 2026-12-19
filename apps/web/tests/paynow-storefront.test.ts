@@ -53,7 +53,7 @@ function makeFakeClient(opts: FakeOpts) {
   return { client: client as unknown as SupabaseClient, invoked };
 }
 
-test("createCustomerPaynowIntent forwards customer and session payer defaults with ZiG settlement", async () => {
+test("createCustomerPaynowIntent omits authemail on hosted checkout while forwarding phone/name and ZiG settlement", async () => {
   const { client, invoked } = makeFakeClient({
     customer: {
       email: null,
@@ -77,7 +77,7 @@ test("createCustomerPaynowIntent forwards customer and session payer defaults wi
   assert.equal(invoked.length, 1);
   assert.equal(invoked[0].fn, "paynow-initiate");
   const body = invoked[0].body;
-  assert.equal(body.authemail, "takudzwa@example.co.zw");
+  assert.equal("authemail" in body, false);
   assert.equal(body.authphone, "+263771112233");
   assert.equal(body.authname, "Takudzwa Moyo");
   assert.equal(body.settlement_currency, "ZIG");
@@ -85,7 +85,7 @@ test("createCustomerPaynowIntent forwards customer and session payer defaults wi
   assert.equal(body.settlement_exchange_rate, 26.4833);
 });
 
-test("createCustomerPaynowIntent prefers explicit payer overrides over customer profile and session", async () => {
+test("createCustomerPaynowIntent prefers explicit phone/name overrides and still omits authemail", async () => {
   const { client, invoked } = makeFakeClient({
     customer: {
       email: "profile@example.co.zw",
@@ -103,9 +103,50 @@ test("createCustomerPaynowIntent prefers explicit payer overrides over customer 
 
   assert.equal(res.ok, true);
   const body = invoked[0].body;
-  assert.equal(body.authemail, "override@example.co.zw");
+  assert.equal("authemail" in body, false);
   assert.equal(body.authphone, "+263770001122");
   assert.equal(body.authname, "Explicit Name");
+});
+
+test("createCustomerPaynowIntent surfaces sanitized provider_reason on rejected initiation", async () => {
+  const client = {
+    from() {
+      return {
+        select() {
+          return {
+            limit() {
+              return { async maybeSingle() { return { data: null, error: null }; } };
+            },
+          };
+        },
+      };
+    },
+    auth: {
+      async getSession() { return { data: { session: null }, error: null }; },
+    },
+    functions: {
+      async invoke() {
+        return {
+          data: null,
+          error: {
+            context: new Response(
+              JSON.stringify({
+                error: "Paynow rejected the payment request; no payment was confirmed",
+                provider_reason: "Invalid merchant reference for owner@example.com",
+              }),
+              { status: 422, headers: { "Content-Type": "application/json" } },
+            ),
+          },
+        };
+      },
+    },
+  } as unknown as SupabaseClient;
+
+  const res = await createCustomerPaynowIntent(client, "ord-err", "ecocash");
+  assert.equal(res.ok, false);
+  if (!res.ok) {
+    assert.match(res.error, /Invalid merchant reference for <redacted-email>/);
+  }
 });
 
 test("createCustomerPaynowIntent omits blank or missing payer fields cleanly", async () => {
