@@ -3,19 +3,18 @@ import test from "node:test";
 import { createPreviewPosGateway } from "../lib/pos/preview-gateway";
 import { sortSellingWarehouses } from "../lib/pos/supabase-gateway";
 
-test("sortSellingWarehouses prefers explicit env id, then WH2 storefloor, then MAIN", () => {
+test("sortSellingWarehouses prefers explicit env id, then Shop Stock (MAIN/WH1), then remote WH2", () => {
   const rows = [
-    { id: "wh-main", code: "MAIN", name: "Main Store", roleCode: "WH1" },
-    { id: "wh-yard", code: "YARD", name: "Yard", roleCode: null },
-    { id: "wh-floor", code: "WH2", name: "Warehouse 2 — Storefloor", roleCode: "WH2" },
+    { id: "wh-remote", code: "WH2", name: "Warehouse 2 (Remote)", roleCode: "WH2", isRemote: true },
+    { id: "wh-main", code: "MAIN", name: "Shop Stock", roleCode: "WH1", isRemote: false },
   ];
   assert.deepEqual(
     sortSellingWarehouses(rows).map((w) => w.id),
-    ["wh-floor", "wh-main", "wh-yard"],
+    ["wh-main", "wh-remote"],
   );
   assert.deepEqual(
-    sortSellingWarehouses(rows, "wh-yard").map((w) => w.id),
-    ["wh-yard", "wh-floor", "wh-main"],
+    sortSellingWarehouses(rows, "wh-remote").map((w) => w.id),
+    ["wh-remote", "wh-main"],
   );
 });
 

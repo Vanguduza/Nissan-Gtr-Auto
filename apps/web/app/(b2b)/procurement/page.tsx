@@ -14,7 +14,7 @@ export default function ProcurementPage() {
         <p className={styles.lede}>
           Relationship-based buying: maintain preferred suppliers, build POs with
           quoted figures from AI restock suggestions (manual — never auto-PO),
-          submit for approval, then receive into WH1. RFQs remain optional for
+          submit for approval, then receive into Shop Stock (or Warehouse 2 Remote). RFQs remain optional for
           rare spot buys — they do <strong>not</strong> authorize the supplier
           list.
         </p>
@@ -42,10 +42,10 @@ export default function ProcurementPage() {
           </Link>
           <Link href="/staff/warehouse/master-stock" className={styles.card}>
             <span className={styles.cardLabel}>Master stock</span>
-            <span className={styles.cardBlurb}>Total · WH1 · WH2</span>
+            <span className={styles.cardBlurb}>Total · Shop Stock · Warehouse 2 (Remote)</span>
           </Link>
           <Link href="/staff/warehouse/transfers" className={styles.card}>
-            <span className={styles.cardLabel}>WH1 → WH2 transfers</span>
+            <span className={styles.cardLabel}>Shop ↔ Warehouse 2 transfers</span>
             <span className={styles.cardBlurb}>Approval-tracked moves</span>
           </Link>
           <Link href="/staff/warehouse/insights" className={styles.card}>

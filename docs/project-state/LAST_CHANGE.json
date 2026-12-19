@@ -1,16 +1,35 @@
 {
   "actor": "agy-tapiwa",
-  "branch_at_record": "feat/pos-dual-till-handover-cart-merge",
-  "change_id": "0732ef6d68f7b637bfe0",
+  "branch_at_record": "feat/two-warehouse-shop-stock-and-remote-wh2",
+  "change_id": "9c274bbb4fac25d3085e",
   "changed_files": [
-    "apps/web/lib/pos/supabase-gateway.ts"
+    "apps/web/app/(b2b)/procurement/page.tsx",
+    "apps/web/components/cart-checkout.tsx",
+    "apps/web/components/goods-receipt-panel.tsx",
+    "apps/web/components/guest-cart-checkout.tsx",
+    "apps/web/components/manual-purchase-order-panel.tsx",
+    "apps/web/components/master-stock-panel.tsx",
+    "apps/web/lib/customer-storefront.ts",
+    "apps/web/lib/guest-cart.ts",
+    "apps/web/lib/pos/preview-gateway.ts",
+    "apps/web/lib/pos/supabase-gateway.ts",
+    "apps/web/lib/pos/types.ts",
+    "apps/web/lib/staff-auth.ts",
+    "apps/web/tests/pos-till-cart.test.ts",
+    "scripts/verify-database-baseline.py",
+    "supabase/migrations/20261219213000_two_warehouse_shop_stock_and_remote_wh2.sql",
+    "supabase/tests/pos_dual_till_handover_cart_merge_smoke.sql",
+    "supabase/tests/two_warehouse_collection_points_smoke.sql",
+    "tests/staff/backend-fixture.mjs"
   ],
-  "diff_sha256": "0732ef6d68f7b637bfe066abe9ac2c4b2bf77f89753252a6feb1df82b1bce857",
+  "diff_sha256": "9c274bbb4fac25d3085e90288b06e14019b167385528c6dd6df9ee030e776bf4",
   "domains": [
+    "backend",
+    "repository",
     "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-19T20:10:36.233161+00:00",
+  "recorded_at_utc": "2026-12-19T20:50:14.673394+00:00",
   "schema_version": 2,
-  "source_parent": "44dcc34174daead1f3f73e725eb56c8cc8441564"
+  "source_parent": "ec9937fe999d494302682d7cfc87c8c9605471d9"
 }

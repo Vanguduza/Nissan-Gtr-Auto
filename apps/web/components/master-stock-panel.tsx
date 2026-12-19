@@ -254,10 +254,10 @@ export function MasterStockPanel() {
               Σ Total <strong>{formatQty(sums.total)}</strong>
             </span>
             <span>
-              Σ WH1 <strong>{formatQty(sums.wh1)}</strong>
+              Σ Shop Stock <strong>{formatQty(sums.wh1)}</strong>
             </span>
             <span>
-              Σ WH2 <strong>{formatQty(sums.wh2)}</strong>
+              Σ Warehouse 2 (Remote) <strong>{formatQty(sums.wh2)}</strong>
             </span>
           </div>
         ) : null}
@@ -287,10 +287,10 @@ export function MasterStockPanel() {
                   Total
                 </th>
                 <th className={styles.num} scope="col">
-                  WH1
+                  Shop Stock
                 </th>
                 <th className={styles.num} scope="col">
-                  WH2
+                  Warehouse 2 (Remote)
                 </th>
               </tr>
             </thead>
@@ -324,9 +324,11 @@ export function MasterStockPanel() {
         )}
       </div>
       <p className={styles.hint}>
-        WH1 = receiving · WH2 = storefloor. CSV export re-fetches up to{" "}
+        Shop Stock = store warehouse · Warehouse 2 (Remote) = independent remote
+        collection point. CSV export re-fetches up to{" "}
         {MASTER_STOCK_EXPORT_LIMIT.toLocaleString()} rows (filtered or whole
-        stock). Move WH1 → WH2 via approved stock transfers.
+        stock). Move stock between Shop Stock and Warehouse 2 (Remote) via
+        approved stock transfers.
       </p>
     </div>
   );

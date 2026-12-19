@@ -166,14 +166,16 @@ function customerFromRow(r: Record<string, unknown>): PosCustomer {
   };
 }
 
-export function sortSellingWarehouses<T extends { id: string; code: string; name: string; roleCode?: string | null }>(
+export function sortSellingWarehouses<
+  T extends { id: string; code: string; name: string; roleCode?: string | null; isRemote?: boolean },
+>(
   rows: T[],
   preferredWarehouseId?: string | null,
 ): T[] {
   const rank = (w: T) => {
     if (preferredWarehouseId && w.id === preferredWarehouseId) return 0;
-    if ((w.roleCode ?? "").toUpperCase() === "WH2") return 1;
-    if (w.code.toUpperCase() === "MAIN") return 2;
+    if (w.code.toUpperCase() === "MAIN" || ((w.roleCode ?? "").toUpperCase() === "WH1" && w.isRemote !== true)) return 1;
+    if (w.isRemote === false) return 2;
     return 3;
   };
   return [...rows].sort((a, b) => rank(a) - rank(b) || a.code.localeCompare(b.code));
@@ -823,18 +825,39 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
     },
 
     async listWarehouses() {
-      const { data, error } = await client
+      let { data, error } = await client
         .from("warehouses")
-        .select("id, code, name, role_code")
+        .select("id, code, name, role_code, is_remote, collection_point")
         .eq("is_active", true)
         .eq("is_quarantine", false)
         .order("code");
+      if (error && /is_remote|collection_point|role_code/i.test(error.message ?? "")) {
+        const fallback = await client
+          .from("warehouses")
+          .select("id, code, name")
+          .eq("is_active", true)
+          .eq("is_quarantine", false)
+          .order("code");
+        data = fallback.data as typeof data;
+        error = fallback.error;
+      }
       if (error) return fail(error, "Could not load warehouses.");
-      const rows = ((data ?? []) as Array<{ id: string; code: string; name: string; role_code?: string | null }>).map((w) => ({
+      const rows = (
+        (data ?? []) as Array<{
+          id: string;
+          code: string;
+          name: string;
+          role_code?: string | null;
+          is_remote?: boolean | null;
+          collection_point?: string | null;
+        }>
+      ).map((w) => ({
         id: w.id,
         code: w.code,
         name: w.name,
         roleCode: w.role_code ?? null,
+        isRemote: w.is_remote ?? (w.code.toUpperCase() === "WH2" || (w.role_code ?? "").toUpperCase() === "WH2"),
+        collectionPoint: w.collection_point ?? null,
       }));
       return { ok: true, data: sortSellingWarehouses(rows, process.env.NEXT_PUBLIC_DEFAULT_WAREHOUSE_ID?.trim() || null) };
     },
