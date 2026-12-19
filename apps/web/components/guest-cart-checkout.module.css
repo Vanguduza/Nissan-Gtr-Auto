@@ -5,18 +5,18 @@
 .line { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.65rem 1rem; align-items:center; padding:.75rem 0; border-bottom:1px solid #dfe2e7; }
 .line p { font-size:.85rem; color:#61666d; }
 .info { display:grid; gap:.2rem; min-width:0; flex:1 1 12rem; }
-.controls { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem .8rem; }
+.controls { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem .65rem; }
 .stepper { display:inline-flex; align-items:center; border:1px solid #bec4cc; border-radius:.45rem; overflow:hidden; background:white; }
 .stepBtn { display:inline-flex; align-items:center; justify-content:center; width:40px; height:40px; border:0; background:transparent; color:var(--gtr-steel); cursor:pointer; }
 .stepBtn:hover:not(:disabled),.stepBtn:focus-visible:not(:disabled) { background:#f2f4f7; }
 .stepBtn:disabled { opacity:.4; cursor:not-allowed; }
 .qty { min-width:2.1rem; text-align:center; font-weight:700; font-variant-numeric:tabular-nums; }
 .lineTotal { min-width:5.2rem; text-align:right; overflow-wrap:anywhere; }
-.remove { display:inline-flex; align-items:center; gap:.35rem; border:1px solid rgba(200,16,46,.28); border-radius:.45rem; background:white; color:var(--gtr-red); padding:0 .65rem; min-height:40px; font:inherit; font-size:.84rem; font-weight:600; cursor:pointer; }
+.remove { display:inline-flex; align-items:center; justify-content:center; width:40px; height:40px; padding:0; border:1px solid rgba(200,16,46,.28); border-radius:.45rem; background:white; color:var(--gtr-red); cursor:pointer; }
 .remove:hover:not(:disabled),.remove:focus-visible:not(:disabled) { background:rgba(200,16,46,.06); }
 .remove:disabled { opacity:.45; cursor:not-allowed; }
 .secondary { border:1px solid #bbb; border-radius:.4rem; background:white; color:var(--gtr-steel); padding:.5rem; min-height:44px; font:inherit; cursor:pointer; }
 .total { display:flex; justify-content:space-between; font-size:1.1rem; }
-@media(max-width:600px) { .controls { width:100%; justify-content:space-between; } }
+@media(max-width:600px) { .controls { width:100%; } .lineTotal { margin-left:auto; } }
 
 .panel select { background:white; color:inherit; max-width:100%; }

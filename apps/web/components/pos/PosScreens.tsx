@@ -24,6 +24,7 @@ import { PickupList, ResolveList } from "./RecoveryScreen";
 import { FulfillmentList } from "./FulfillmentPanels";
 import styles from "./pos.module.css";
 import { EpcGalleryCard } from "./EpcGallery";
+import { EpcModelDirectory } from "@/components/epc/epc-model-directory";
 
 const EMPTY_CUSTOMER: CustomerInput = {
   kind: "individual",
@@ -740,16 +741,39 @@ export function EpcScreen({ pos }: { pos: PosStore }) {
         </select>
       </div>
       <div className={styles.epcCrumbs}>
-        <span>Nissan</span>{modelName ? <span>› {modelName}</span> : null}
+        {model ? (
+          <button
+            type="button"
+            className={styles.epcCrumbLink}
+            onClick={() => {
+              requestVersion.current++;
+              setDiagram(null);
+              setSection(null);
+              setActive(null);
+              setVariant(null);
+              pos.clearVehicle();
+            }}
+          >
+            Nissan
+          </button>
+        ) : (
+          <span>Nissan</span>
+        )}
+        {modelName ? <span>› {modelName}</span> : null}
         {variant ? <span>› {variant.chassisCode} {variant.engineCode}</span> : null}
         {diagram ? <span>› {section?.name} › {diagram.title}</span> : null}
-        {variant ? <button type="button" className={`${styles.textLink} ${styles.statusDismiss}`} onClick={() => {
+        {model ? <button type="button" className={`${styles.textLink} ${styles.statusDismiss}`} onClick={() => {
           requestVersion.current++;
           if (diagram) {
             setDiagram(null);
             setSection(null);
             setActive(null);
             pos.setEpcSelection((old) => ({ ...old, diagramId: null, sectionId: null }));
+          } else if (variant) {
+            setVariant(null);
+            pos.selectGeneration("");
+            pos.selectEngine("");
+            pos.setEpcSelection({ variantId: null, diagramId: null, sectionId: null, filter: "", query: "" });
           } else {
             pos.clearVehicle();
             pos.setEpcSelection({ variantId: null, diagramId: null, sectionId: null, filter: "", query: "" });
@@ -759,7 +783,20 @@ export function EpcScreen({ pos }: { pos: PosStore }) {
       {epcError ? <div className={styles.emptyCard} role="alert">{epcError} <button type="button" className={styles.softButton} onClick={() => setRetry((n) => n + 1)}>Retry</button></div> : null}
       {loading ? <p role="status" className={styles.muted}>Loading catalogue…</p> : null}
       {!model ? (
-        <div className={styles.emptyCard}>Choose a Nissan model to browse its parts catalogue.</div>
+        <EpcModelDirectory
+          models={pos.models.map((m) => ({
+            slug: m.slug,
+            name: m.name,
+            yearStart: m.yearStart,
+            yearEnd: m.yearEnd,
+            regions: m.regions ?? [],
+            searchTokens: m.searchTokens,
+          }))}
+          loading={loading && pos.models.length === 0}
+          scheme="light"
+          idPrefix="pos-epc"
+          onSelectModel={(slug) => void pos.selectModel(slug)}
+        />
       ) : !variant ? (
         <div className={styles.tileGrid}>
           {variants.map((v) => <button key={v.slug} type="button" className={styles.category} onClick={() => openVariant(v)}>

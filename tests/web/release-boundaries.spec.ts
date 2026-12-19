@@ -288,6 +288,15 @@ test("guest cart survives reload and submits one unpaid order without signing in
   await page.getByRole("button",{name:"Add to cart",exact:true}).click();
   await expect(page).toHaveURL(/\/cart$/);
   await expect(page.getByText("Nissan service filter",{exact:true})).toBeVisible();
+  const removeBtn = page.getByRole("button",{name:"Remove Nissan service filter from cart"});
+  const stepper = page.getByRole("group",{name:"Quantity for Nissan service filter"});
+  await expect(removeBtn).toBeVisible();
+  expect((await removeBtn.innerText()).trim()).toBe("");
+  const removeBox = await removeBtn.boundingBox();
+  const stepperBox = await stepper.boundingBox();
+  expect(removeBox).not.toBeNull();
+  expect(stepperBox).not.toBeNull();
+  expect(removeBox!.x).toBeLessThan(stepperBox!.x);
   await page.getByRole("button",{name:"Increase quantity for Nissan service filter"}).click();
   await expect(page.getByRole("group",{name:"Quantity for Nissan service filter"})).toContainText("2");
   await expect(page.getByText("USD 25.00",{exact:true})).toHaveCount(2);

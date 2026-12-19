@@ -8,7 +8,14 @@ import {
   type StaffPartsResponse,
 } from "@/lib/catalog-live-gateway";
 import { EpcDiagramCanvas } from "@/components/epc/epc-diagram-canvas";
+import { EpcModelDirectory } from "@/components/epc/epc-model-directory";
 import type { CatalogDiagramHotspot } from "@/lib/catalog-hierarchy";
+import {
+  aggregateEpcModelsFromVehicles,
+  cleanEpcModelName,
+  type EpcDirectoryModel,
+  type EpcVehicleMasterLike,
+} from "@/lib/epc-model-directory";
 import styles from "./staff-catalog-browser.module.css";
 
 type Family = {
@@ -50,9 +57,16 @@ type Diagram = {
 
 type LoadState = "idle" | "loading" | "ready" | "error";
 
-export function StaffCatalogBrowser({ onChoosePart }: { onChoosePart?: (part: { oem: string; description: string }) => void } = {}) {
+export function StaffCatalogBrowser({
+  onChoosePart,
+  scheme = "dark",
+}: {
+  onChoosePart?: (part: { oem: string; description: string }) => void;
+  scheme?: "dark" | "light";
+} = {}) {
   const client = useMemo(() => createWebClient(), []);
   const [families, setFamilies] = useState<Family[]>([]);
+  const [vehicleRows, setVehicleRows] = useState<EpcVehicleMasterLike[]>([]);
   const [variants, setVariants] = useState<Variant[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
   const [diagrams, setDiagrams] = useState<Diagram[]>([]);
@@ -63,6 +77,18 @@ export function StaffCatalogBrowser({ onChoosePart }: { onChoosePart?: (part: { 
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [activeOem, setActiveOem] = useState<string | null>(null);
   const [parts, setParts] = useState<StaffPartsResponse["parts"]>([]);
+  const directoryModels = useMemo<EpcDirectoryModel[]>(() => {
+    if (vehicleRows.length > 0) {
+      return aggregateEpcModelsFromVehicles(vehicleRows);
+    }
+    return families.map((row) => ({
+      slug: row.family_slug,
+      name: cleanEpcModelName(row.display_name),
+      yearStart: row.year_start,
+      yearEnd: row.year_end,
+      regions: [],
+    }));
+  }, [vehicleRows, families]);
   // Callout boxes travel on the part rows (fractions of the image).
   const hotspots = useMemo<CatalogDiagramHotspot[]>(
     () =>
@@ -86,9 +112,13 @@ export function StaffCatalogBrowser({ onChoosePart }: { onChoosePart?: (part: { 
     void (async () => {
       setState("loading");
       try {
-        const data = await catalogGatewayGet<{ families: Family[] }>(client, "staff-families", { maker: "nissan" });
+        const [familyData, vehicleData] = await Promise.all([
+          catalogGatewayGet<{ families: Family[] }>(client, "staff-families", { maker: "nissan" }),
+          catalogGatewayGet<{ vehicles: EpcVehicleMasterLike[] }>(client, "vehicle-master", { maker: "nissan" }).catch(() => null),
+        ]);
         if (cancelled) return;
-        setFamilies(data.families ?? []);
+        setFamilies(familyData.families ?? []);
+        setVehicleRows(vehicleData?.vehicles ?? []);
         setState("ready");
       } catch {
         if (cancelled) return;
@@ -218,7 +248,7 @@ export function StaffCatalogBrowser({ onChoosePart }: { onChoosePart?: (part: { 
   }
 
   return (
-    <div className={styles.shell}>
+    <div className={`${styles.shell} ${scheme === "light" ? styles.shellLight : ""}`}>
       <div className={styles.intro}>
         <div>
           <p className={styles.eyebrow}>STAFF · LIVE EPC</p>
@@ -230,6 +260,18 @@ export function StaffCatalogBrowser({ onChoosePart }: { onChoosePart?: (part: { 
         </div>
         <div className={styles.liveBadge}>NO CATALOG DOWNLOAD</div>
       </div>
+
+      {familyId ? (
+        <div className={styles.toolbar}>
+          <button
+            type="button"
+            className={styles.backBtn}
+            onClick={() => void chooseFamily("")}
+          >
+            ← All models
+          </button>
+        </div>
+      ) : null}
 
       <div className={styles.cascade}>
         <label>
@@ -267,6 +309,50 @@ export function StaffCatalogBrowser({ onChoosePart }: { onChoosePart?: (part: { 
 
       {message ? <div className={styles.message}>{message}</div> : null}
       {state === "loading" ? <div className={styles.loading}>Loading live catalog…</div> : null}
+
+      {!familyId ? (
+        <EpcModelDirectory
+          models={directoryModels}
+          loading={state === "loading" && directoryModels.length === 0}
+          scheme={scheme}
+          idPrefix="staff-epc"
+          onSelectModel={(slug) => void chooseFamily(slug)}
+        />
+      ) : !variantId && variants.length > 0 ? (
+        <section className={styles.pickerSection} aria-label="Variants">
+          <h2 className={styles.pickerHeading}>Choose variant ({variants.length})</h2>
+          <div className={styles.pickerGrid}>
+            {variants.map((row) => (
+              <button
+                key={row.variant_id}
+                type="button"
+                className={styles.pickerCard}
+                onClick={() => void chooseVariant(row.variant_id)}
+              >
+                <strong>{row.display_name}</strong>
+                {row.market ? <span>{row.market}</span> : null}
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : variantId && !sectionId && sections.length > 0 ? (
+        <section className={styles.pickerSection} aria-label="Sections">
+          <h2 className={styles.pickerHeading}>Choose section ({sections.length})</h2>
+          <div className={styles.pickerGrid}>
+            {sections.map((row) => (
+              <button
+                key={row.section_id}
+                type="button"
+                className={styles.pickerCard}
+                onClick={() => void chooseSection(row.section_id)}
+              >
+                <strong>{row.display_name}</strong>
+                <span>{row.diagram_count} diagrams</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {diagrams.length ? (
         <div className={styles.diagramGrid}>

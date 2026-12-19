@@ -1314,6 +1314,21 @@
   font-size: 13px;
   color: var(--pos-muted);
 }
+.epcCrumbLink {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--pos-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.epcCrumbLink:hover,
+.epcCrumbLink:focus-visible {
+  color: var(--pos-red);
+  text-decoration: underline;
+  outline: none;
+}
 .tileGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));

@@ -94,12 +94,26 @@ test("header, bottom nav, signed-in cart, and guest cart wire count badges and q
   assert.match(cartCheckout, /Increase quantity for/);
   assert.match(cartCheckout, /from cart/);
   assert.match(cartCheckout, /notifyCartChanged\(\)/);
+  assert.match(cartCheckout, /<Trash2\b/);
+  assert.doesNotMatch(cartCheckout, /<span>\s*Remove\s*<\/span>/);
+  const signedInRemoveIdx = cartCheckout.indexOf("Remove ${title} from cart");
+  const signedInQtyIdx = cartCheckout.indexOf("Quantity for ${title}");
+  assert.ok(signedInRemoveIdx !== -1 && signedInQtyIdx !== -1 && signedInRemoveIdx < signedInQtyIdx);
+  const signedInRemoveTag = cartCheckout.slice(cartCheckout.lastIndexOf("<button", signedInRemoveIdx), cartCheckout.indexOf("</button>", signedInRemoveIdx));
+  assert.doesNotMatch(signedInRemoveTag, /\btitle=/);
 
   const guestCart = fs.readFileSync(path.join(WEB_ROOT, "components/guest-cart-checkout.tsx"), "utf8");
   assert.match(guestCart, /Decrease quantity for/);
   assert.match(guestCart, /Increase quantity for/);
   assert.match(guestCart, /from cart/);
   assert.match(guestCart, /notifyCartChanged\(\)/);
+  assert.match(guestCart, /<Trash2\b/);
+  assert.doesNotMatch(guestCart, /<span>\s*Remove\s*<\/span>/);
+  const guestRemoveIdx = guestCart.indexOf("Remove ${title} from cart");
+  const guestQtyIdx = guestCart.indexOf("Quantity for ${title}");
+  assert.ok(guestRemoveIdx !== -1 && guestQtyIdx !== -1 && guestRemoveIdx < guestQtyIdx);
+  const guestRemoveTag = guestCart.slice(guestCart.lastIndexOf("<button", guestRemoveIdx), guestCart.indexOf("</button>", guestRemoveIdx));
+  assert.doesNotMatch(guestRemoveTag, /\btitle=/);
 
   const addButton = fs.readFileSync(path.join(WEB_ROOT, "components/add-to-cart-button.tsx"), "utf8");
   assert.match(addButton, /notifyCartChanged\(\)/);

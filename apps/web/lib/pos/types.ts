@@ -18,7 +18,14 @@ export type PosPart = {
 };
 
 /** Model → Generation → Engine. Make is never part of the cascade (owner decision D2). */
-export type VehicleModel = { slug: string; name: string; yearStart: number | null; yearEnd: number | null };
+export type VehicleModel = {
+  slug: string;
+  name: string;
+  yearStart: number | null;
+  yearEnd: number | null;
+  regions?: string[];
+  searchTokens?: string[];
+};
 export type VehicleVariant = {
   slug: string;
   chassisCode: string;

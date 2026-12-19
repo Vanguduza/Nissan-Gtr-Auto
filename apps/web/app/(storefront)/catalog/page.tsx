@@ -1,8 +1,8 @@
-import { EpcMakerHub } from "@/components/epc/epc-maker-hub";
+import { StaffCatalogBrowser } from "@/components/staff-catalog-browser";
 
 export const metadata = { title: "Parts catalog (EPC)" };
 
-/** Megazip-style hierarchy maker hub. Stock PLP moved to /shop. */
+/** Staff-only MegaZip-style Nissan EPC directory. Stock PLP lives at /shop. */
 export default function CatalogPage() {
-  return <EpcMakerHub />;
+  return <StaffCatalogBrowser scheme="light" />;
 }
