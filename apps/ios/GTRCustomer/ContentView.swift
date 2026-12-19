@@ -179,7 +179,8 @@ struct ContentView: View {
                             payInvoiceId = id
                             overlay = .pay(id)
                         },
-                        onManageOrders: { overlay = .orders }
+                        onManageOrders: { overlay = .orders },
+                        onCartChanged: { Task { await refreshCartBadge() } }
                     )
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
@@ -248,9 +249,11 @@ struct ContentView: View {
     private func refreshCartBadge() async {
         do {
             let cart = try await session.api.loadOpenCart()
-            cartBadge = cart?.lines.reduce(0) { partial, line in
-                partial + max(1, NSDecimalNumber(decimal: line.qty).intValue)
-            } ?? 0
+            cartBadge = cart?.lines
+                .filter { !$0.isCoreDeposit }
+                .reduce(0) { partial, line in
+                    partial + max(1, NSDecimalNumber(decimal: line.qty).intValue)
+                } ?? 0
         } catch {
             cartBadge = 0
         }

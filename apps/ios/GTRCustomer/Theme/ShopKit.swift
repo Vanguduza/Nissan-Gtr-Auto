@@ -470,24 +470,42 @@ struct ShopProductCard: View {
     let priceLabel: String
     var stockLabel: String? = nil
     var ratingLabel: String? = nil
+    var imageUrl: String? = nil
     var liked: Bool = false
     var onLike: (() -> Void)? = nil
+    var onAddToCart: (() -> Void)? = nil
     var onTap: () -> Void
 
     var body: some View {
         Button(action: onTap) {
             VStack(alignment: .leading, spacing: 6) {
                 ZStack(alignment: .topTrailing) {
-                    RoundedRectangle(cornerRadius: GTRRadius.control)
-                        .fill(GTRColors.mist)
+                    if let url = imageUrl?.trimmingCharacters(in: .whitespacesAndNewlines), !url.isEmpty {
+                        ShopRemoteImage(
+                            url: url,
+                            placeholderLabel: String(title.prefix(14)),
+                            contentMode: .fit
+                        )
+                        .padding(6)
+                        .frame(maxWidth: .infinity)
                         .frame(height: 130)
-                        .overlay {
-                            Text(title.prefix(14))
-                                .font(GTRType.label(.caption))
-                                .foregroundStyle(GTRColors.steel)
-                                .multilineTextAlignment(.center)
-                                .padding(8)
-                        }
+                        .background(Color.white, in: RoundedRectangle(cornerRadius: GTRRadius.control))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: GTRRadius.control)
+                                .stroke(GTRColors.mist, lineWidth: 1)
+                        )
+                    } else {
+                        RoundedRectangle(cornerRadius: GTRRadius.control)
+                            .fill(GTRColors.mist)
+                            .frame(height: 130)
+                            .overlay {
+                                Text(title.prefix(14))
+                                    .font(GTRType.label(.caption))
+                                    .foregroundStyle(GTRColors.steel)
+                                    .multilineTextAlignment(.center)
+                                    .padding(8)
+                            }
+                    }
                     if let onLike {
                         Button(action: onLike) {
                             Image(systemName: liked ? "heart.fill" : "heart")
@@ -527,6 +545,21 @@ struct ShopProductCard: View {
                             tone: stockLabel.lowercased().contains("stock") ? .success : .warning
                         )
                     }
+                }
+                if let onAddToCart {
+                    Button(action: onAddToCart) {
+                        Text("Add to Cart")
+                            .font(GTRType.label(.caption))
+                            .foregroundStyle(GTRColors.steel)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 34)
+                            .background(GTRColors.chalk, in: RoundedRectangle(cornerRadius: GTRRadius.control))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: GTRRadius.control)
+                                    .stroke(GTRColors.silver, lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             .frame(width: 168, alignment: .leading)
@@ -610,52 +643,121 @@ struct ShopCartLineRow: View {
     let title: String
     let priceLabel: String
     let qty: String
+    var imageUrl: String? = nil
+    var isCoreDeposit: Bool = false
+    var busy: Bool = false
     var onTap: (() -> Void)? = nil
     var onAddQty: (() -> Void)? = nil
+    var onRemove: (() -> Void)? = nil
+    var onDecrement: (() -> Void)? = nil
+    var onIncrement: (() -> Void)? = nil
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            RoundedRectangle(cornerRadius: GTRRadius.control)
-                .fill(GTRColors.mist)
-                .frame(width: 72, height: 72)
-                .overlay {
-                    Image(systemName: "shippingbox")
-                        .font(GTRType.label(.caption2))
-                        .foregroundStyle(GTRColors.steel)
-                        .multilineTextAlignment(.center)
+            Group {
+                if let url = imageUrl?.trimmingCharacters(in: .whitespacesAndNewlines), !url.isEmpty {
+                    ShopRemoteImage(url: url, placeholderLabel: "—", contentMode: .fit)
                         .padding(4)
+                        .background(Color.white, in: RoundedRectangle(cornerRadius: GTRRadius.control))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: GTRRadius.control)
+                                .stroke(GTRColors.mist, lineWidth: 1)
+                        )
+                } else {
+                    RoundedRectangle(cornerRadius: GTRRadius.control)
+                        .fill(GTRColors.mist)
+                        .overlay {
+                            Image(systemName: "shippingbox")
+                                .font(GTRType.label(.caption2))
+                                .foregroundStyle(GTRColors.steel)
+                                .multilineTextAlignment(.center)
+                                .padding(4)
+                        }
                 }
-                .onTapGesture { onTap?() }
+            }
+            .frame(width: 72, height: 72)
+            .onTapGesture { onTap?() }
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text(CustomerCatalogPresentation.productName(title, identifier: oem))
                     .font(GTRType.displaySemi(.subheadline))
                     .foregroundStyle(GTRColors.steel)
-                    .lineLimit(1)
-                Text("Product")
-                    .font(GTRType.body(.caption))
-                    .foregroundStyle(GTRColors.silverDim)
                     .lineLimit(2)
                 Text(priceLabel)
                     .font(GTRType.labelBold(.caption))
                     .foregroundStyle(GTRColors.accent)
-            }
-            Spacer(minLength: 4)
-            HStack(spacing: 6) {
-                Text(qty)
-                    .font(GTRType.label(.caption))
-                    .frame(minWidth: 20)
-                if let onAddQty {
-                    Button(action: onAddQty) {
-                        Image(systemName: "plus")
-                            .font(.caption.bold())
-                            .foregroundStyle(GTRColors.primaryInk)
-                            .frame(width: 26, height: 26)
-                            .background(GTRColors.primary, in: RoundedRectangle(cornerRadius: GTRRadius.sharp))
+                if isCoreDeposit {
+                    Text("Core deposit · Qty \(qty)")
+                        .font(GTRType.body(.caption))
+                        .foregroundStyle(GTRColors.silverDim)
+                } else if onRemove != nil || onDecrement != nil || onIncrement != nil {
+                    HStack(spacing: 8) {
+                        if let onRemove {
+                            Button(action: onRemove) {
+                                Image(systemName: "trash")
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(busy ? GTRColors.silver : GTRColors.silverDim)
+                                    .frame(width: 32, height: 32)
+                                    .background(GTRColors.mist.opacity(0.6), in: RoundedRectangle(cornerRadius: GTRRadius.control))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(busy)
+                            .accessibilityLabel("Remove item")
+                        }
+                        HStack(spacing: 0) {
+                            if let onDecrement {
+                                Button(action: onDecrement) {
+                                    Image(systemName: "minus")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(busy ? GTRColors.silver : GTRColors.steel)
+                                        .frame(width: 30, height: 32)
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(busy)
+                                .accessibilityLabel("Decrease quantity")
+                            }
+                            Text(qty)
+                                .font(GTRType.labelBold(.caption))
+                                .foregroundStyle(GTRColors.steel)
+                                .frame(minWidth: 26)
+                            if let onIncrement {
+                                Button(action: onIncrement) {
+                                    Image(systemName: "plus")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(busy ? GTRColors.silver : GTRColors.steel)
+                                        .frame(width: 30, height: 32)
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(busy)
+                                .accessibilityLabel("Increase quantity")
+                            }
+                        }
+                        .background(GTRColors.mist.opacity(0.5), in: RoundedRectangle(cornerRadius: GTRRadius.control))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: GTRRadius.control)
+                                .stroke(GTRColors.mist, lineWidth: 1)
+                        )
                     }
-                    .buttonStyle(.plain)
+                } else {
+                    HStack(spacing: 6) {
+                        Text(qty)
+                            .font(GTRType.label(.caption))
+                            .frame(minWidth: 20)
+                        if let onAddQty {
+                            Button(action: onAddQty) {
+                                Image(systemName: "plus")
+                                    .font(.caption.bold())
+                                    .foregroundStyle(GTRColors.primaryInk)
+                                    .frame(width: 26, height: 26)
+                                    .background(GTRColors.primary, in: RoundedRectangle(cornerRadius: GTRRadius.sharp))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(busy)
+                        }
+                    }
                 }
             }
+            Spacer(minLength: 4)
         }
         .padding(.vertical, 8)
     }
@@ -776,6 +878,7 @@ struct ShopRemoteImage: View {
     let url: String
     var placeholderLabel: String = "—"
     var selected: Bool = false
+    var contentMode: ContentMode = .fill
 
     var body: some View {
         Group {
@@ -783,7 +886,11 @@ struct ShopRemoteImage: View {
                 AsyncImage(url: link) { phase in
                     switch phase {
                     case .success(let image):
-                        image.resizable().scaledToFill()
+                        if contentMode == .fit {
+                            image.resizable().scaledToFit()
+                        } else {
+                            image.resizable().scaledToFill()
+                        }
                     case .failure:
                         placeholder
                     default:
@@ -1051,7 +1158,7 @@ struct ShopProfileAvatar: View {
                 Text(email ?? (usesFake ? "Guest (Fake)" : "Customer"))
                     .font(large ? GTRType.displaySemi(.title2) : GTRType.displaySemi(.headline))
                     .foregroundStyle(GTRColors.steel)
-                Text(usesFake ? "FakeStorefrontApi" : "Live · ContiPay / Paynow / EcoCash")
+                Text(usesFake ? "FakeStorefrontApi" : "Live · Paynow & Pay on delivery")
                     .font(GTRType.body(.caption))
                     .foregroundStyle(GTRColors.silverDim)
             }

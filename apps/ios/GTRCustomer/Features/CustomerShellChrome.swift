@@ -275,7 +275,7 @@ struct HamburgerMenuOverlay: View {
     }
 
     private func backButton(_ label: String, action: @escaping () -> Void) -> some View {
-        Button("â† \(label)", action: action)
+        Button("← \(label)", action: action)
             .font(GTRType.label(.subheadline))
             .foregroundStyle(GTRColors.primary)
             .frame(maxWidth: .infinity, alignment: .leading)

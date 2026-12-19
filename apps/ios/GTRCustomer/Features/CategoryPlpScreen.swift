@@ -62,6 +62,7 @@ struct CategoryPlpScreen: View {
                                 priceLabel: item.usd.map { StorefrontFormat.money($0, currency: .USD) } ?? "POR",
                                 stockLabel: item.stock.label,
                                 ratingLabel: "—",
+                                imageUrl: item.imageUrl,
                                 liked: session.isLiked(oem: item.oem),
                                 onLike: {
                                     Task {

@@ -24,25 +24,53 @@ public enum PaynowMethod: String, Sendable, Codable {
     case visa
 }
 
+public struct CollectionWarehouse: Identifiable, Sendable, Equatable {
+    public let id: UUID
+    public var code: String
+    public var name: String
+    public var isRemote: Bool
+    public var collectionPoint: String?
+
+    public init(
+        id: UUID,
+        code: String,
+        name: String,
+        isRemote: Bool = false,
+        collectionPoint: String? = nil
+    ) {
+        self.id = id
+        self.code = code
+        self.name = name
+        self.isRemote = isRemote
+        self.collectionPoint = collectionPoint
+    }
+}
+
 public struct CartSummary: Identifiable, Sendable, Equatable {
     public let id: UUID
     public var currency: StorefrontCurrency
     public var fulfillmentMode: FulfillmentMode
     public var exchangeRateApplied: Decimal
     public var lines: [CartLineSummary]
+    public var warehouseId: UUID?
+    public var checkoutOrderId: UUID?
 
     public init(
         id: UUID,
         currency: StorefrontCurrency,
         fulfillmentMode: FulfillmentMode,
         exchangeRateApplied: Decimal,
-        lines: [CartLineSummary] = []
+        lines: [CartLineSummary] = [],
+        warehouseId: UUID? = nil,
+        checkoutOrderId: UUID? = nil
     ) {
         self.id = id
         self.currency = currency
         self.fulfillmentMode = fulfillmentMode
         self.exchangeRateApplied = exchangeRateApplied
         self.lines = lines
+        self.warehouseId = warehouseId
+        self.checkoutOrderId = checkoutOrderId
     }
 }
 
@@ -54,6 +82,8 @@ public struct CartLineSummary: Identifiable, Sendable, Equatable {
     public var qty: Decimal
     public var unitPrice: Decimal
     public var currency: StorefrontCurrency
+    public var imageUrl: String?
+    public var isCoreDeposit: Bool
 
     public init(
         id: UUID,
@@ -62,7 +92,9 @@ public struct CartLineSummary: Identifiable, Sendable, Equatable {
         description: String? = nil,
         qty: Decimal,
         unitPrice: Decimal,
-        currency: StorefrontCurrency
+        currency: StorefrontCurrency,
+        imageUrl: String? = nil,
+        isCoreDeposit: Bool = false
     ) {
         self.id = id
         self.stockItemId = stockItemId
@@ -71,6 +103,8 @@ public struct CartLineSummary: Identifiable, Sendable, Equatable {
         self.qty = qty
         self.unitPrice = unitPrice
         self.currency = currency
+        self.imageUrl = imageUrl
+        self.isCoreDeposit = isCoreDeposit
     }
 }
 
@@ -768,6 +802,7 @@ public struct CatalogListItem: Identifiable, Sendable, Equatable {
     public let stock: CatalogStockState
     public let usd: Decimal?
     public let category: String?
+    public let imageUrl: String?
 
     public init(
         stockItemId: UUID,
@@ -775,7 +810,8 @@ public struct CatalogListItem: Identifiable, Sendable, Equatable {
         name: String,
         stock: CatalogStockState,
         usd: Decimal?,
-        category: String? = nil
+        category: String? = nil,
+        imageUrl: String? = nil
     ) {
         self.stockItemId = stockItemId
         self.oem = oem
@@ -783,6 +819,55 @@ public struct CatalogListItem: Identifiable, Sendable, Equatable {
         self.stock = stock
         self.usd = usd
         self.category = category
+        self.imageUrl = imageUrl
+    }
+}
+
+public struct StorefrontCarouselSlide: Identifiable, Sendable, Equatable {
+    public var id: UUID { stockItemId }
+    public let stockItemId: UUID
+    public let oem: String?
+    public let name: String
+    public let caption: String?
+    public let imageUrl: String?
+    public let usd: Decimal?
+    public let stock: CatalogStockState
+    public let discountDescription: String?
+
+    public init(
+        stockItemId: UUID,
+        oem: String? = nil,
+        name: String,
+        caption: String? = nil,
+        imageUrl: String? = nil,
+        usd: Decimal? = nil,
+        stock: CatalogStockState = .inStock,
+        discountDescription: String? = nil
+    ) {
+        self.stockItemId = stockItemId
+        self.oem = oem
+        self.name = name
+        self.caption = caption
+        self.imageUrl = imageUrl
+        self.usd = usd
+        self.stock = stock
+        self.discountDescription = discountDescription
+    }
+}
+
+public struct StorefrontHomeRails: Sendable, Equatable {
+    public let featured: [CatalogListItem]
+    public let movers: [CatalogListItem]
+    public let newest: [CatalogListItem]
+
+    public init(
+        featured: [CatalogListItem] = [],
+        movers: [CatalogListItem] = [],
+        newest: [CatalogListItem] = []
+    ) {
+        self.featured = featured
+        self.movers = movers
+        self.newest = newest
     }
 }
 

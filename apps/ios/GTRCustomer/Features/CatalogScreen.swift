@@ -11,6 +11,7 @@ struct CatalogScreen: View {
     private enum Route: Equatable {
         case home
         case categories
+        case models
         case newest
         case categoryPlp
         case product
@@ -20,6 +21,9 @@ struct CatalogScreen: View {
     @State private var route: Route = .home
     @State private var query = ""
     @State private var browseItems: [CatalogListItem] = []
+    @State private var carouselSlides: [StorefrontCarouselSlide] = []
+    @State private var popularRail: [CatalogListItem] = []
+    @State private var newestRail: [CatalogListItem] = []
     @State private var activeCategory: String?
     @State private var product: CatalogProduct?
     @State private var selectedGalleryKey = ""
@@ -85,6 +89,14 @@ struct CatalogScreen: View {
                 homeBody
             case .categories:
                 categoriesBody
+            case .models:
+                AllModelsScreen(
+                    vehicleRows: vehicleRows,
+                    onBack: { route = .home },
+                    onSelectModel: { modelName in
+                        Task { await selectModelFromDirectory(modelName) }
+                    }
+                )
             case .newest:
                 newestBody
             case .categoryPlp:
@@ -172,6 +184,24 @@ struct CatalogScreen: View {
             }
 
             ShopBannerCarousel(banners: homeBanners)
+
+            if !carouselSlides.isEmpty {
+                StorefrontCarouselRailView(slides: carouselSlides) { slide in
+                    let target = slide.oem ?? slide.stockItemId.uuidString
+                    Task { await openProduct(target) }
+                }
+            }
+
+            let shopModels = Array(VehicleArtworkCatalog.buildShopByModels(vehicleRows, excludeGtr: true).prefix(12))
+            if !shopModels.isEmpty {
+                ShopByModelRailView(
+                    models: shopModels,
+                    onSelectModel: { modelName in
+                        Task { await selectModelFromDirectory(modelName) }
+                    },
+                    onSeeAllModels: { route = .models }
+                )
+            }
 
             ShopMerchTitleRow(
                 title: "Categories",
@@ -350,6 +380,7 @@ struct CatalogScreen: View {
                             priceLabel: item.usd.map { StorefrontFormat.money($0, currency: .USD) } ?? "POR",
                             stockLabel: item.stock.label,
                             ratingLabel: "—",
+                            imageUrl: item.imageUrl,
                             liked: session.isLiked(oem: item.oem),
                             onLike: {
                                 Task {
@@ -388,6 +419,7 @@ struct CatalogScreen: View {
                     priceLabel: item.usd.map { StorefrontFormat.money($0, currency: .USD) } ?? "POR",
                     stockLabel: item.stock.label,
                     ratingLabel: "—",
+                    imageUrl: item.imageUrl,
                     liked: session.isLiked(oem: item.oem),
                     onLike: {
                         Task {
@@ -404,10 +436,11 @@ struct CatalogScreen: View {
     }
 
     private var newestItems: [CatalogListItem] {
-        Array(browseItems.prefix(8))
+        newestRail.isEmpty ? Array(browseItems.prefix(8)) : newestRail
     }
 
     private var popularItems: [CatalogListItem] {
+        if !popularRail.isEmpty { return popularRail }
         let tail = Array(browseItems.dropFirst(8).prefix(8))
         return tail.isEmpty ? newestItems : tail
     }
@@ -639,6 +672,12 @@ struct CatalogScreen: View {
         do {
             let result = try await session.api.listCatalogBrowse(category: category, limit: 50)
             browseItems = result.items
+            if category == nil {
+                carouselSlides = (try? await session.api.listStorefrontHomeCarousel(limit: 6)) ?? []
+                let rails = try? await session.api.listStorefrontHomeRails(limit: 12)
+                popularRail = rails?.movers ?? []
+                newestRail = rails?.newest ?? []
+            }
             error = nil
         } catch {
             self.error = error.localizedDescription
@@ -656,6 +695,29 @@ struct CatalogScreen: View {
         }
         if let garage = try? await session.api.listGarage() {
             garagePrimary = garage.first(where: \.isPrimary) ?? garage.first
+        }
+    }
+
+    private func selectModelFromDirectory(_ modelName: String) async {
+        let target = modelName
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "^Nissan\\s+", with: "", options: [.regularExpression, .caseInsensitive])
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if let match = vehicleRows.first(where: { row in
+            row.modelVariant
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "^Nissan\\s+", with: "", options: [.regularExpression, .caseInsensitive])
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .caseInsensitiveCompare(target) == .orderedSame
+        }) {
+            await confirmCascade(
+                maker: VehicleCascade.deriveMaker(match) ?? "Nissan",
+                model: match.modelVariant.trimmingCharacters(in: .whitespacesAndNewlines),
+                generation: match.chassisCode.trimmingCharacters(in: .whitespacesAndNewlines),
+                engine: match.engineCode?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+            )
+        } else {
+            await applyCategoryFilter(modelName)
         }
     }
 
