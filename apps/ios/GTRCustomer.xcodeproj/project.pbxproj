@@ -32,6 +32,7 @@
 		A1000000000000000000002A /* WishlistScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000002B /* WishlistScreen.swift */; };
 		A1000000000000000000002C /* CompareScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000002D /* CompareScreen.swift */; };
 		A10000000000000000000052 /* CatalogScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000053 /* CatalogScreen.swift */; };
+		A100000000000000000000AD /* AllModelsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000AC /* AllModelsScreen.swift */; };
 		A100000000000000000000E0 /* GuestCompareStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000051 /* GuestCompareStore.swift */; };
 		A10000000000000000000054 /* GTRTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000055 /* GTRTheme.swift */; };
 		A10000000000000000000070 /* TitilliumWeb-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000071 /* TitilliumWeb-Regular.ttf */; };
@@ -78,6 +79,7 @@
         B20000000000000000000074 /* VehicleCatalogModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000A7 /* VehicleCatalogModels.swift */; };
         B2000000000000000000000E /* AuthLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000000000000000000000C /* AuthLifecycleTests.swift */; };
         B2000000000000000000000F /* AuthTransportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000000000000000000000D /* AuthTransportTests.swift */; };
+        B20000000000000000000011 /* StorefrontParityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000010 /* StorefrontParityTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -108,6 +110,7 @@
 		A1000000000000000000002B /* WishlistScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WishlistScreen.swift; sourceTree = "<group>"; };
 		A1000000000000000000002D /* CompareScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompareScreen.swift; sourceTree = "<group>"; };
 		A10000000000000000000053 /* CatalogScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogScreen.swift; sourceTree = "<group>"; };
+		A100000000000000000000AC /* AllModelsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AllModelsScreen.swift; sourceTree = "<group>"; };
 		A10000000000000000000051 /* GuestCompareStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = GuestCompareStore.swift; path = ../Sources/GTRCustomerCore/GuestCompareStore.swift; sourceTree = "<group>"; };
 		A10000000000000000000055 /* GTRTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GTRTheme.swift; sourceTree = "<group>"; };
 		A10000000000000000000025 /* Shared.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Shared.xcconfig; path = Config/Shared.xcconfig; sourceTree = "<group>"; };
@@ -138,6 +141,7 @@
 		A100000000000000000000E5 /* EpcCatalogParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = EpcCatalogParser.swift; path = ../Sources/GTRCustomerCore/EpcCatalogParser.swift; sourceTree = "<group>"; };
         B2000000000000000000000C /* AuthLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthLifecycleTests.swift; sourceTree = "<group>"; };
         B2000000000000000000000D /* AuthTransportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthTransportTests.swift; sourceTree = "<group>"; };
+        B20000000000000000000010 /* StorefrontParityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorefrontParityTests.swift; sourceTree = "<group>"; };
         B20000000000000000000003 /* GTRCustomerAuthTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = GTRCustomerAuthTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -207,6 +211,7 @@
 			children = (
 				A10000000000000000000022 /* SignInScreen.swift */,
 				A10000000000000000000053 /* CatalogScreen.swift */,
+				A100000000000000000000AC /* AllModelsScreen.swift */,
 				A100000000000000000000A9 /* VehicleSelectorSection.swift */,
 				A10000000000000000000019 /* CartScreen.swift */,
 				A10000000000000000000081 /* AccountHubScreen.swift */,
@@ -274,7 +279,7 @@
 		};
         B2000000000000000000000B /* Auth tests */ = {
             isa = PBXGroup;
-            children = (B2000000000000000000000C /* AuthLifecycleTests.swift */, B2000000000000000000000D /* AuthTransportTests.swift */);
+            children = (B2000000000000000000000C /* AuthLifecycleTests.swift */, B2000000000000000000000D /* AuthTransportTests.swift */, B20000000000000000000010 /* StorefrontParityTests.swift */);
             path = Tests/GTRCustomerCoreTests;
             sourceTree = "<group>";
         };
@@ -409,6 +414,7 @@
 				A100000000000000000000C0 /* CatalogChassisAlias.swift in Sources */,
 				A10000000000000000000024 /* SignInScreen.swift in Sources */,
 				A10000000000000000000052 /* CatalogScreen.swift in Sources */,
+				A100000000000000000000AD /* AllModelsScreen.swift in Sources */,
 				A100000000000000000000A8 /* VehicleSelectorSection.swift in Sources */,
 				A100000000000000000000A6 /* VehicleCatalogModels.swift in Sources */,
 				A100000000000000000000AA /* CatalogCategoryFilter.swift in Sources */,
@@ -458,6 +464,7 @@
                 B20000000000000000000074 /* VehicleCatalogModels.swift in Sources */,
                 B2000000000000000000000E /* AuthLifecycleTests.swift in Sources */,
                 B2000000000000000000000F /* AuthTransportTests.swift in Sources */,
+                B20000000000000000000011 /* StorefrontParityTests.swift in Sources */,
             );
             runOnlyForDeploymentPostprocessing = 0;
         };

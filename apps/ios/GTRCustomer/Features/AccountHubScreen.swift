@@ -86,7 +86,7 @@ struct AccountHubScreen: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
 
-                Text("Bridge-First camera · ContiPay / Paynow / EcoCash only · No ZIMRA")
+                Text("Paynow & Pay on delivery")
                     .font(GTRType.label(.caption2))
                     .foregroundStyle(GTRColors.silverDim)
                     .padding(16)

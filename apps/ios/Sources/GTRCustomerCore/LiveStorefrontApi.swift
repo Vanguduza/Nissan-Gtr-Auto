@@ -18,6 +18,16 @@ public final class LiveStorefrontApi: StorefrontApi {
     public enum RpcName {
         public static let createCustomerCart = "create_customer_cart"
         public static let addCustomerCartLine = "add_customer_cart_line"
+        public static let setCustomerCartLineQty = "set_customer_cart_line_qty"
+        public static let setCustomerCartWarehouse = "set_customer_cart_warehouse"
+        public static let listPublicCollectionWarehouses = "list_public_collection_warehouses"
+        public static let listPublicItemCollectionStock = "list_public_item_collection_stock"
+        public static let cancelCustomerCommerceOrder = "cancel_customer_commerce_order"
+        public static let listStorefrontHomeCarousel = "list_storefront_home_carousel"
+        public static let listStorefrontHomeRails = "list_storefront_home_rails"
+        public static let prepareCustomerCheckout = "prepare_customer_checkout"
+        public static let setCustomerCartDeliveryPaymentMethod = "set_customer_cart_delivery_payment_method"
+        public static let checkoutCustomerCartV2 = "checkout_customer_cart_v2"
         public static let checkoutCustomerCart = "checkout_customer_cart"
         public static let getCustomerOrder = "get_customer_order"
         public static let listCustomerCases = "list_gtr_customer_cases"
@@ -182,6 +192,17 @@ public final class LiveStorefrontApi: StorefrontApi {
     }
 
     public func resolveMainWarehouseId() async throws -> UUID {
+        if let publicWarehouses = try? await listPublicCollectionWarehouses(), !publicWarehouses.isEmpty {
+            if let main = publicWarehouses.first(where: { !$0.isRemote && $0.code.caseInsensitiveCompare("MAIN") == .orderedSame }) {
+                return main.id
+            }
+            if let shop = publicWarehouses.first(where: { !$0.isRemote }) {
+                return shop.id
+            }
+            if let first = publicWarehouses.first {
+                return first.id
+            }
+        }
         let main: [WarehouseIdRow] = try await client.selectDecode(
             table: "warehouses",
             query: [
@@ -207,6 +228,197 @@ public final class LiveStorefrontApi: StorefrontApi {
             throw StorefrontError.message("No saleable warehouse found.")
         }
         return id
+    }
+
+    public func listPublicCollectionWarehouses() async throws -> [CollectionWarehouse] {
+        let rows: [CollectionWarehouseDTO] = try await client.rpcDecodeArrayAllowEmpty(
+            RpcName.listPublicCollectionWarehouses,
+            body: [:]
+        )
+        return rows.map { row in
+            CollectionWarehouse(
+                id: row.id,
+                code: row.code,
+                name: row.name.isEmpty ? row.code : row.name,
+                isRemote: row.isRemote,
+                collectionPoint: row.collectionPoint?.nilIfEmpty ?? row.name.nilIfEmpty
+            )
+        }
+        .sorted { lhs, rhs in
+            func rank(_ wh: CollectionWarehouse) -> Int {
+                if !wh.isRemote && wh.code.caseInsensitiveCompare("MAIN") == .orderedSame { return 0 }
+                if !wh.isRemote { return 1 }
+                return 2
+            }
+            let lr = rank(lhs)
+            let rr = rank(rhs)
+            if lr != rr { return lr < rr }
+            return lhs.code < rhs.code
+        }
+    }
+
+    public func listPublicItemCollectionStock(stockItemIds: [UUID]) async throws -> [UUID: [UUID: Decimal]] {
+        let uniqueIds = Array(Set(stockItemIds))
+        guard !uniqueIds.isEmpty else { return [:] }
+        let rows: [ItemCollectionStockDTO] = try await client.rpcDecodeArrayAllowEmpty(
+            RpcName.listPublicItemCollectionStock,
+            body: ["p_stock_item_ids": uniqueIds.map { JSONValue.uuid($0) }]
+        )
+        var out: [UUID: [UUID: Decimal]] = [:]
+        for row in rows {
+            var byWh = out[row.stockItemId] ?? [:]
+            byWh[row.warehouseId] = row.qtyAvailable.value
+            out[row.stockItemId] = byWh
+        }
+        return out
+    }
+
+    public func setCartWarehouse(cartId: UUID, warehouseId: UUID) async throws -> UUID {
+        try await client.rpcUUID(
+            RpcName.setCustomerCartWarehouse,
+            body: [
+                "p_cart_id": JSONValue.uuid(cartId),
+                "p_warehouse_id": JSONValue.uuid(warehouseId),
+            ]
+        )
+    }
+
+    public func setCartLineQty(lineId: UUID, qty: Decimal) async throws -> UUID {
+        guard qty >= 0 else {
+            throw StorefrontError.message("qty must be >= 0")
+        }
+        return try await client.rpcUUID(
+            RpcName.setCustomerCartLineQty,
+            body: [
+                "p_line_id": JSONValue.uuid(lineId),
+                "p_qty": JSONValue.number(qty),
+            ]
+        )
+    }
+
+    public func cancelCommerceOrder(orderId: UUID) async throws -> String {
+        if let data = try? await client.rpc(
+            RpcName.cancelCustomerCommerceOrder,
+            body: ["p_order_id": JSONValue.uuid(orderId)]
+        ),
+            let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        {
+            if (obj["ok"] as? Bool) == true { return "cancelled" }
+            if (obj["state"] as? String) == "paid" { return "paid" }
+        }
+        let edgeData = try await client.invokeFunction(
+            EdgeName.paynowInitiate,
+            body: [
+                "action": "cancel_unpaid_order",
+                "commerce_order_id": JSONValue.uuid(orderId),
+            ]
+        )
+        if let payload = try? JSONSerialization.jsonObject(with: edgeData) as? [String: Any] {
+            if (payload["ok"] as? Bool) == true { return "cancelled" }
+            if (payload["state"] as? String) == "paid" { return "paid" }
+            let detail = (payload["provider_reason"] as? String)?.nilIfEmpty
+                ?? (payload["error"] as? String)?.nilIfEmpty
+            if let detail { throw StorefrontError.message(detail) }
+        }
+        throw StorefrontError.message("Unable to cancel the active payment reservation right now.")
+    }
+
+    public func listStorefrontHomeCarousel(limit: Int) async throws -> [StorefrontCarouselSlide] {
+        let cap = min(max(limit, 1), 12)
+        let data = try await client.rpc(
+            RpcName.listStorefrontHomeCarousel,
+            body: ["p_limit": cap]
+        )
+        guard let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]], !rows.isEmpty else {
+            return []
+        }
+        let ids = Array(Set(rows.compactMap { ($0["stock_item_id"] as? String).flatMap(UUID.init(uuidString:)) }))
+        let oemById = await loadOemsByItemIds(ids)
+        let imageByItem = await loadPrimaryImageUrls(ids)
+        let baseURL = client.baseURL.absoluteString
+        return rows.compactMap { o -> StorefrontCarouselSlide? in
+            guard let rawId = o["stock_item_id"] as? String, let stockId = UUID(uuidString: rawId) else {
+                return nil
+            }
+            let title = ((o["title"] as? String)?.nilIfEmpty) ?? "Nissan part"
+            let caption = (o["caption"] as? String)?.nilIfEmpty
+            let currency = (o["currency"] as? String)?.uppercased()
+            let unitPrice = Self.jsonDouble(o["unit_price"])
+            let listUsd = currency == "ZIG" ? nil : unitPrice
+            let discountKind = o["discount_kind"] as? String
+            let discountVal = Self.jsonDouble(o["discount_value"])
+            let discountDesc = (o["discount_description"] as? String)?.nilIfEmpty
+            let qty = Self.jsonDouble(o["qty_saleable"]) ?? 0
+            let rawImg = (o["image_path"] as? String)?.nilIfEmpty
+                ?? (o["image_url"] as? String)?.nilIfEmpty
+                ?? imageByItem[stockId]
+            let imgUrl = ProductImageURLResolver.resolve(rawImg, supabaseURL: baseURL)
+            return StorefrontCarouselSlide(
+                stockItemId: stockId,
+                oem: oemById[stockId],
+                name: title,
+                caption: caption,
+                imageUrl: imgUrl,
+                usd: Self.applyDiscount(listUsd, kind: discountKind, value: discountVal).map { Decimal($0) },
+                stock: catalogStockState(qty: qty, reorderPoint: nil),
+                discountDescription: discountDesc
+            )
+        }
+    }
+
+    public func listStorefrontHomeRails(limit: Int) async throws -> StorefrontHomeRails {
+        let cap = min(max(limit, 1), 24)
+        let data = try await client.rpc(
+            RpcName.listStorefrontHomeRails,
+            body: ["p_limit": cap]
+        )
+        guard let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]], !rows.isEmpty else {
+            return StorefrontHomeRails()
+        }
+        let idsFromRows = Array(Set(rows.compactMap { ($0["stock_item_id"] as? String).flatMap(UUID.init(uuidString:)) }))
+        let missingOems = Array(Set(rows.compactMap { row -> String? in
+            if (row["stock_item_id"] as? String).flatMap(UUID.init(uuidString:)) != nil { return nil }
+            return (row["oem_part_number"] as? String)?.nilIfEmpty
+        }))
+        let idByOem = await loadItemIdsByOems(missingOems)
+        let allIds = Array(Set(idsFromRows + Array(idByOem.values)))
+        let imageByItem = await loadPrimaryImageUrls(allIds)
+        var featured: [CatalogListItem] = []
+        var movers: [CatalogListItem] = []
+        var newest: [CatalogListItem] = []
+        for o in rows {
+            guard let rail = (o["rail"] as? String)?.lowercased(),
+                  let oem = (o["oem_part_number"] as? String)?.nilIfEmpty
+            else { continue }
+            let stockId = (o["stock_item_id"] as? String).flatMap(UUID.init(uuidString:))
+                ?? idByOem[oem.uppercased()]
+                ?? UUID()
+            let titleRaw = (o["catalog_title"] as? String)?.nilIfEmpty
+            let name = (titleRaw != nil && titleRaw!.caseInsensitiveCompare(oem) != .orderedSame) ? titleRaw! : "Nissan part"
+            let currency = (o["currency"] as? String)?.uppercased()
+            let unitPrice = Self.jsonDouble(o["unit_price"])
+            let listUsd = currency == "ZIG" ? nil : unitPrice
+            let discountKind = o["discount_kind"] as? String
+            let discountVal = Self.jsonDouble(o["discount_value"])
+            let qty = Self.jsonDouble(o["qty_saleable"]) ?? 0
+            let reorder = Self.jsonDouble(o["reorder_point"])
+            let item = CatalogListItem(
+                stockItemId: stockId,
+                oem: oem,
+                name: name,
+                stock: catalogStockState(qty: qty, reorderPoint: reorder),
+                usd: Self.applyDiscount(listUsd, kind: discountKind, value: discountVal).map { Decimal($0) },
+                category: nil,
+                imageUrl: imageByItem[stockId]
+            )
+            switch rail {
+            case "featured": featured.append(item)
+            case "movers": movers.append(item)
+            case "newest": newest.append(item)
+            default: break
+            }
+        }
+        return StorefrontHomeRails(featured: featured, movers: movers, newest: newest)
     }
 
     public func ensureOpenCart(
@@ -244,10 +456,16 @@ public final class LiveStorefrontApi: StorefrontApi {
         )
     }
 
+    // Reserve-first with a fresh request id per attempt so retrying after an expired/failed
+    // checkout never collides with a stale failed reservation.
     public func checkoutCart(cartId: UUID) async throws -> UUID {
         try await client.rpcUUID(
-            RpcName.checkoutCustomerCart,
-            body: ["p_cart_id": JSONValue.uuid(cartId)]
+            RpcName.prepareCustomerCheckout,
+            body: [
+                "p_cart_id": JSONValue.uuid(cartId),
+                "p_checkout_request_id": JSONValue.uuid(UUID()),
+                "p_reservation_ttl": "20 minutes",
+            ]
         )
     }
 
@@ -255,8 +473,17 @@ public final class LiveStorefrontApi: StorefrontApi {
         cartId: UUID,
         deliveryPaymentMethod: DeliveryPaymentMethod
     ) async throws -> UUID {
-        try await client.rpcUUID(
-            "checkout_customer_cart_v2",
+        if deliveryPaymentMethod != .prepay {
+            _ = try? await client.rpcUUID(
+                RpcName.setCustomerCartDeliveryPaymentMethod,
+                body: [
+                    "p_cart_id": JSONValue.uuid(cartId),
+                    "p_method": deliveryPaymentMethod.rawValue,
+                ]
+            )
+        }
+        return try await client.rpcUUID(
+            RpcName.checkoutCustomerCartV2,
             body: [
                 "p_cart_id": JSONValue.uuid(cartId),
                 "p_delivery_payment_method": deliveryPaymentMethod.rawValue,
@@ -265,26 +492,53 @@ public final class LiveStorefrontApi: StorefrontApi {
     }
 
     public func loadOpenCart() async throws -> CartSummary? {
-        let carts: [PosCartRow] = try await client.selectDecode(
+        let carts: [PosCartRow]
+        if let enriched: [PosCartRow] = try? await client.selectDecode(
             table: "pos_carts",
             query: [
-                "select=id,currency,fulfillment_mode,exchange_rate_applied,status",
+                "select=id,currency,fulfillment_mode,exchange_rate_applied,status,warehouse_id,checkout_order_id",
                 "status=eq.open",
                 "channel=eq.storefront",
                 "order=created_at.desc",
                 "limit=1",
             ].joined(separator: "&")
-        )
+        ) {
+            carts = enriched
+        } else {
+            carts = try await client.selectDecode(
+                table: "pos_carts",
+                query: [
+                    "select=id,currency,fulfillment_mode,exchange_rate_applied,status",
+                    "status=eq.open",
+                    "channel=eq.storefront",
+                    "order=created_at.desc",
+                    "limit=1",
+                ].joined(separator: "&")
+            )
+        }
         guard let cart = carts.first else { return nil }
 
-        let lines: [PosCartLineRow] = try await client.selectDecode(
+        let lines: [PosCartLineRow]
+        if let enrichedLines: [PosCartLineRow] = try? await client.selectDecode(
             table: "pos_cart_lines",
             query: [
-                "select=id,stock_item_id,qty,unit_price,stock_items(oem_part_number,description)",
+                "select=id,stock_item_id,qty,unit_price,is_core_deposit,stock_items(oem_part_number,description)",
                 "cart_id=eq.\(cart.id.uuidString.lowercased())",
                 "order=created_at.asc",
             ].joined(separator: "&")
-        )
+        ) {
+            lines = enrichedLines
+        } else {
+            lines = try await client.selectDecode(
+                table: "pos_cart_lines",
+                query: [
+                    "select=id,stock_item_id,qty,unit_price,stock_items(oem_part_number,description)",
+                    "cart_id=eq.\(cart.id.uuidString.lowercased())",
+                    "order=created_at.asc",
+                ].joined(separator: "&")
+            )
+        }
+        let imageByItem = await loadPrimaryImageUrls(lines.map(\.stockItemId))
 
         return CartSummary(
             id: cart.id,
@@ -299,9 +553,13 @@ public final class LiveStorefrontApi: StorefrontApi {
                     description: line.stockItems?.description,
                     qty: line.qty.value,
                     unitPrice: line.unitPrice.value,
-                    currency: cart.currency
+                    currency: cart.currency,
+                    imageUrl: imageByItem[line.stockItemId],
+                    isCoreDeposit: line.isCoreDeposit
                 )
-            }
+            },
+            warehouseId: cart.warehouseId,
+            checkoutOrderId: cart.checkoutOrderId
         )
     }
 
@@ -974,12 +1232,17 @@ public final class LiveStorefrontApi: StorefrontApi {
         let ids = rows.map(\.id)
         let prices = try await loadDefaultPrices(ids)
         let quantities = try await loadSaleableQty(ids)
+        let imageByItem = await loadPrimaryImageUrls(ids)
         return rows.compactMap { row in
             guard let price = prices[row.id], price.unitPrice > 0, (quantities[row.id] ?? 0) > 0 else { return nil }
-            return CatalogListItem(stockItemId: row.id, oem: row.oemPartNumber,
+            return CatalogListItem(
+                stockItemId: row.id,
+                oem: row.oemPartNumber,
                 name: CustomerCatalogPresentation.productName(row.description, identifier: row.oemPartNumber),
                 stock: catalogStockState(qty: quantities[row.id] ?? 0, reorderPoint: row.reorderPoint),
-                usd: Decimal(price.unitPrice))
+                usd: Decimal(price.unitPrice),
+                imageUrl: imageByItem[row.id]
+            )
         }
     }
 
@@ -1016,6 +1279,7 @@ public final class LiveStorefrontApi: StorefrontApi {
         let priceByItem = try await loadDefaultPrices(ids)
         let qtyByItem = try await loadSaleableQty(ids)
         let catByOem = try await loadCategoryByOem(oems)
+        let imageByItem = await loadPrimaryImageUrls(ids)
         let list = items.map { row in
             let price = priceByItem[row.id]
             let usd = price.map { Decimal($0.unitPrice) }
@@ -1025,7 +1289,8 @@ public final class LiveStorefrontApi: StorefrontApi {
                 name: CustomerCatalogPresentation.productName(row.description, identifier: row.oemPartNumber),
                 stock: catalogStockState(qty: qtyByItem[row.id] ?? 0, reorderPoint: row.reorderPoint),
                 usd: usd,
-                category: catByOem[row.oemPartNumber] ?? cat
+                category: catByOem[row.oemPartNumber] ?? cat,
+                imageUrl: imageByItem[row.id]
             )
         }
         return CatalogBrowseResult(items: list, categories: categories)
@@ -1074,7 +1339,8 @@ public final class LiveStorefrontApi: StorefrontApi {
             root["error"] == nil,
             let results = root["results"] as? [[String: Any]]
         else { return nil }
-        let items: [CatalogListItem] = results.compactMap { row in
+        let baseURL = client.baseURL.absoluteString
+        let rawItems: [CatalogListItem] = results.compactMap { row in
             guard let rawId = row["stock_item_id"] as? String, let stockItemId = UUID(uuidString: rawId),
                   let ref = (row["internal_catalog_ref"] as? String)?.nilIfEmpty
             else { return nil }
@@ -1082,13 +1348,31 @@ public final class LiveStorefrontApi: StorefrontApi {
             let price = row["price"] as? [String: Any]
             let usd = (price?["currency"] as? String)?.uppercased() == "USD"
                 ? (price?["amount"] as? NSNumber).map { Decimal($0.doubleValue) } : nil
+            let rawImage = (row["image_path"] as? String)?.nilIfEmpty
+                ?? (row["image_url"] as? String)?.nilIfEmpty
+                ?? (row["primary_image_url"] as? String)?.nilIfEmpty
             return CatalogListItem(
                 stockItemId: stockItemId,
                 oem: ref,
                 name: (row["name"] as? String)?.nilIfEmpty ?? "Nissan part",
                 stock: CatalogStockState(rawValue: (stock?["state"] as? String) ?? "") ?? .backorder,
                 usd: usd,
-                category: (row["subcategory"] as? String) ?? (row["category"] as? String)
+                category: (row["subcategory"] as? String) ?? (row["category"] as? String),
+                imageUrl: ProductImageURLResolver.resolve(rawImage, supabaseURL: baseURL)
+            )
+        }
+        let missingImgIds = rawItems.filter { $0.imageUrl == nil }.map(\.stockItemId)
+        let backfilledImages = missingImgIds.isEmpty ? [:] : await loadPrimaryImageUrls(missingImgIds)
+        let items = rawItems.map { item in
+            guard item.imageUrl == nil, let img = backfilledImages[item.stockItemId] else { return item }
+            return CatalogListItem(
+                stockItemId: item.stockItemId,
+                oem: item.oem,
+                name: item.name,
+                stock: item.stock,
+                usd: item.usd,
+                category: item.category,
+                imageUrl: img
             )
         }
         let categories = Array(Set(items.compactMap { $0.category?.nilIfEmpty })).sorted()
@@ -1220,6 +1504,7 @@ public final class LiveStorefrontApi: StorefrontApi {
         let priceByItem = try await loadDefaultPrices(ids)
         let qtyByItem = try await loadSaleableQty(ids)
         let catByOem = try await loadCategoryByOem(oems)
+        let imageByItem = await loadPrimaryImageUrls(ids)
         let list = items.map { row in
             let price = priceByItem[row.id]
             return CatalogListItem(
@@ -1228,7 +1513,8 @@ public final class LiveStorefrontApi: StorefrontApi {
                 name: CustomerCatalogPresentation.productName(row.description, identifier: row.oemPartNumber),
                 stock: catalogStockState(qty: qtyByItem[row.id] ?? 0, reorderPoint: row.reorderPoint),
                 usd: price.map { Decimal($0.unitPrice) },
-                category: catByOem[row.oemPartNumber]
+                category: catByOem[row.oemPartNumber],
+                imageUrl: imageByItem[row.id]
             )
         }
         return CatalogBrowseResult(items: list, categories: [])
@@ -1258,7 +1544,9 @@ public final class LiveStorefrontApi: StorefrontApi {
             table: "stock_item_images",
             query: "select=storage_path&stock_item_id=eq.\(item.id.uuidString)&order=is_primary.desc,sort_order.asc&limit=12"
         )
-        let imageUrls = photos.map { client.baseURL.appendingPathComponent("storage/v1/object/public/product-images").appendingPathComponent($0.storagePath).absoluteString }
+        let imageUrls = photos.compactMap {
+            ProductImageURLResolver.resolve($0.storagePath, supabaseURL: client.baseURL.absoluteString)
+        }
 
         return CatalogProduct(
             stockItemId: item.id,
@@ -1641,15 +1929,88 @@ public final class LiveStorefrontApi: StorefrontApi {
         let category: String?
     }
 
-    private func loadSaleableQty(_ stockItemIds: [UUID]) async throws -> [UUID: Double] {
+    private func loadPrimaryImageUrls(_ stockItemIds: [UUID]) async -> [UUID: String] {
+        let uniqueIds = Array(Set(stockItemIds))
+        guard !uniqueIds.isEmpty else { return [:] }
+        let idList = uniqueIds.map { $0.uuidString.lowercased() }.joined(separator: ",")
+        guard let rows: [StockItemPrimaryImageRow] = try? await client.selectDecode(
+            table: "stock_item_images",
+            query: [
+                "select=stock_item_id,storage_path,is_primary,sort_order",
+                "stock_item_id=in.(\(idList))",
+                "order=is_primary.desc,sort_order.asc",
+            ].joined(separator: "&")
+        ) else {
+            return [:]
+        }
+        let baseURL = client.baseURL.absoluteString
+        var out: [UUID: String] = [:]
+        for row in rows {
+            if out[row.stockItemId] != nil { continue }
+            if let resolved = ProductImageURLResolver.resolve(row.storagePath, supabaseURL: baseURL) {
+                out[row.stockItemId] = resolved
+            }
+        }
+        return out
+    }
+
+    private func loadOemsByItemIds(_ stockItemIds: [UUID]) async -> [UUID: String] {
         guard !stockItemIds.isEmpty else { return [:] }
         let idList = stockItemIds.map { $0.uuidString.lowercased() }.joined(separator: ",")
+        guard let rows: [StockItemIdOemRow] = try? await client.selectDecode(
+            table: "stock_items",
+            query: "select=id,oem_part_number&id=in.(\(idList))"
+        ) else {
+            return [:]
+        }
+        return Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0.oemPartNumber) })
+    }
+
+    private func loadItemIdsByOems(_ oems: [String]) async -> [String: UUID] {
+        guard !oems.isEmpty else { return [:] }
+        let encoded = oems.map { Self.percentEncodeQueryValue($0) }.joined(separator: ",")
+        guard let rows: [StockItemIdOemRow] = try? await client.selectDecode(
+            table: "stock_items",
+            query: "select=id,oem_part_number&oem_part_number=in.(\(encoded))"
+        ) else {
+            return [:]
+        }
+        return Dictionary(uniqueKeysWithValues: rows.map { ($0.oemPartNumber.uppercased(), $0.id) })
+    }
+
+    private static func jsonDouble(_ value: Any?) -> Double? {
+        if let n = value as? NSNumber { return n.doubleValue }
+        if let s = value as? String { return Double(s) }
+        return nil
+    }
+
+    private static func applyDiscount(_ listUsd: Double?, kind: String?, value: Double?) -> Double? {
+        guard let listUsd else { return nil }
+        guard let value else { return listUsd }
+        switch kind?.lowercased() {
+        case "percent":
+            let pct = min(max(value / 100.0, 0.0), 1.0)
+            return max(0.0, listUsd * (1.0 - pct))
+        case "amount":
+            return max(0.0, listUsd - value)
+        default:
+            return listUsd
+        }
+    }
+
+    private func loadSaleableQty(_ stockItemIds: [UUID], warehouseId: UUID? = nil) async throws -> [UUID: Double] {
+        guard !stockItemIds.isEmpty else { return [:] }
+        let idList = stockItemIds.map { $0.uuidString.lowercased() }.joined(separator: ",")
+        var queryParts = [
+            "select=stock_item_id,quantity,warehouses!inner(is_quarantine,is_active)",
+            "stock_item_id=in.(\(idList))",
+        ]
+        if let warehouseId {
+            queryParts.append("warehouse_id=eq.\(warehouseId.uuidString.lowercased())")
+        }
         let rows: [StockLevelQtyRow] = try await client.selectDecode(
             table: "stock_levels",
-            query: [
-                "select=stock_item_id,quantity,warehouses!inner(is_quarantine,is_active)",
-                "stock_item_id=in.(\(idList))",
-            ].joined(separator: "&")
+            query: queryParts.joined(separator: "&")
         )
         var out: [UUID: Double] = [:]
         for row in rows {
@@ -1770,11 +2131,15 @@ private struct PosCartRow: Decodable {
     let fulfillmentMode: FulfillmentMode
     let exchangeRateApplied: FlexibleDecimal
     let status: String
+    let warehouseId: UUID?
+    let checkoutOrderId: UUID?
 
     enum CodingKeys: String, CodingKey {
         case id, currency, status
         case fulfillmentMode = "fulfillment_mode"
         case exchangeRateApplied = "exchange_rate_applied"
+        case warehouseId = "warehouse_id"
+        case checkoutOrderId = "checkout_order_id"
     }
 
     init(from decoder: Decoder) throws {
@@ -1785,6 +2150,20 @@ private struct PosCartRow: Decodable {
         exchangeRateApplied = try c.decodeIfPresent(FlexibleDecimal.self, forKey: .exchangeRateApplied)
             ?? FlexibleDecimal(1)
         status = try c.decodeIfPresent(String.self, forKey: .status) ?? "open"
+        if let wid = try? c.decodeIfPresent(UUID.self, forKey: .warehouseId) {
+            warehouseId = wid
+        } else if let s = try? c.decodeIfPresent(String.self, forKey: .warehouseId) {
+            warehouseId = UUID(uuidString: s)
+        } else {
+            warehouseId = nil
+        }
+        if let oid = try? c.decodeIfPresent(UUID.self, forKey: .checkoutOrderId) {
+            checkoutOrderId = oid
+        } else if let s = try? c.decodeIfPresent(String.self, forKey: .checkoutOrderId) {
+            checkoutOrderId = UUID(uuidString: s)
+        } else {
+            checkoutOrderId = nil
+        }
     }
 }
 
@@ -1803,13 +2182,25 @@ private struct PosCartLineRow: Decodable {
     let stockItemId: UUID
     let qty: FlexibleDecimal
     let unitPrice: FlexibleDecimal
+    let isCoreDeposit: Bool
     let stockItems: StockItemEmbed?
 
     enum CodingKeys: String, CodingKey {
         case id, qty
         case stockItemId = "stock_item_id"
         case unitPrice = "unit_price"
+        case isCoreDeposit = "is_core_deposit"
         case stockItems = "stock_items"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        stockItemId = try c.decode(UUID.self, forKey: .stockItemId)
+        qty = try c.decode(FlexibleDecimal.self, forKey: .qty)
+        unitPrice = try c.decode(FlexibleDecimal.self, forKey: .unitPrice)
+        isCoreDeposit = try c.decodeIfPresent(Bool.self, forKey: .isCoreDeposit) ?? false
+        stockItems = try c.decodeIfPresent(StockItemEmbed.self, forKey: .stockItems)
     }
 }
 
@@ -3065,4 +3456,108 @@ private extension String {
 private struct ProductPhotoRow: Decodable {
     let storagePath: String
     enum CodingKeys: String, CodingKey { case storagePath = "storage_path" }
+}
+
+private struct CollectionWarehouseDTO: Decodable {
+    let id: UUID
+    let code: String
+    let name: String
+    let isRemote: Bool
+    let collectionPoint: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, code, name
+        case isRemote = "is_remote"
+        case collectionPoint = "collection_point"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        if let u = try? c.decode(UUID.self, forKey: .id) {
+            id = u
+        } else if let s = try? c.decode(String.self, forKey: .id), let u = UUID(uuidString: s) {
+            id = u
+        } else {
+            throw DecodingError.dataCorruptedError(forKey: .id, in: c, debugDescription: "id required")
+        }
+        code = try c.decodeIfPresent(String.self, forKey: .code) ?? ""
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? code
+        isRemote = try c.decodeIfPresent(Bool.self, forKey: .isRemote) ?? false
+        collectionPoint = try c.decodeIfPresent(String.self, forKey: .collectionPoint)
+    }
+}
+
+private struct ItemCollectionStockDTO: Decodable {
+    let stockItemId: UUID
+    let warehouseId: UUID
+    let qtyAvailable: FlexibleDecimal
+
+    enum CodingKeys: String, CodingKey {
+        case stockItemId = "stock_item_id"
+        case warehouseId = "warehouse_id"
+        case qtyAvailable = "qty_available"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        if let u = try? c.decode(UUID.self, forKey: .stockItemId) {
+            stockItemId = u
+        } else if let s = try? c.decode(String.self, forKey: .stockItemId), let u = UUID(uuidString: s) {
+            stockItemId = u
+        } else {
+            throw DecodingError.dataCorruptedError(forKey: .stockItemId, in: c, debugDescription: "stock_item_id required")
+        }
+        if let u = try? c.decode(UUID.self, forKey: .warehouseId) {
+            warehouseId = u
+        } else if let s = try? c.decode(String.self, forKey: .warehouseId), let u = UUID(uuidString: s) {
+            warehouseId = u
+        } else {
+            throw DecodingError.dataCorruptedError(forKey: .warehouseId, in: c, debugDescription: "warehouse_id required")
+        }
+        qtyAvailable = try c.decodeIfPresent(FlexibleDecimal.self, forKey: .qtyAvailable) ?? FlexibleDecimal(0)
+    }
+}
+
+private struct StockItemPrimaryImageRow: Decodable {
+    let stockItemId: UUID
+    let storagePath: String
+
+    enum CodingKeys: String, CodingKey {
+        case stockItemId = "stock_item_id"
+        case storagePath = "storage_path"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        if let u = try? c.decode(UUID.self, forKey: .stockItemId) {
+            stockItemId = u
+        } else if let s = try? c.decode(String.self, forKey: .stockItemId), let u = UUID(uuidString: s) {
+            stockItemId = u
+        } else {
+            throw DecodingError.dataCorruptedError(forKey: .stockItemId, in: c, debugDescription: "stock_item_id required")
+        }
+        storagePath = try c.decode(String.self, forKey: .storagePath)
+    }
+}
+
+private struct StockItemIdOemRow: Decodable {
+    let id: UUID
+    let oemPartNumber: String
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case oemPartNumber = "oem_part_number"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        if let u = try? c.decode(UUID.self, forKey: .id) {
+            id = u
+        } else if let s = try? c.decode(String.self, forKey: .id), let u = UUID(uuidString: s) {
+            id = u
+        } else {
+            throw DecodingError.dataCorruptedError(forKey: .id, in: c, debugDescription: "id required")
+        }
+        oemPartNumber = try c.decode(String.self, forKey: .oemPartNumber)
+    }
 }

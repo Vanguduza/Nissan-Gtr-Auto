@@ -142,6 +142,7 @@ struct OrderDetailScreen: View {
     @State private var status: String?
     @State private var trackToken = ""
     @State private var tokenNavActive = false
+    @State private var cancelling = false
 
     var body: some View {
         List {
@@ -203,6 +204,15 @@ struct OrderDetailScreen: View {
                 }
                 if let dn = order.deliveryNoteStatus {
                     LabeledContent("Delivery note", value: dn)
+                }
+
+                if canCancelUnpaidOrder(order) {
+                    Section {
+                        Button(cancelling ? "Cancelling…" : "Cancel unpaid order", role: .destructive) {
+                            Task { await cancelUnpaid(order.invoiceId) }
+                        }
+                        .disabled(cancelling)
+                    }
                 }
 
                 if order.offersLiveDeliveryTrack {
@@ -284,16 +294,39 @@ struct OrderDetailScreen: View {
         let state: StageState
     }
 
+    private func canCancelUnpaidOrder(_ order: CustomerOrder) -> Bool {
+        ["awaiting_payment", "payment_pending", "payment_failed"].contains(order.status.lowercased())
+            && order.amountPaid <= 0
+    }
+
+    private func cancelUnpaid(_ orderId: UUID) async {
+        guard !cancelling else { return }
+        cancelling = true
+        defer { cancelling = false }
+        do {
+            _ = try await session.api.cancelCommerceOrder(orderId: orderId)
+            if let reloaded = try? await session.api.getOrder(invoiceId: orderId) {
+                order = reloaded
+            } else {
+                order?.status = "cancelled"
+            }
+            status = "Unpaid order cancelled."
+        } catch {
+            status = error.localizedDescription
+        }
+    }
+
     private func orderStages(for order: CustomerOrder) -> [OrderStageItem] {
         let s = order.status.lowercased()
         let pick = (order.pickListStatus ?? "").lowercased()
         let dn = (order.deliveryNoteStatus ?? "").lowercased()
         let isImmediate = order.fulfillmentMode == .immediate
-        let confirmed = order.amountOpen <= 0 || ["paid", "posted", "allocation_pending", "ready_for_pick", "picking", "packed", "ready_for_collection", "dispatch_ready", "dispatched", "delivered", "partially_fulfilled"].contains(s)
-        let picked = ["packed", "ready_for_collection", "dispatch_ready", "dispatched", "delivered", "partially_fulfilled"].contains(s) || ["picked", "completed", "done"].contains(pick) || !dn.isEmpty
-        let readyOrOut = ["ready_for_collection", "dispatch_ready", "dispatched", "delivered"].contains(s) || ["dispatched", "delivered", "completed", "submitted"].contains(dn)
-        let finalDone = s == "delivered" || dn == "delivered" || dn == "submitted"
-        let currentIndex: Int = finalDone ? 3 : (readyOrOut ? 2 : (picked || confirmed ? 1 : 0))
+        let isFailedOrCancelled = ["cancelled", "payment_failed"].contains(s)
+        let confirmed = !isFailedOrCancelled && (order.amountOpen <= 0 || ["paid", "posted", "allocation_pending", "ready_for_pick", "picking", "packed", "ready_for_collection", "dispatch_ready", "dispatched", "delivered", "partially_fulfilled"].contains(s))
+        let picked = !isFailedOrCancelled && (["packed", "ready_for_collection", "dispatch_ready", "dispatched", "delivered", "partially_fulfilled"].contains(s) || ["picked", "completed", "done"].contains(pick) || !dn.isEmpty)
+        let readyOrOut = !isFailedOrCancelled && (order.activeDeliveryJobId != nil || ["ready_for_collection", "dispatch_ready", "dispatched", "delivered"].contains(s) || ["dispatched", "delivered", "completed", "submitted"].contains(dn))
+        let finalDone = !isFailedOrCancelled && (s == "delivered" || dn == "delivered" || dn == "submitted")
+        let currentIndex: Int = isFailedOrCancelled ? 0 : (finalDone ? 3 : (readyOrOut ? 2 : (picked || confirmed ? 1 : 0)))
         let labels = [
             "Order received",
             "Picked",

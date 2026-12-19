@@ -37,6 +37,20 @@ public protocol StorefrontApi: AnyObject {
         qty: Decimal
     ) async throws -> UUID
 
+    func listPublicCollectionWarehouses() async throws -> [CollectionWarehouse]
+
+    func listPublicItemCollectionStock(stockItemIds: [UUID]) async throws -> [UUID: [UUID: Decimal]]
+
+    func setCartWarehouse(cartId: UUID, warehouseId: UUID) async throws -> UUID
+
+    func setCartLineQty(lineId: UUID, qty: Decimal) async throws -> UUID
+
+    func cancelCommerceOrder(orderId: UUID) async throws -> String
+
+    func listStorefrontHomeCarousel(limit: Int) async throws -> [StorefrontCarouselSlide]
+
+    func listStorefrontHomeRails(limit: Int) async throws -> StorefrontHomeRails
+
     func checkoutCart(cartId: UUID) async throws -> UUID
 
     func checkoutCartOnDelivery(
@@ -286,6 +300,20 @@ public extension StorefrontApi {
 
     func listSharedQuotations() async throws -> [SharedCustomerQuotation] { [] }
 
+    func listPublicCollectionWarehouses() async throws -> [CollectionWarehouse] { [] }
+
+    func listPublicItemCollectionStock(stockItemIds: [UUID]) async throws -> [UUID: [UUID: Decimal]] { [:] }
+
+    func setCartWarehouse(cartId: UUID, warehouseId: UUID) async throws -> UUID { warehouseId }
+
+    func setCartLineQty(lineId: UUID, qty: Decimal) async throws -> UUID { lineId }
+
+    func cancelCommerceOrder(orderId: UUID) async throws -> String { "cancelled" }
+
+    func listStorefrontHomeCarousel(limit: Int) async throws -> [StorefrontCarouselSlide] { [] }
+
+    func listStorefrontHomeRails(limit: Int) async throws -> StorefrontHomeRails { StorefrontHomeRails() }
+
     func downloadSharedQuotation(id: UUID) async throws -> Data { throw URLError(.resourceUnavailable) }
 
     func whatsappCustomerLink() async throws -> WhatsAppCustomerLink? { nil }
@@ -342,10 +370,11 @@ public final class FakeStorefrontApi: StorefrontApi {
     private var demoTrackPoint: DeliveryTrackPoint?
     private let catalogProducts: [String: CatalogProduct]
 
-    private static let seedOilFilterId = UUID(uuidString: "00000000-0000-4000-8000-0000000000a1")!
-    private static let seedAirFilterId = UUID(uuidString: "00000000-0000-4000-8000-0000000000a2")!
-    private static let seedUomId = UUID(uuidString: "00000000-0000-4000-8000-0000000000b1")!
-    private static let seedWarehouseId = UUID(uuidString: "00000000-0000-4000-8000-0000000000b2")!
+    public static let seedOilFilterId = UUID(uuidString: "00000000-0000-4000-8000-0000000000a1")!
+    public static let seedAirFilterId = UUID(uuidString: "00000000-0000-4000-8000-0000000000a2")!
+    public static let seedUomId = UUID(uuidString: "00000000-0000-4000-8000-0000000000b1")!
+    public static let seedWarehouseId = UUID(uuidString: "00000000-0000-4000-8000-0000000000b2")!
+    public static let seedRemoteWarehouseId = UUID(uuidString: "00000000-0000-4000-8000-0000000000b3")!
 
     public init(seedDemo: Bool = true) {
         catalogProducts = Self.seedCatalogProducts()
@@ -486,7 +515,7 @@ public final class FakeStorefrontApi: StorefrontApi {
     }
 
     public func createCart(
-        warehouseId _: UUID,
+        warehouseId: UUID,
         currency: StorefrontCurrency,
         fulfillmentMode: FulfillmentMode,
         exchangeRate: Decimal
@@ -497,7 +526,8 @@ public final class FakeStorefrontApi: StorefrontApi {
             currency: currency,
             fulfillmentMode: fulfillmentMode,
             exchangeRateApplied: exchangeRate,
-            lines: []
+            lines: [],
+            warehouseId: warehouseId
         )
         return id
     }
@@ -508,23 +538,119 @@ public final class FakeStorefrontApi: StorefrontApi {
         uomId _: UUID,
         qty: Decimal
     ) async throws -> UUID {
+        guard qty > 0 else {
+            throw StorefrontError.message("qty must be > 0")
+        }
         guard var open = cart, open.id == cartId else {
             throw StorefrontError.message("Open cart not found.")
         }
+        if let idx = open.lines.firstIndex(where: { $0.stockItemId == stockItemId && !$0.isCoreDeposit }) {
+            open.lines[idx].qty += qty
+            open.checkoutOrderId = nil
+            cart = open
+            return open.lines[idx].id
+        }
+        let product = catalogProducts.values.first { $0.stockItemId == stockItemId }
         let lineId = UUID()
         open.lines.append(
             CartLineSummary(
                 id: lineId,
                 stockItemId: stockItemId,
-                oemPartNumber: "OEM-\(stockItemId.uuidString.prefix(8))",
-                description: "Demo line",
+                oemPartNumber: product?.oem ?? "OEM-\(stockItemId.uuidString.prefix(8))",
+                description: product?.name ?? "Demo line",
                 qty: qty,
-                unitPrice: 42.5,
-                currency: open.currency
+                unitPrice: product?.usd ?? 42.5,
+                currency: open.currency,
+                imageUrl: product?.imageUrls.first,
+                isCoreDeposit: false
             )
         )
+        open.checkoutOrderId = nil
         cart = open
         return lineId
+    }
+
+    public func listPublicCollectionWarehouses() async throws -> [CollectionWarehouse] {
+        [
+            CollectionWarehouse(
+                id: Self.seedWarehouseId,
+                code: "MAIN",
+                name: "Shop Stock",
+                isRemote: false,
+                collectionPoint: "Shop counter (main store)"
+            ),
+            CollectionWarehouse(
+                id: Self.seedRemoteWarehouseId,
+                code: "WH2",
+                name: "Warehouse 2 (Remote)",
+                isRemote: true,
+                collectionPoint: "Warehouse 2 (Remote collection point)"
+            ),
+        ]
+    }
+
+    public func listPublicItemCollectionStock(stockItemIds: [UUID]) async throws -> [UUID: [UUID: Decimal]] {
+        var out: [UUID: [UUID: Decimal]] = [:]
+        for id in Set(stockItemIds) {
+            out[id] = [Self.seedWarehouseId: 10, Self.seedRemoteWarehouseId: 0]
+        }
+        return out
+    }
+
+    public func setCartWarehouse(cartId: UUID, warehouseId: UUID) async throws -> UUID {
+        if var open = cart, open.id == cartId {
+            open.warehouseId = warehouseId
+            cart = open
+        }
+        return warehouseId
+    }
+
+    public func setCartLineQty(lineId: UUID, qty: Decimal) async throws -> UUID {
+        guard qty >= 0 else {
+            throw StorefrontError.message("qty must be >= 0")
+        }
+        guard var open = cart, let target = open.lines.first(where: { $0.id == lineId }) else {
+            return lineId
+        }
+        let coreOem = "\(target.oemPartNumber) · CORE"
+        if qty <= 0 {
+            open.lines.removeAll { $0.id == lineId || ($0.isCoreDeposit && $0.oemPartNumber == coreOem) }
+        } else {
+            open.lines = open.lines.map { line in
+                if line.id == lineId || (line.isCoreDeposit && line.oemPartNumber == coreOem) {
+                    var updated = line
+                    updated.qty = qty
+                    return updated
+                }
+                return line
+            }
+        }
+        open.checkoutOrderId = nil
+        cart = open
+        return lineId
+    }
+
+    public func attachCheckoutOrderForTest(_ orderId: UUID?) {
+        cart?.checkoutOrderId = orderId
+    }
+
+    public func cancelCommerceOrder(orderId: UUID) async throws -> String {
+        if var open = cart, open.checkoutOrderId == orderId {
+            open.checkoutOrderId = nil
+            cart = open
+        }
+        if let idx = orders.firstIndex(where: { $0.invoiceId == orderId }), orders[idx].amountPaid <= 0 {
+            orders[idx].status = "cancelled"
+        }
+        return "cancelled"
+    }
+
+    public func listStorefrontHomeCarousel(limit _: Int) async throws -> [StorefrontCarouselSlide] {
+        []
+    }
+
+    public func listStorefrontHomeRails(limit _: Int) async throws -> StorefrontHomeRails {
+        StorefrontHomeRails()
     }
 
     public func checkoutCart(cartId: UUID) async throws -> UUID {
@@ -579,7 +705,7 @@ public final class FakeStorefrontApi: StorefrontApi {
     }
 
     public func resolveMainWarehouseId() async throws -> UUID {
-        UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
+        Self.seedWarehouseId
     }
 
     public func ensureOpenCart(
