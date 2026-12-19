@@ -1,18 +1,16 @@
 {
   "actor": "agy-tapiwa",
   "branch_at_record": "feat/android-customer-parity",
-  "change_id": "a78119b438fbb7237ab4",
+  "change_id": "97ff61283633bc2d344b",
   "changed_files": [
-    "apps/android-customer/feature/cart/src/test/snapshots/images/co.zw.nissangtr.customer.cart_CartPayOnDeliveryScreenshotTest_payOnDelivery_cart_pay_on_delivery.png",
-    "apps/android-customer/feature/catalog/src/test/snapshots/images/co.zw.nissangtr.customer.catalog_PreviewLockedScreenshotTest_gateShop_gate_shop.png",
-    "apps/android-customer/feature/catalog/src/test/snapshots/images/co.zw.nissangtr.customer.catalog_PreviewLockedScreenshotTest_themesShop_theme_shop_illustrated_dark.png"
+    "apps/android-customer/feature/catalog/src/test/snapshots/images/co.zw.nissangtr.customer.catalog_PreviewLockedScreenshotTest_themesShop_theme_shop_illustrated_light.png"
   ],
-  "diff_sha256": "a78119b438fbb7237ab4c3342fbe1381165066921db7587d24f307795ab93cdb",
+  "diff_sha256": "97ff61283633bc2d344b8254dc3e8b408a1edfcaf7a7183812f9f28a5920168a",
   "domains": [
     "customer-android"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-19T22:59:22.249135+00:00",
+  "recorded_at_utc": "2026-12-19T23:07:04.897749+00:00",
   "schema_version": 2,
-  "source_parent": "31e012339f4f4b9b2d3010713a2dc84cb0f06b18"
+  "source_parent": "b57f5fc0391bccaab114c5aad434cdf876c29bef"
 }
