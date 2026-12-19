@@ -1,17 +1,16 @@
 {
   "actor": "agy-tapiwa",
   "branch_at_record": "feat/android-customer-parity",
-  "change_id": "acc394619f3736af1431",
+  "change_id": "d347d13eb94c006e14c1",
   "changed_files": [
-    "apps/android-customer/core/rpc/src/main/java/co/zw/nissangtr/customer/rpc/SupabaseRpcClient.kt",
-    "apps/android-customer/feature/catalog/src/main/java/co/zw/nissangtr/customer/catalog/CatalogScreen.kt"
+    "apps/android-customer/core/rpc/src/main/java/co/zw/nissangtr/customer/rpc/FakeRpcClient.kt"
   ],
-  "diff_sha256": "acc394619f3736af1431658636203c42bb7443440993457c4f7cb346a61aa7d8",
+  "diff_sha256": "d347d13eb94c006e14c1f82658f6bb34f7c4b5d707eb269ca9806778d5de9de9",
   "domains": [
     "customer-android"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-19T22:32:21.611807+00:00",
+  "recorded_at_utc": "2026-12-19T22:42:56.368769+00:00",
   "schema_version": 2,
-  "source_parent": "af9ae5d73eea797c383bf7e3fd70a658778c6fe2"
+  "source_parent": "efe39210916612b11db60d12209467094e401364"
 }

@@ -449,7 +449,7 @@ class FakeRpcClient : RpcClient {
     override suspend fun addCustomerCartLineByOem(oem: String, qty: Double): Pair<String, String> {
         require(qty > 0) { "qty must be > 0" }
         val product = loadCatalogProduct(oem)
-        val cartId = openCart?.id ?: createCustomerCart(
+        val cartId = openCart?.takeIf { it.status == "open" }?.id ?: createCustomerCart(
             warehouseId = SEED_WAREHOUSE_ID,
             currency = CurrencyCode.USD,
             fulfillmentMode = FulfillmentMode.IMMEDIATE,
@@ -556,7 +556,7 @@ class FakeRpcClient : RpcClient {
         fulfillmentMode: FulfillmentMode,
         exchangeRate: Double,
     ): CartSummary {
-        openCart?.let { return it }
+        openCart?.takeIf { it.status == "open" }?.let { return it }
         createCustomerCart(
             warehouseId = SEED_WAREHOUSE_ID,
             currency = currency,
