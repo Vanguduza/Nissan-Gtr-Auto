@@ -1,16 +1,16 @@
 {
   "actor": "agy-tapiwa",
   "branch_at_record": "feat/android-customer-parity",
-  "change_id": "d347d13eb94c006e14c1",
+  "change_id": "febff1ad28f07bcfca0f",
   "changed_files": [
-    "apps/android-customer/core/rpc/src/main/java/co/zw/nissangtr/customer/rpc/FakeRpcClient.kt"
+    ".github/workflows/android-apps.yml"
   ],
-  "diff_sha256": "d347d13eb94c006e14c1f82658f6bb34f7c4b5d707eb269ca9806778d5de9de9",
+  "diff_sha256": "febff1ad28f07bcfca0f52275f802826c0f48e9c1806bb8a855e1a1774ee2aab",
   "domains": [
-    "customer-android"
+    "ci"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-19T22:42:56.368769+00:00",
+  "recorded_at_utc": "2026-12-19T22:51:41.044091+00:00",
   "schema_version": 2,
-  "source_parent": "efe39210916612b11db60d12209467094e401364"
+  "source_parent": "7bf4c0a6b941b73018c3bc50396c72cf666c6985"
 }
