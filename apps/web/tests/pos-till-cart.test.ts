@@ -5,7 +5,7 @@ import { sortSellingWarehouses } from "../lib/pos/supabase-gateway";
 
 test("sortSellingWarehouses prefers explicit env id, then Shop Stock (MAIN/WH1), then remote WH2", () => {
   const rows = [
-    { id: "wh-remote", code: "WH2", name: "Warehouse 2 (Remote)", roleCode: "WH2", isRemote: true },
+    { id: "wh-remote", code: "WH2", name: "Warehouse", roleCode: "WH2", isRemote: true },
     { id: "wh-main", code: "MAIN", name: "Shop Stock", roleCode: "WH1", isRemote: false },
   ];
   assert.deepEqual(

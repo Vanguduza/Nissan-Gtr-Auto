@@ -428,10 +428,12 @@ class SupabaseRpcClient(
     }
 
     override suspend fun getOpenCart(): CartSummary? {
+        val customerId = currentCustomerId() ?: return null
         val cart = (try {
             client.from("pos_carts")
                 .select(Columns.list("id", "currency", "fulfillment_mode", "status", "warehouse_id", "checkout_order_id")) {
                     filter {
+                        eq("customer_id", customerId)
                         eq("status", "open")
                         eq("channel", "storefront")
                     }
@@ -443,6 +445,7 @@ class SupabaseRpcClient(
             client.from("pos_carts")
                 .select(Columns.list("id", "currency", "fulfillment_mode", "status")) {
                     filter {
+                        eq("customer_id", customerId)
                         eq("status", "open")
                         eq("channel", "storefront")
                     }
@@ -1126,8 +1129,9 @@ class SupabaseRpcClient(
             ?.toModel()
     }
 
-    override suspend fun loadOwnCustomer(): CustomerProfile? =
-        client.from("customers")
+    override suspend fun loadOwnCustomer(): CustomerProfile? {
+        val userId = currentUserId() ?: return null
+        return client.from("customers")
             .select(
                 Columns.list(
                     "id",
@@ -1142,11 +1146,13 @@ class SupabaseRpcClient(
                     "last_promotional_message_at",
                 ),
             ) {
+                filter { eq("profile_id", userId) }
                 limit(1)
             }
             .decodeList<CustomerProfileRow>()
             .firstOrNull()
             ?.toModel()
+    }
 
     override suspend fun updateOwnFullName(fullName: String) {
         val userId = currentUserId() ?: error("sign in required")
@@ -1207,14 +1213,17 @@ class SupabaseRpcClient(
     }
 
     /** Own `customers.id` via RLS — null when AuthZ customer context missing. */
-    suspend fun currentCustomerId(): String? =
-        client.from("customers")
+    suspend fun currentCustomerId(): String? {
+        val userId = currentUserId() ?: return null
+        return client.from("customers")
             .select(Columns.list("id")) {
+                filter { eq("profile_id", userId) }
                 limit(1)
             }
             .decodeList<CustomerIdRow>()
             .firstOrNull()
             ?.id
+    }
 
     private fun stockItemOemBody(stockItemId: String?, oem: String?) =
         buildJsonObject {

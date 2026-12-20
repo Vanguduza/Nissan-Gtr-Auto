@@ -459,10 +459,18 @@ struct CartScreen: View {
         selectedWarehouseId = warehouseId
         guard let open = cart, open.fulfillmentMode == .immediate else { return }
         do {
+            if let orderId = open.checkoutOrderId {
+                let unlockState = try await session.api.cancelCommerceOrder(orderId: orderId)
+                if unlockState == "paid" {
+                    await refresh()
+                    return
+                }
+            }
             let resolved = try await session.api.setCartWarehouse(cartId: open.id, warehouseId: warehouseId)
             selectedWarehouseId = resolved
             if var current = cart, current.id == open.id {
                 current.warehouseId = resolved
+                current.checkoutOrderId = nil
                 cart = current
             }
             status = nil

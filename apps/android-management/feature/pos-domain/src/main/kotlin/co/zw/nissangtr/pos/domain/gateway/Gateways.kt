@@ -273,7 +273,7 @@ interface TillGateway {
             is PosResult.Ok -> PosResult.Ok(listOfNotNull(r.value))
             is PosResult.Err -> r
         }
-    /** Active selling warehouses (Shop Stock first, Warehouse 2 (Remote) second). */
+    /** Active selling warehouses (Shop Stock first, Warehouse second). */
     suspend fun warehouses(): PosResult<List<co.zw.nissangtr.pos.domain.model.PosWarehouse>> = PosResult.Ok(emptyList())
     suspend fun open(openingFloat: Money): PosResult<TillSession>
     suspend fun openAt(warehouseId: String?, openingFloat: Money): PosResult<TillSession> = open(openingFloat)

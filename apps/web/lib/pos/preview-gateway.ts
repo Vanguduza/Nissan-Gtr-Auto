@@ -412,10 +412,10 @@ export function createPreviewPosGateway(): PosGateway {
         {
           id: "wh-remote",
           code: "WH2",
-          name: "Warehouse 2 (Remote)",
+          name: "Warehouse",
           roleCode: "WH2",
           isRemote: true,
-          collectionPoint: "Warehouse 2 (Remote collection point)",
+          collectionPoint: "Warehouse collection point",
         },
       ]),
     openCart: (setup) => ok(save({ ...emptyCart(), currency: setup.currency, warehouseId: setup.warehouseId ?? "wh-main", fulfillmentMode: setup.fulfillmentMode })),

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
@@ -35,7 +36,11 @@ export function AddToCartButton({ oem, productId }: { oem: string; productId?: s
     const result = await addCartLineByOem(client, oem, 1);
     setBusy(false);
     if (!result.ok) {
-      setMessage(result.error);
+      setMessage(
+        /customer profile required/i.test(result.error)
+          ? "You are signed in with a staff account. Use Counter POS or open Cart to sign out for guest checkout."
+          : result.error,
+      );
       return;
     }
     notifyCartChanged();
@@ -52,7 +57,17 @@ export function AddToCartButton({ oem, productId }: { oem: string; productId?: s
       >
         {busy ? "Adding…" : "Add to cart"}
       </button>
-      {message ? <p className={styles.muted}>{message}</p> : null}
+      {message ? (
+        <p className={styles.muted}>
+          {message}
+          {/staff account/i.test(message) ? (
+            <>
+              {" "}
+              <Link href="/cart">Open Cart</Link>
+            </>
+          ) : null}
+        </p>
+      ) : null}
     </div>
   );
 }

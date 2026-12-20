@@ -39,6 +39,7 @@ import {
   setCartDeliveryPaymentMethod,
   setCustomerCartLineQty,
   setCustomerCartWarehouse,
+  writeStoredCartId,
   type CartLineRow,
   type CartRow,
   type CollectionWarehouse,
@@ -354,10 +355,34 @@ export function CartCheckout() {
     notifyCartChanged();
   }
 
+  async function signOutForGuestCheckout() {
+    const client = createWebClient();
+    if (!client) return;
+    setBusy(true);
+    await client.auth.signOut();
+    writeStoredCartId(null);
+    setCartCount(0);
+    notifyCartChanged();
+    setBusy(false);
+    await refresh();
+  }
+
+  async function signOutForCustomerLogin() {
+    const client = createWebClient();
+    if (!client) return;
+    setBusy(true);
+    await client.auth.signOut();
+    writeStoredCartId(null);
+    setCartCount(0);
+    notifyCartChanged();
+    router.push("/login?next=/cart");
+  }
+
   async function switchCollectionWarehouse(nextWarehouseId: string) {
     if (!nextWarehouseId || busy || warehouseBusy || lineBusyId !== null) return;
     setMessage(null);
-    const cartId = status.kind === "ready" ? status.cart?.id : null;
+    const currentCart = status.kind === "ready" ? status.cart : null;
+    const cartId = currentCart?.id ?? null;
     if (!cartId) {
       setSelectedWarehouseId(nextWarehouseId);
       return;
@@ -368,6 +393,23 @@ export function CartCheckout() {
       return;
     }
     setWarehouseBusy(true);
+    if (currentCart?.checkout_order_id) {
+      const unlocked = await cancelCustomerCommerceOrder(client, currentCart.checkout_order_id);
+      if (!unlocked.ok) {
+        setMessage(unlocked.error);
+        setWarehouseBusy(false);
+        return;
+      }
+      if (unlocked.data.state === "paid") {
+        const paidOrderId = currentCart.checkout_order_id;
+        setWarehouseBusy(false);
+        setCartCount(0);
+        notifyCartChanged();
+        router.push(`/account/orders/${paidOrderId}`);
+        return;
+      }
+      clearCheckoutRequestId(cartId);
+    }
     const res = await setCustomerCartWarehouse(client, cartId, nextWarehouseId);
     setWarehouseBusy(false);
     if (!res.ok) {
@@ -541,6 +583,42 @@ export function CartCheckout() {
   }
 
   const { cart, lines, customer } = status;
+
+  if (!customer) {
+    return (
+      <div className={styles.page}>
+        <CartTitle />
+        <div className={styles.lede} role="status">
+          You are currently signed in with a staff account that does not have a
+          customer shopping profile, so storefront customer cart edits and
+          checkouts are disabled for this session.
+        </div>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.75rem" }}>
+          <button
+            type="button"
+            className={styles.button}
+            disabled={busy}
+            onClick={() => void signOutForGuestCheckout()}
+          >
+            Sign out &amp; use guest checkout
+          </button>
+          <Link href="/staff/pos" className={styles.button} style={{ background: "var(--gtr-steel)" }}>
+            Open Counter POS
+          </Link>
+          <button
+            type="button"
+            className={styles.button}
+            style={{ background: "var(--gtr-steel)" }}
+            disabled={busy}
+            onClick={() => void signOutForCustomerLogin()}
+          >
+            Sign in with customer account
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   const creditHold = !!customer?.credit_hold;
   const creditLimit = Number(customer?.credit_limit ?? 0);
   const openBalance = Number(customer?.open_balance ?? 0);
@@ -576,6 +654,12 @@ export function CartCheckout() {
           No open cart yet — add a part from search or choose options below.
         </p>
       )}
+
+      {message ? (
+        <p className={styles.lede} role="alert">
+          {message}
+        </p>
+      ) : null}
 
       {cart?.checkout_order_id ? (
         <div className={styles.lede} role="status" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.75rem" }}>
@@ -889,11 +973,6 @@ export function CartCheckout() {
           Continue shopping
         </Link>
       </div>
-      {message ? (
-        <p className={styles.lede} role="status">
-          {message}
-        </p>
-      ) : null}
     </div>
   );
 }

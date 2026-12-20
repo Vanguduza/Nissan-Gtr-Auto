@@ -35,7 +35,7 @@ export function RetailCardActions({item}:{item:CatalogListItem}){
     const product=await loadCatalogProduct(client,item.id);
     if(!product.ok)throw new Error("Product is no longer available");
     const r=await addCartLineByOem(client,product.data.oem,1);
-    if(!r.ok)throw new Error(r.error);setMessage("Added to cart");window.dispatchEvent(new Event("gtr:cart-changed"));
+    if(!r.ok)throw new Error(/customer profile required/i.test(r.error)?"You are signed in with a staff account. Use Counter POS or open Cart to sign out for guest checkout.":r.error);setMessage("Added to cart");window.dispatchEvent(new Event("gtr:cart-changed"));
    }
   }catch(e){setMessage(friendlyError(e instanceof Error?e.message:"Unable to update product"));}
   finally{setPending(false);}
@@ -47,7 +47,7 @@ export function RetailCardActions({item}:{item:CatalogListItem}){
    <button type="button" aria-label={"Quick view "+item.name} onClick={()=>{if(item.id)recordProductView(item.id);dialog.current?.showModal();}}><Images size={18} aria-hidden/></button>
    <button type="button" className={styles.quickAdd} disabled={pending||!canAdd||!item.id} aria-label={"Add "+item.name+" to cart"} onClick={()=>void act("cart")}><ShoppingCart size={18} aria-hidden/><span>+</span></button>
   </div>
-  {message&&<p className={styles.feedback} role="status">{message} {message==="Added to cart"&&<Link href="/cart">View cart</Link>}</p>}
+  {message&&<p className={styles.feedback} role="status">{message} {(message==="Added to cart"||/staff account/i.test(message))&&<Link href="/cart">{message==="Added to cart"?"View cart":"Open Cart"}</Link>}</p>}
   {mounted&&createPortal(<dialog ref={dialog} className={styles.quickDialog} aria-label={"Quick view "+item.name} onClick={e=>{if(e.target===e.currentTarget)e.currentTarget.close();}}>
    <div className={styles.dialogBody}>
     <button type="button" className={styles.close} aria-label="Close quick view" onClick={()=>dialog.current?.close()}><X size={24} aria-hidden/></button>

@@ -198,7 +198,7 @@ const server = createServer(async (req, res) => {
     return send({evidence:skillEvidence(user,body),report:Object.fromEntries(reportFields[body.skill].map(key=>[key,['Review the recorded figures.']])),analysis:{version:body.skill+'-v1',scope:'Fixture specialist scope',facts:[{title:'Recorded figures',source:'Fixture specialist RPC',limit:'Selected period'}]},narrative:null,error:null,model:null});
   }
   if (url.pathname === "/rest/v1/pos_carts" && user?.name === "customer") {
-    return send([{ id: runId, status: "open", channel: "storefront", currency: "USD" }]);
+    return send([{ id: runId, customer_id: "80000000-0000-4000-8000-000000000055", status: "open", channel: "storefront", currency: "USD" }]);
   }
   const otherChatThreadId = "80000000-0000-4000-8000-000000000026";
   if (url.pathname === "/rest/v1/chat_threads" && user?.name === "admin") {
@@ -500,13 +500,13 @@ const server = createServer(async (req, res) => {
     if (fn === "list_pos_hidden_bestsellers") return send([]);
     if (fn === "list_public_collection_warehouses") return send([
       { id: warehouseId, code: "MAIN", name: "Shop Stock", is_remote: false, collection_point: "Shop counter (main store)" },
-      { id: "90000000-0000-4000-8000-000000000099", code: "WH2", name: "Warehouse 2 (Remote)", is_remote: true, collection_point: "Warehouse 2 (Remote collection point)" },
+      { id: "90000000-0000-4000-8000-000000000099", code: "WH2", name: "Warehouse", is_remote: true, collection_point: "Warehouse collection point" },
     ]);
     if (fn === "list_public_item_collection_stock") {
       const ids = Array.isArray(body.p_stock_item_ids) ? body.p_stock_item_ids : [];
       return send(ids.flatMap((id) => [
         { stock_item_id: id, warehouse_id: warehouseId, warehouse_code: "MAIN", warehouse_name: "Shop Stock", is_remote: false, collection_point: "Shop counter (main store)", qty_available: 10 },
-        { stock_item_id: id, warehouse_id: "90000000-0000-4000-8000-000000000099", warehouse_code: "WH2", warehouse_name: "Warehouse 2 (Remote)", is_remote: true, collection_point: "Warehouse 2 (Remote collection point)", qty_available: 0 },
+        { stock_item_id: id, warehouse_id: "90000000-0000-4000-8000-000000000099", warehouse_code: "WH2", warehouse_name: "Warehouse", is_remote: true, collection_point: "Warehouse collection point", qty_available: 0 },
       ]));
     }
     if (fn === "set_customer_cart_warehouse") return send(body.p_warehouse_id);
@@ -524,6 +524,7 @@ const server = createServer(async (req, res) => {
     if (table === "sales_invoices" && user.name==="customer") return send([{id:journalId,doc_type:"invoice",document_number:"INV-CASE-FIXTURE",status:"posted",currency:"USD",total:25,created_at:"2026-12-15T08:00:00Z"}]);
     if (table === "sales_invoice_lines" && user.name==="customer") return send([{id:lineId,invoice_id:journalId,stock_item_id:itemId,uom_id:"90000000-0000-4000-8000-000000000002",qty:2,qty_base:4,qty_fulfilled:2,unit_price:12.5,is_core_charge:false,issues_stock:true,stock_items:{description:"Fixture return part"}}]);
     if (table === "profiles") return send({ id: user.id, is_staff: user.name !== "customer", must_change_password: false });
+    if (table === "customers" && user.name === "customer") return send([{ id: "80000000-0000-4000-8000-000000000055", profile_id: user.id, display_name: "Fixture Customer", email: user.email }]);
     if (table === "staff_roles") return send(user.roles.map((role) => ({ role })));
     if (table === "payroll_runs") return send(user.name === "empty" ? [] : [{ id: runId, document_number: "PAY-FIXTURE-1", period_start: "2026-10-01", period_end: "2026-10-31", currency: "USD", total_net: 80, status: "submitted" }]);
     if (table === "payroll_lines") return send(user.name === "empty" ? [] : [{ id: lineId, employee_id: employeeId, gross_amount: 100, deductions_amount: 20, net_amount: 80, currency: "USD", payroll_run_id: runId, funded_at: s.funded ? new Date().toISOString() : null, payment_journal_id: s.funded ? journalId : null }]);
@@ -531,7 +532,7 @@ const server = createServer(async (req, res) => {
     if (table === "hr_payslip_schedules") return send(s.schedules);
     if (table === "warehouses") return send([
       { id: warehouseId, code: "MAIN", name: "Shop Stock", role_code: "WH1", is_remote: false, collection_point: "Shop counter (main store)" },
-      { id: "90000000-0000-4000-8000-000000000099", code: "WH2", name: "Warehouse 2 (Remote)", role_code: "WH2", is_remote: true, collection_point: "Warehouse 2 (Remote collection point)" },
+      { id: "90000000-0000-4000-8000-000000000099", code: "WH2", name: "Warehouse", role_code: "WH2", is_remote: true, collection_point: "Warehouse collection point" },
     ]);
     if (table === "suppliers") return send([{id:"90000000-0000-4000-8000-000000000001",code:"FIX",name:"Fixture supplier",default_currency:"USD"}]);
     if (table === "stock_items") return send([{id:itemId,oem_part_number:"FIXTURE-OEM-1",description:"Nissan service filter",base_uom_id:"90000000-0000-4000-8000-000000000002"}]);

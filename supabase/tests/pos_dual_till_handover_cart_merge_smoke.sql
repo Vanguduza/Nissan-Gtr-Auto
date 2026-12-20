@@ -40,7 +40,7 @@ BEGIN
   SELECT id INTO v_wh2 FROM public.warehouses WHERE code = 'WH2';
   IF v_wh2 IS NULL THEN
     INSERT INTO public.warehouses (code, name, role_code, is_active, is_quarantine)
-    VALUES ('WH2', 'Warehouse 2 (Remote)', 'WH2', true, false)
+    VALUES ('WH2', 'Warehouse', 'WH2', true, false)
     RETURNING id INTO v_wh2;
   END IF;
   SELECT id INTO v_uom FROM public.uoms WHERE code = 'EA';

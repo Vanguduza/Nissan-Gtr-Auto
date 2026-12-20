@@ -257,7 +257,7 @@ export function GoodsReceiptPanel() {
     <div className={styles.panel}>
       <h2 className={styles.title}>Goods received (GRN)</h2>
       <p className={styles.lede}>
-        Receive approved POs into Shop Stock or Warehouse 2 (Remote). Supplier invoice attaches as the GRN
+        Receive approved POs into Shop Stock or Warehouse. Supplier invoice attaches as the GRN
         document. Fast path: OEM part number + qty (catalog resolve via{" "}
         <code>resolve_stock_item_by_oem</code> when the OEM string is not already
         on the PO lines). Bridge-First: camera QR → OEM must go through{" "}

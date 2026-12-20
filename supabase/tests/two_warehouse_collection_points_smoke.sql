@@ -1,4 +1,4 @@
--- Smoke test: 2-warehouse topology (Shop Stock [MAIN/WH1] & Warehouse 2 (Remote) [WH2]),
+-- Smoke test: 2-warehouse topology (Shop Stock [MAIN/WH1] & Warehouse [WH2]),
 -- independent per-warehouse stock visibility, authenticated cart collection-point switching,
 -- and guest quote scoping at an explicit collection warehouse.
 \set ON_ERROR_STOP on
@@ -42,16 +42,16 @@ BEGIN
   SELECT id INTO v_wh2
   FROM public.warehouses
   WHERE code = 'WH2'
-    AND name = 'Warehouse 2 (Remote)'
+    AND name = 'Warehouse'
     AND role_code = 'WH2'
     AND is_remote = true
     AND is_active = true
     AND is_quarantine = false;
   IF v_wh2 IS NULL THEN
-    RAISE EXCEPTION 'two-warehouse smoke fail: WH2 must be Warehouse 2 (Remote) (WH2, is_remote=true)';
+    RAISE EXCEPTION 'two-warehouse smoke fail: WH2 must be Warehouse (WH2, is_remote=true)';
   END IF;
 
-  -- 2. Verify public listing returns Shop Stock first, Warehouse 2 (Remote) second, no QUAR.
+  -- 2. Verify public listing returns Shop Stock first, Warehouse second, no QUAR.
   SELECT count(*) INTO v_cnt FROM public.list_public_collection_warehouses();
   IF v_cnt < 2 THEN
     RAISE EXCEPTION 'two-warehouse smoke fail: expected >= 2 collection warehouses, got %', v_cnt;
@@ -70,7 +70,7 @@ BEGIN
   SELECT id INTO STRICT v_uom FROM public.uoms WHERE code = 'EA';
   SELECT id INTO STRICT v_list FROM public.price_lists WHERE code = 'RETAIL' AND is_active AND currency = 'USD';
 
-  -- 3. Seed two independent items: one only in Shop Stock, one only in Warehouse 2 (Remote).
+  -- 3. Seed two independent items: one only in Shop Stock, one only in Warehouse.
   INSERT INTO public.stock_items (oem_part_number, description, base_uom_id)
   VALUES ('TWO-WH-SHOP-001', 'Shop Stock Test Filter', v_uom)
   RETURNING id INTO v_shop_item;
@@ -138,8 +138,8 @@ BEGIN
     jsonb_build_array(jsonb_build_object('id', v_remote_item, 'qty', 1)),
     v_wh2
   );
-  IF v_quote ->> 'pickup_location' <> 'Warehouse 2 (Remote)' THEN
-    RAISE EXCEPTION 'two-warehouse smoke fail: expected Warehouse 2 (Remote), got %', v_quote ->> 'pickup_location';
+  IF v_quote ->> 'pickup_location' <> 'Warehouse' THEN
+    RAISE EXCEPTION 'two-warehouse smoke fail: expected Warehouse, got %', v_quote ->> 'pickup_location';
   END IF;
 
   v_err := NULL;

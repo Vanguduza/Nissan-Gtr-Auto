@@ -381,12 +381,22 @@ export async function resolveMainWarehouseId(
 export async function loadOpenCart(
   client: SupabaseClient,
 ): Promise<StorefrontResult<CartRow | null>> {
+  const own = await loadOwnCustomer(client);
+  if (!own.ok) return own;
+  if (!own.data?.id) {
+    // Signed-in staff/admin without a customer profile must never see another customer's cart.
+    writeStoredCartId(null);
+    return { ok: true, data: null };
+  }
+  const customerId = own.data.id;
+
   const stored = readStoredCartId();
   if (stored) {
     const byId = await client
       .from("pos_carts")
       .select("*")
       .eq("id", stored)
+      .eq("customer_id", customerId)
       .eq("status", "open")
       .eq("channel", "storefront")
       .maybeSingle();
@@ -398,6 +408,7 @@ export async function loadOpenCart(
   const { data, error } = await client
     .from("pos_carts")
     .select("*")
+    .eq("customer_id", customerId)
     .eq("status", "open")
     .eq("channel", "storefront")
     .order("created_at", { ascending: false })
@@ -1570,11 +1581,16 @@ function asStockItemBrief(raw: unknown): StockItemBrief | null {
 export async function loadOwnCustomer(
   client: SupabaseClient,
 ): Promise<StorefrontResult<CustomerRow | null>> {
-  const { data, error } = await client
-    .from("customers")
-    .select("*")
-    .limit(1)
-    .maybeSingle();
+  const session = await requireSession(client);
+  if (!session.ok) return { ok: true, data: null };
+  let query = client.from("customers").select("*");
+  if (
+    session.data.userId &&
+    typeof (query as unknown as { eq?: unknown }).eq === "function"
+  ) {
+    query = query.eq("profile_id", session.data.userId);
+  }
+  const { data, error } = await query.limit(1).maybeSingle();
   if (error) return { ok: false, error: error.message };
   return { ok: true, data: data ?? null };
 }

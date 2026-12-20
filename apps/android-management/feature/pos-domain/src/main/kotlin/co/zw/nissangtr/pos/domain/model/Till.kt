@@ -6,7 +6,7 @@ enum class TillStatus { Open, VariancePending, Closed }
 /** Currency choice when opening a till drawer (`USD`, `ZIG`, or paired `BOTH`). */
 enum class TillCurrencyMode { USD, ZIG, BOTH }
 
-/** Active selling warehouse visible on the POS (`Shop Stock` vs `Warehouse 2 (Remote)`). */
+/** Active selling warehouse visible on the POS (`Shop Stock` vs `Warehouse`). */
 data class PosWarehouse(
     val id: String,
     val code: String,

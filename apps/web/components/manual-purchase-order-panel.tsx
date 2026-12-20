@@ -313,7 +313,7 @@ export function ManualPurchaseOrderPanel() {
             </select>
           </label>
           <label className={styles.field}>
-            Receive into (Shop Stock / Warehouse 2)
+            Receive into (Shop Stock / Warehouse)
             <select
               required
               value={warehouseId}

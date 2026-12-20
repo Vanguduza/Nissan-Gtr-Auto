@@ -132,9 +132,14 @@ public final class LiveStorefrontApi: StorefrontApi {
 
     /// Own `customers.id` via RLS — nil when AuthZ customer context is missing.
     public func currentCustomerId() async throws -> UUID? {
+        guard let userId = currentUserId() else { return nil }
         let customers: [CustomerIdRow] = try await client.selectDecode(
             table: "customers",
-            query: ["select=id", "limit=1"].joined(separator: "&")
+            query: [
+                "select=id",
+                "profile_id=eq.\(userId.uuidString.lowercased())",
+                "limit=1",
+            ].joined(separator: "&")
         )
         return customers.first?.id
     }
@@ -492,11 +497,14 @@ public final class LiveStorefrontApi: StorefrontApi {
     }
 
     public func loadOpenCart() async throws -> CartSummary? {
+        guard let customerId = try await currentCustomerId() else { return nil }
+        let customerFilter = "customer_id=eq.\(customerId.uuidString.lowercased())"
         let carts: [PosCartRow]
         if let enriched: [PosCartRow] = try? await client.selectDecode(
             table: "pos_carts",
             query: [
                 "select=id,currency,fulfillment_mode,exchange_rate_applied,status,warehouse_id,checkout_order_id",
+                customerFilter,
                 "status=eq.open",
                 "channel=eq.storefront",
                 "order=created_at.desc",
@@ -509,6 +517,7 @@ public final class LiveStorefrontApi: StorefrontApi {
                 table: "pos_carts",
                 query: [
                     "select=id,currency,fulfillment_mode,exchange_rate_applied,status",
+                    customerFilter,
                     "status=eq.open",
                     "channel=eq.storefront",
                     "order=created_at.desc",
@@ -1062,11 +1071,7 @@ public final class LiveStorefrontApi: StorefrontApi {
     // MARK: - Reviews
 
     public func listOwnReviews() async throws -> [ProductReview] {
-        let customers: [CustomerIdRow] = try await client.selectDecode(
-            table: "customers",
-            query: ["select=id", "limit=1"].joined(separator: "&")
-        )
-        guard let customerId = customers.first?.id else { return [] }
+        guard let customerId = try await currentCustomerId() else { return [] }
         let rows: [ProductReviewRow] = try await client.selectDecode(
             table: "customer_product_reviews",
             query: [
@@ -1642,10 +1647,12 @@ public final class LiveStorefrontApi: StorefrontApi {
     }
 
     public func loadOwnCustomer() async throws -> CustomerProfile? {
+        guard let userId = currentUserId() else { return nil }
         let rows: [CustomerProfileRow] = try await client.selectDecode(
             table: "customers",
             query: [
                 "select=id,display_name,email,phone_e164,whatsapp_e164,sms_receipts,email_receipts,whatsapp_receipts,marketing_opt_in,last_promotional_message_at",
+                "profile_id=eq.\(userId.uuidString.lowercased())",
                 "limit=1",
             ].joined(separator: "&")
         )

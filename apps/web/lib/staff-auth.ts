@@ -149,7 +149,7 @@ export const STAFF_NAV_TREE: StaffNavEntry[] = [
       },
       {
         href: "/staff/warehouse/transfers",
-        label: "Transfers (Shop ↔ WH2)",
+        label: "Transfers (Shop ↔ Warehouse)",
         roles: ["admin", "warehouse"],
       },
       {
