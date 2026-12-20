@@ -55,7 +55,7 @@ test("storefront product cards and quick-view media use white canvas while noPho
 test("POS part image and CRM product page thumbnail frames use a pure white canvas", () => {
   const posCss = readCss("components/pos/pos.module.css");
   const partImage = ruleBody(posCss, ".partImage");
-  assert.match(partImage, /background:\s*#fff\b/i);
+  assert.match(partImage, /background:\s*var\(--gtr-color-brand-white\)/i);
   assert.doesNotMatch(partImage, /--gtr-color-neutral-canvas/i);
 
   const crmCss = readCss("components/staff-product-pages-panel.module.css");

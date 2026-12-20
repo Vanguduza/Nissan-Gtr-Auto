@@ -1,34 +1,17 @@
 {
   "actor": "agy-tapiwa",
   "branch_at_record": "fix/product-image-white-canvas",
-  "change_id": "6bebaee2492993b07705",
+  "change_id": "f5afc7f6f656c0b3efe0",
   "changed_files": [
-    "apps/android-customer/core/visual/src/main/java/co/zw/nissangtr/customer/visual/ExpressComponents.kt",
-    "apps/android-customer/core/visual/src/main/java/co/zw/nissangtr/customer/visual/PosStyleComponents.kt",
-    "apps/android-customer/core/visual/src/main/java/co/zw/nissangtr/customer/visual/PremiumComponents.kt",
-    "apps/android-customer/feature/catalog/src/main/java/co/zw/nissangtr/customer/catalog/AllModelsScreen.kt",
-    "apps/android-customer/feature/catalog/src/main/java/co/zw/nissangtr/customer/catalog/PremiumCatalogPdp.kt",
-    "apps/ios/GTRCustomer/Features/CatalogScreen.swift",
-    "apps/ios/GTRCustomer/Theme/ShopKit.swift",
-    "apps/web/app/(storefront)/parts/[oem]/pdp.module.css",
-    "apps/web/components/discovery-search.module.css",
     "apps/web/components/pos/pos.module.css",
-    "apps/web/components/product-rail.module.css",
-    "apps/web/components/staff-product-pages-panel.module.css",
-    "apps/web/tests/product-image-canvas.test.ts",
-    "packages/android-ui/src/main/java/co/zw/nissangtr/ui/shop/ShopImages.kt"
+    "apps/web/tests/product-image-canvas.test.ts"
   ],
-  "diff_sha256": "6bebaee2492993b07705d8527911896dd6039c5a9de48d4ffd3337122b5f8308",
+  "diff_sha256": "f5afc7f6f656c0b3efe05a2e93889ada67cf82e451938ce77cdedf857c23ba41",
   "domains": [
-    "customer-android",
-    "delivery-android",
-    "ios",
-    "management-android",
-    "pos-android",
     "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-20T04:11:29.196891+00:00",
+  "recorded_at_utc": "2026-12-20T04:23:06.724529+00:00",
   "schema_version": 2,
-  "source_parent": "89d9c705937b0fac1740230d783a5c2df1d73204"
+  "source_parent": "9f92f3f50056ae9e9fa95e50362fd8567778b8cf"
 }
