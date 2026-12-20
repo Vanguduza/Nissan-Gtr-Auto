@@ -101,7 +101,7 @@ data class DeliveryJobSummary(
     val lineItems: List<DeliveryJobLineItem> = emptyList(),
     /** Customer/invoice reference (e.g. `gtrXXXXXX`) when exposed by the live query. */
     val orderDocumentNumber: String? = null,
-    /** Pickup warehouse name (e.g. `Shop Stock`, `Warehouse 2 (Remote)`) when exposed. */
+    /** Pickup warehouse name (e.g. `Shop Stock`, `Warehouse`) when exposed. */
     val pickupWarehouseName: String? = null,
 )
 

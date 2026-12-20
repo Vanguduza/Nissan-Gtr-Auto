@@ -1,17 +1,16 @@
 {
   "actor": "agy-tapiwa",
-  "branch_at_record": "feat/pdp-review-fitment-and-pos-paynow",
-  "change_id": "b8edf07f8813ac73a8ea",
+  "branch_at_record": "fix/cart-customer-scope-and-warehouse-name",
+  "change_id": "09b96e428cca6e184b2c",
   "changed_files": [
-    "apps/android-management/feature/pos-ui/src/main/java/co/zw/nissangtr/pos/ui/common/PosDialogKit.kt",
-    "apps/android-management/feature/pos-ui/src/main/java/co/zw/nissangtr/pos/ui/sale/PosReservedPayment.kt"
+    "apps/android-customer/feature/cart/src/main/java/co/zw/nissangtr/customer/cart/CartViewModel.kt"
   ],
-  "diff_sha256": "b8edf07f8813ac73a8ea92874455b11c4d9362108f0163833bf94640adf80c7d",
+  "diff_sha256": "09b96e428cca6e184b2c549b8efa7ca69a3cea5b7d18f8afc723eccd34528af5",
   "domains": [
-    "management-android"
+    "customer-android"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-20T06:07:03.416132+00:00",
+  "recorded_at_utc": "2026-12-20T13:22:15.073929+00:00",
   "schema_version": 2,
-  "source_parent": "c3eabd8d4f785bfe020215ade5602136ce4e1c7b"
+  "source_parent": "66055b5fc0382320c520c5f7ba048054fe913058"
 }

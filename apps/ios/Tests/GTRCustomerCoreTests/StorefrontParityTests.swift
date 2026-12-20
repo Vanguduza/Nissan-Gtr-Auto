@@ -51,7 +51,7 @@ final class StorefrontParityTests: XCTestCase {
         XCTAssertEqual(warehouses.count, 2)
         XCTAssertEqual(warehouses[0].name, "Shop Stock")
         XCTAssertFalse(warehouses[0].isRemote)
-        XCTAssertEqual(warehouses[1].name, "Warehouse 2 (Remote)")
+        XCTAssertEqual(warehouses[1].name, "Warehouse")
         XCTAssertTrue(warehouses[1].isRemote)
 
         let cart = try await api.ensureOpenCart(currency: .USD, fulfillmentMode: .immediate, exchangeRate: 1)

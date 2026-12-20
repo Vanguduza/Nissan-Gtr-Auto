@@ -98,6 +98,7 @@ export function GuestCartCheckout(){
   return <div className={styles.page}>
     <h1 className={styles.title}>Cart</h1>
     <p className={styles.lede}>Checkout as a guest, or <Link href="/login?next=/cart">sign in</Link> for your account.</p>
+    {message&&<p role="alert" className={styles.lede}>{message}</p>}
     {lines.length===0?<section className={guest.panel}><p>Your cart is empty.</p><Link href="/shop" className={styles.rowCta}>Browse parts</Link></section>:<>
       <section className={guest.panel} aria-label="Cart items">
         {lines.map(line=>{const item=quote?.lines.find(x=>x.id===line.id);const title=item?.title??"Part";return <div className={guest.line} key={line.id}><div className={guest.info}><strong>{title}</strong>{item&&<p>{money(item.unit_price)} each{item.core_charge>0?" + "+money(item.core_charge)+" core deposit":""}</p>}</div><div className={guest.controls}><button type="button" className={guest.remove} aria-label={`Remove ${title} from cart`} disabled={busy} onClick={()=>change(line.id,0)}><Trash2 size={16} aria-hidden/></button><div className={guest.stepper} role="group" aria-label={`Quantity for ${title}`}><button type="button" className={guest.stepBtn} aria-label={`Decrease quantity for ${title}`} disabled={busy} onClick={()=>change(line.id,Math.max(0,line.qty-1))}><Minus size={15} aria-hidden/></button><span className={guest.qty} aria-live="polite">{line.qty}</span><button type="button" className={guest.stepBtn} aria-label={`Increase quantity for ${title}`} disabled={busy||line.qty>=10||totalUnits>=30} onClick={()=>change(line.id,line.qty+1)}><Plus size={15} aria-hidden/></button></div><strong className={guest.lineTotal}>{item?money(item.line_total):"—"}</strong></div></div>;})}
@@ -115,6 +116,5 @@ export function GuestCartCheckout(){
         <Link href="/shop">Continue shopping</Link>
       </form>
     </>}
-    {message&&<p role="alert" className={styles.lede}>{message}</p>}
   </div>;
 }

@@ -13,17 +13,21 @@ function makeFakeClient(opts: FakeOpts) {
   const client = {
     from(table: string) {
       assert.equal(table, "customers");
-      return {
-        select() {
+      const chain = {
+        eq() {
+          return chain;
+        },
+        limit() {
           return {
-            limit() {
-              return {
-                async maybeSingle() {
-                  return { data: opts.customer ?? null, error: null };
-                },
-              };
+            async maybeSingle() {
+              return { data: opts.customer ?? null, error: null };
             },
           };
+        },
+      };
+      return {
+        select() {
+          return chain;
         },
       };
     },

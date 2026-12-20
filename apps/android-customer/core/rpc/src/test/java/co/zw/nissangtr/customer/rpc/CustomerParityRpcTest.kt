@@ -51,7 +51,7 @@ class CustomerParityRpcTest {
         assertEquals(2, warehouses.size)
         assertEquals("Shop Stock", warehouses[0].name)
         assertEquals(false, warehouses[0].isRemote)
-        assertEquals("Warehouse 2 (Remote)", warehouses[1].name)
+        assertEquals("Warehouse", warehouses[1].name)
         assertEquals(true, warehouses[1].isRemote)
 
         val cart = rpc.ensureOpenCart()

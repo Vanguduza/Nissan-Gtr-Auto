@@ -581,10 +581,10 @@ class FakeRpcClient : RpcClient {
         WarehouseRef(
             id = FAKE_REMOTE_WAREHOUSE_ID,
             code = "WH2",
-            name = "Warehouse 2 (Remote)",
+            name = "Warehouse",
             roleCode = "WH2",
             isRemote = true,
-            collectionPoint = "Warehouse 2 (Remote collection point)",
+            collectionPoint = "Warehouse collection point",
         ),
     )
 

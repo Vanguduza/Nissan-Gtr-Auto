@@ -49,7 +49,7 @@ export const WAREHOUSE_ROLE: Record<
     purpose: "All goods received from suppliers land here first",
   },
   WH2: {
-    label: "Warehouse 2 — Storefloor",
+    label: "Warehouse",
     purpose: "Sales floor / POS pick location",
   },
 };

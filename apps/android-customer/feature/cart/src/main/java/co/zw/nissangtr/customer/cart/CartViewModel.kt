@@ -89,12 +89,30 @@ class CartViewModel(
         _state.update { it.copy(selectedWarehouseId = warehouseId, error = null) }
         if (cart == null || cart.fulfillmentMode != FulfillmentMode.IMMEDIATE) return
         viewModelScope.launch {
+            val checkoutOrderId = cart.checkoutOrderId
+            if (checkoutOrderId != null) {
+                val unlock = runCatching { rpc.cancelCustomerCommerceOrder(checkoutOrderId) }
+                val unlockState = unlock.getOrNull()
+                if (unlock.isFailure) {
+                    _state.update {
+                        it.copy(
+                            selectedWarehouseId = prevWarehouseId,
+                            error = unlock.exceptionOrNull()?.message ?: "Could not cancel reservation before switching collection point.",
+                        )
+                    }
+                    return@launch
+                }
+                if (unlockState == "paid") {
+                    refresh()
+                    return@launch
+                }
+            }
             runCatching { rpc.setCustomerCartWarehouse(cart.id, warehouseId) }
                 .onSuccess { resolvedId ->
                     _state.update { st ->
                         st.copy(
                             selectedWarehouseId = resolvedId,
-                            cart = st.cart?.copy(warehouseId = resolvedId),
+                            cart = st.cart?.copy(warehouseId = resolvedId, checkoutOrderId = null),
                         )
                     }
                 }

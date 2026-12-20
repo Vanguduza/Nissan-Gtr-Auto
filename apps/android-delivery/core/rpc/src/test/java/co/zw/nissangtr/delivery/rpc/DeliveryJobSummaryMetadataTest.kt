@@ -41,8 +41,8 @@ class DeliveryJobSummaryMetadataTest {
         assertEquals("gtr000123", shop.orderDocumentNumber)
         assertEquals("Shop Stock", shop.pickupWarehouseName)
 
-        val remote = baseJob(orderDocumentNumber = "gtr000124", pickupWarehouseName = "Warehouse 2 (Remote)")
+        val remote = baseJob(orderDocumentNumber = "gtr000124", pickupWarehouseName = "Warehouse")
         assertEquals("gtr000124", remote.orderDocumentNumber)
-        assertEquals("Warehouse 2 (Remote)", remote.pickupWarehouseName)
+        assertEquals("Warehouse", remote.pickupWarehouseName)
     }
 }

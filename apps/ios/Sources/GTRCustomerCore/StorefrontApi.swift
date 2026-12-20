@@ -582,9 +582,9 @@ public final class FakeStorefrontApi: StorefrontApi {
             CollectionWarehouse(
                 id: Self.seedRemoteWarehouseId,
                 code: "WH2",
-                name: "Warehouse 2 (Remote)",
+                name: "Warehouse",
                 isRemote: true,
-                collectionPoint: "Warehouse 2 (Remote collection point)"
+                collectionPoint: "Warehouse collection point"
             ),
         ]
     }
