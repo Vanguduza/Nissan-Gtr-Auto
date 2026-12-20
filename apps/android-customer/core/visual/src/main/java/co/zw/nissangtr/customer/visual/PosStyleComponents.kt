@@ -346,7 +346,11 @@ internal fun PosStylePartCard(
             .clickable(onClick = onOpen)
             .padding(10.dp),
     ) {
-        Box(Modifier.fillMaxWidth().height(96.dp).clip(PosControlShape).background(p.canvas), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.fillMaxWidth().height(96.dp).clip(PosControlShape)
+                .background(if (!imageUrl.isNullOrBlank()) Color.White else p.canvas),
+            contentAlignment = Alignment.Center,
+        ) {
             if (imageUrl != null) {
                 co.zw.nissangtr.ui.shop.ShopRemoteImage(
                     url = imageUrl,

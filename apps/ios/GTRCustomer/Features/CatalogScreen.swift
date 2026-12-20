@@ -475,7 +475,7 @@ struct CatalogScreen: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ZStack(alignment: .top) {
                         RoundedRectangle(cornerRadius: 0)
-                            .fill(GTRColors.mist)
+                            .fill(galleryUrls.isEmpty ? GTRColors.mist : Color.white)
                             .frame(height: 320)
                             .overlay {
                                 ShopProductGalleryHero(

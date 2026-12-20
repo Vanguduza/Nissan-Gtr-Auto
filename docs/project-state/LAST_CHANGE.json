@@ -1,30 +1,34 @@
 {
   "actor": "agy-tapiwa",
-  "branch_at_record": "feat/ios-parity",
-  "change_id": "7db6666e37f337fe4e5a",
+  "branch_at_record": "fix/product-image-white-canvas",
+  "change_id": "6bebaee2492993b07705",
   "changed_files": [
-    "apps/ios/GTRCustomer.xcodeproj/project.pbxproj",
-    "apps/ios/GTRCustomer/ContentView.swift",
-    "apps/ios/GTRCustomer/Features/AccountHubScreen.swift",
-    "apps/ios/GTRCustomer/Features/AllModelsScreen.swift",
-    "apps/ios/GTRCustomer/Features/CartScreen.swift",
+    "apps/android-customer/core/visual/src/main/java/co/zw/nissangtr/customer/visual/ExpressComponents.kt",
+    "apps/android-customer/core/visual/src/main/java/co/zw/nissangtr/customer/visual/PosStyleComponents.kt",
+    "apps/android-customer/core/visual/src/main/java/co/zw/nissangtr/customer/visual/PremiumComponents.kt",
+    "apps/android-customer/feature/catalog/src/main/java/co/zw/nissangtr/customer/catalog/AllModelsScreen.kt",
+    "apps/android-customer/feature/catalog/src/main/java/co/zw/nissangtr/customer/catalog/PremiumCatalogPdp.kt",
     "apps/ios/GTRCustomer/Features/CatalogScreen.swift",
-    "apps/ios/GTRCustomer/Features/CategoryPlpScreen.swift",
-    "apps/ios/GTRCustomer/Features/CustomerShellChrome.swift",
-    "apps/ios/GTRCustomer/Features/OrdersScreen.swift",
     "apps/ios/GTRCustomer/Theme/ShopKit.swift",
-    "apps/ios/Sources/GTRCustomerCore/LiveStorefrontApi.swift",
-    "apps/ios/Sources/GTRCustomerCore/StorefrontApi.swift",
-    "apps/ios/Sources/GTRCustomerCore/StorefrontModels.swift",
-    "apps/ios/Sources/GTRCustomerCore/VehicleCatalogModels.swift",
-    "apps/ios/Tests/GTRCustomerCoreTests/StorefrontParityTests.swift"
+    "apps/web/app/(storefront)/parts/[oem]/pdp.module.css",
+    "apps/web/components/discovery-search.module.css",
+    "apps/web/components/pos/pos.module.css",
+    "apps/web/components/product-rail.module.css",
+    "apps/web/components/staff-product-pages-panel.module.css",
+    "apps/web/tests/product-image-canvas.test.ts",
+    "packages/android-ui/src/main/java/co/zw/nissangtr/ui/shop/ShopImages.kt"
   ],
-  "diff_sha256": "7db6666e37f337fe4e5a7e1e350f2aeb815e2e35b0c7c529b765bdcac20a2111",
+  "diff_sha256": "6bebaee2492993b07705d8527911896dd6039c5a9de48d4ffd3337122b5f8308",
   "domains": [
-    "ios"
+    "customer-android",
+    "delivery-android",
+    "ios",
+    "management-android",
+    "pos-android",
+    "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-19T23:27:08.464610+00:00",
+  "recorded_at_utc": "2026-12-20T04:11:29.196891+00:00",
   "schema_version": 2,
-  "source_parent": "c6ece2843798572d3de060367c307fe2027cc233"
+  "source_parent": "89d9c705937b0fac1740230d783a5c2df1d73204"
 }

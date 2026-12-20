@@ -410,7 +410,7 @@ fun ExpressProductCard(
                 .fillMaxWidth()
                 .height(118.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(GtrPremiumColors.SurfaceSoft),
+                .background(if (!imageUrl.isNullOrBlank()) Color.White else GtrPremiumColors.SurfaceSoft),
         ) {
             ShopRemoteImage(
                 url = imageUrl,

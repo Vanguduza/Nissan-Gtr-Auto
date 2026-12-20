@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import co.zw.nissangtr.ui.theme.GtrColors
@@ -59,7 +60,7 @@ fun ShopProductGalleryHero(
             ShopRemoteImage(
                 url = heroUrl,
                 contentDescription = heroLabel,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().background(Color.White),
                 contentScale = ContentScale.Fit,
             )
         } else {
