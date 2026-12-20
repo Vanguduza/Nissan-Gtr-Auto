@@ -35,6 +35,7 @@ export {
   ArrowRight,
   Warehouse,
   Banknote,
+  Camera,
   Truck,
   MapPinned,
   Siren,
@@ -43,6 +44,7 @@ export {
   BarChart3,
   Bell,
   Inbox,
+  Info,
   LayoutDashboard,
   ShieldAlert,
   PackagePlus,
@@ -53,6 +55,7 @@ export {
   Plus,
   Ticket,
   Trash2,
+  Upload,
   X,
   type LucideIcon,
 } from "lucide-react";

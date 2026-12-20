@@ -46,7 +46,15 @@ data class CheckoutSession(
 
 sealed interface CheckoutIntent : PosSaleIntent {
     data class PayManual(val tenders: List<TenderLine>, val cashGiven: Money?, val contacts: ReceiptContacts) : CheckoutIntent
-    data class PayProvider(val provider: DigitalProvider, val msisdn: String?, val method: ProviderMethod?, val contacts: ReceiptContacts) : CheckoutIntent
+    data class PayProvider(
+        val provider: DigitalProvider,
+        val msisdn: String?,
+        val method: ProviderMethod?,
+        val contacts: ReceiptContacts,
+        val paynowFlow: PaynowFlow? = null,
+        val linkChannel: PaynowLinkChannel? = null,
+        val linkRecipient: String? = null,
+    ) : CheckoutIntent
     data class PayOnAccount(val contacts: ReceiptContacts) : CheckoutIntent
     data object CheckNow : CheckoutIntent
     /** Back to the sale: releases the stock and unlocks editing. */
@@ -97,7 +105,16 @@ sealed interface CheckoutEffect : PosSaleEffect {
         val vehicleLabel: String?,
         val operatorName: String?,
     ) : CheckoutEffect
-    data class StartProvider(val session: CheckoutSession, val provider: DigitalProvider, val msisdn: String?, val method: ProviderMethod?, val contacts: ReceiptContacts) : CheckoutEffect
+    data class StartProvider(
+        val session: CheckoutSession,
+        val provider: DigitalProvider,
+        val msisdn: String?,
+        val method: ProviderMethod?,
+        val contacts: ReceiptContacts,
+        val paynowFlow: PaynowFlow? = null,
+        val linkChannel: PaynowLinkChannel? = null,
+        val linkRecipient: String? = null,
+    ) : CheckoutEffect
     /** The provider settled the order: build the receipt from the reserved sale. */
     data class FinishProvider(val orderId: String, val invoiceId: String, val provider: String?, val total: Money,
                               val customerName: String?, val vehicleLabel: String?, val operatorName: String?) : CheckoutEffect
@@ -180,15 +197,35 @@ internal fun reduceCheckoutIntent(state: PosState, intent: CheckoutIntent): Redu
 
         is CheckoutIntent.PayProvider -> {
             val reason = state.providers?.get(intent.provider)
+            val linkInvalid = intent.provider == DigitalProvider.Paynow &&
+                intent.paynowFlow == PaynowFlow.PaymentLink && (
+                intent.linkChannel == null ||
+                    when (intent.linkChannel) {
+                        PaynowLinkChannel.Email -> !intent.linkRecipient.orEmpty().trim().contains("@")
+                        PaynowLinkChannel.WhatsApp, PaynowLinkChannel.Sms -> intent.linkRecipient.orEmpty().count { it.isDigit() } < 9
+                    }
+                )
             when {
                 co == null || state.split != null || co.busy || co.inFlight || co.outcome == TenderOutcome.Unknown -> Reduction(state)
                 !state.online -> offlineRefusal(state, "online_only")
                 reason != null -> fail(state, PosError.BusinessRule("provider_unavailable", reason))
                 intent.provider == DigitalProvider.EcoCash && intent.msisdn.orEmpty().count { it.isDigit() } < 9 -> fail(state, PosError.Input("phone", "msisdn"))
                 intent.provider == DigitalProvider.ContiPay && intent.msisdn.orEmpty().count { it.isDigit() } < 9 -> fail(state, PosError.Input("phone", "msisdn"))
+                linkInvalid -> fail(state, PosError.Input("link_recipient", "invalid"))
                 else -> Reduction(
                     state.withSession { copy(busy = true, outcome = null, message = null) }.copy(feedback = null),
-                    listOf(CheckoutEffect.StartProvider(co, intent.provider, intent.msisdn?.trim(), intent.method, intent.contacts)),
+                    listOf(
+                        CheckoutEffect.StartProvider(
+                            co,
+                            intent.provider,
+                            intent.msisdn?.trim(),
+                            intent.method,
+                            intent.contacts,
+                            intent.paynowFlow,
+                            intent.linkChannel,
+                            intent.linkRecipient?.trim(),
+                        ),
+                    ),
                 )
             }
         }
@@ -272,7 +309,18 @@ internal fun reduceCheckoutEvent(state: PosState, event: CheckoutEvent): Reducti
 
     is CheckoutEvent.ProviderStarted -> Reduction(
         state.withSession {
-            copy(busy = false, attempt = ProviderAttempt(event.provider, event.start.intentId, event.start.checkoutUrl, event.atMs), outcome = null, message = event.start.message)
+            copy(
+                busy = false,
+                attempt = ProviderAttempt(
+                    event.provider,
+                    event.start.intentId,
+                    event.start.checkoutUrl,
+                    event.atMs,
+                    event.start.paynowFlow,
+                ),
+                outcome = null,
+                message = event.start.message,
+            )
         },
         listOfNotNull(state.checkout?.let { CheckoutEffect.Watch(it.orderId) }),
     )

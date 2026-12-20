@@ -128,8 +128,13 @@ fun PayIntentScreen(
                         singleLine=true,enabled=!state.busy)
                 }
                 state.paynowCheckoutUrl?.let { url -> item {
-                    PremiumPrimaryButton(text="Open secure Paynow checkout", onClick={uriHandler.openUri(url)},
-                        enabled=!state.busy, modifier=Modifier.fillMaxWidth())
+                    ShopPaynowButton(
+                        label = "Open secure Paynow checkout",
+                        onClick = { uriHandler.openUri(url) },
+                        enabled = !state.busy,
+                        busy = state.busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 } }
             }
 

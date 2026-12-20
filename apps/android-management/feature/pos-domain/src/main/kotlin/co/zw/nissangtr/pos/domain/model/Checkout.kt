@@ -3,6 +3,12 @@ package co.zw.nissangtr.pos.domain.model
 /** Digital providers: the customer pays on their phone; the provider's webhook settles the order. */
 enum class DigitalProvider(val rpcValue: String) { EcoCash("ecocash"), Paynow("paynow"), ContiPay("contipay") }
 
+/** How a POS Paynow payment is handed to the customer. */
+enum class PaynowFlow(val rpcValue: String) { LocalCheckout("local_checkout"), PaymentLink("payment_link") }
+
+/** Preferred delivery channel when sending a Paynow payment link. */
+enum class PaynowLinkChannel(val rpcValue: String) { WhatsApp("whatsapp"), Sms("sms"), Email("email") }
+
 /** Paynow (`paynow_method`) and ContiPay (`contipay_method`) payment methods. */
 enum class ProviderMethod(val rpcValue: String, val paynow: Boolean, val contipay: Boolean) {
     EcoCash("ecocash", true, true),
@@ -43,10 +49,21 @@ data class PaymentStatus(
     val inFlight: Boolean get() = state == "payment_processing"
 }
 
-data class ProviderStart(val intentId: String, val checkoutUrl: String?, val message: String?)
+data class ProviderStart(
+    val intentId: String,
+    val checkoutUrl: String?,
+    val message: String?,
+    val paynowFlow: PaynowFlow? = null,
+)
 
 /** A digital attempt in flight, timed from when it was started (clock comes from the store). */
-data class ProviderAttempt(val provider: DigitalProvider, val intentId: String, val checkoutUrl: String?, val startedAtMs: Long)
+data class ProviderAttempt(
+    val provider: DigitalProvider,
+    val intentId: String,
+    val checkoutUrl: String?,
+    val startedAtMs: Long,
+    val paynowFlow: PaynowFlow? = null,
+)
 
 /** `list_pos_payment_recovery` row. */
 data class RecoveryItem(

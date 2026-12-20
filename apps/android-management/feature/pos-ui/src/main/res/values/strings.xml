@@ -433,6 +433,19 @@
 
     <!-- Reserve-first checkout, recovery and pickup (Blueprint §10.5–10.7) -->
     <string name="pos_tender_paynow">Paynow</string>
+    <string name="pos_paynow_choose_flow">Paynow checkout option</string>
+    <string name="pos_paynow_local_checkout">Local checkout</string>
+    <string name="pos_paynow_payment_link">Payment link</string>
+    <string name="pos_paynow_local_hint">Opens Paynow on this device so the customer can enter their own payment details as a guest.</string>
+    <string name="pos_paynow_channel_whatsapp">WhatsApp</string>
+    <string name="pos_paynow_channel_sms">SMS / Text</string>
+    <string name="pos_paynow_channel_email">Email</string>
+    <string name="pos_paynow_recipient_email">Customer email address</string>
+    <string name="pos_paynow_recipient_whatsapp">Customer WhatsApp number</string>
+    <string name="pos_paynow_recipient_sms">Customer mobile number (SMS)</string>
+    <string name="pos_paynow_cta_local">Paynow · %1$s</string>
+    <string name="pos_paynow_cta_link">Send Paynow link · %1$s</string>
+    <string name="pos_paynow_open_checkout">Open Paynow checkout</string>
     <string name="pos_tender_contipay">ContiPay</string>
     <string name="pos_tender_account">On account</string>
     <string name="pos_co_reserving">Holding stock for this sale…</string>

@@ -1,5 +1,6 @@
 package co.zw.nissangtr.pos.ui.common
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,6 +39,10 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import co.zw.nissangtr.pos.design.tokens.PosTokens
+import co.zw.nissangtr.pos.ui.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -221,6 +226,42 @@ fun PosPrimaryButton(label: String, enabled: Boolean, onClick: () -> Unit, modif
             PosIcon(icon, tint = palette.textOnBrand, size = 18.dp)
             Spacer(Modifier.width(8.dp))
         }
+        PosText(label, PosTheme.type.labelAction.copy(fontWeight = FontWeight.Bold), palette.textOnBrand, maxLines = 1)
+    }
+}
+
+/** Primary action button displaying the official Paynow Zimbabwe badge on a white frame. */
+@Composable
+fun PosPaynowButton(label: String, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val palette = PosTheme.palette
+    Row(
+        modifier
+            .height(52.dp)
+            .alpha(if (enabled) 1f else 0.45f)
+            .posNeuRaisedSmall(cornerRadius = 14.dp)
+            .clip(PosTheme.shape.md)
+            .background(palette.brandRed)
+            .posFocusRing(PosTheme.shape.md)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .clip(PosTheme.shape.sm)
+                .background(PosTokens.ColorTokens.Brand_white)
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(R.drawable.paynow_badge),
+                contentDescription = null,
+                modifier = Modifier.height(22.dp),
+                contentScale = ContentScale.Fit,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
         PosText(label, PosTheme.type.labelAction.copy(fontWeight = FontWeight.Bold), palette.textOnBrand, maxLines = 1)
     }
 }

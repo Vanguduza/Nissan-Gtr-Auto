@@ -443,8 +443,16 @@ class PosStoreTest {
             return PosResult.Ok(co.zw.nissangtr.pos.domain.gateway.CheckoutResult("inv-9", "INV-9"))
         }
         override suspend fun providerAvailability() = PosResult.Ok(co.zw.nissangtr.pos.domain.model.DigitalProvider.entries.associateWith { null as String? })
-        override suspend fun startProvider(orderId: String, provider: co.zw.nissangtr.pos.domain.model.DigitalProvider, msisdn: String?, method: co.zw.nissangtr.pos.domain.model.ProviderMethod?) =
-            PosResult.Ok(co.zw.nissangtr.pos.domain.model.ProviderStart("i1", null, null)).also { state = "payment_processing" }
+        override suspend fun startProvider(
+            orderId: String,
+            provider: co.zw.nissangtr.pos.domain.model.DigitalProvider,
+            msisdn: String?,
+            method: co.zw.nissangtr.pos.domain.model.ProviderMethod?,
+            paynowFlow: co.zw.nissangtr.pos.domain.model.PaynowFlow?,
+            linkChannel: co.zw.nissangtr.pos.domain.model.PaynowLinkChannel?,
+            linkRecipient: String?,
+        ) =
+            PosResult.Ok(co.zw.nissangtr.pos.domain.model.ProviderStart("i1", null, null, paynowFlow)).also { state = "payment_processing" }
         override suspend fun cancel(orderId: String, reason: String): PosResult<Unit> { cancelled += orderId; return PosResult.Ok(Unit) }
         override suspend fun onAccount(cartId: String, contacts: co.zw.nissangtr.pos.domain.model.ReceiptContacts) =
             PosResult.Ok(co.zw.nissangtr.pos.domain.gateway.CheckoutResult("inv-a", "INV-A"))

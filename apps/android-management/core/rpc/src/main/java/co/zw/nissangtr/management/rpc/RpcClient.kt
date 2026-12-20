@@ -841,7 +841,16 @@ interface RpcClient {
     /** Null when the provider can be offered, else why not (a provider without keys answers 503). */
     suspend fun posProviderAvailability(provider: String): String? = "Not available"
 
-    suspend fun startPosProviderPayment(orderId: String, provider: String, msisdn: String?, method: String?, returnUrl: String): PosProviderStart =
+    suspend fun startPosProviderPayment(
+        orderId: String,
+        provider: String,
+        msisdn: String?,
+        method: String?,
+        returnUrl: String,
+        paynowFlow: String? = null,
+        linkChannel: String? = null,
+        linkRecipient: String? = null,
+    ): PosProviderStart =
         throw UnsupportedOperationException("provider payments need the live backend")
 
     suspend fun cancelPosCommerceCheckout(orderId: String, reason: String) {

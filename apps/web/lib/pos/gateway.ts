@@ -52,6 +52,8 @@ import type {
   DigitalProvider,
   ManualTenderLine,
   PaymentStatus,
+  PaynowFlow,
+  PaynowLinkChannel,
   PaynowMethod,
   PickupOrder,
   ProviderAvailability,
@@ -143,6 +145,9 @@ export interface PosGateway {
     params: {
       msisdn?: string;
       method?: PaynowMethod | ContipayMethod;
+      paynowFlow?: PaynowFlow;
+      linkChannel?: PaynowLinkChannel;
+      linkRecipient?: string;
       returnUrl?: string;
       email?: string;
       name?: string;

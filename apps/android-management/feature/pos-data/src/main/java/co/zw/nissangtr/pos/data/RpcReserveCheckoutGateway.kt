@@ -56,9 +56,31 @@ class RpcReserveCheckoutGateway(
         }
     }
 
-    override suspend fun startProvider(orderId: String, provider: DigitalProvider, msisdn: String?, method: ProviderMethod?) = call {
-        val r = rpc.startPosProviderPayment(orderId, provider.rpcValue, msisdn, method?.rpcValue, "$returnUrl?order=$orderId")
-        ProviderStart(r.intentId, r.checkoutUrl, r.message)
+    override suspend fun startProvider(
+        orderId: String,
+        provider: DigitalProvider,
+        msisdn: String?,
+        method: ProviderMethod?,
+        paynowFlow: PaynowFlow?,
+        linkChannel: PaynowLinkChannel?,
+        linkRecipient: String?,
+    ) = call {
+        val targetReturn = if (provider == DigitalProvider.Paynow) {
+            "$returnUrl?order=$orderId&source=pos"
+        } else {
+            "$returnUrl?order=$orderId"
+        }
+        val r = rpc.startPosProviderPayment(
+            orderId,
+            provider.rpcValue,
+            msisdn,
+            method?.rpcValue,
+            targetReturn,
+            paynowFlow?.rpcValue,
+            linkChannel?.rpcValue,
+            linkRecipient,
+        )
+        ProviderStart(r.intentId, r.checkoutUrl, r.message, paynowFlow)
     }
 
     override suspend fun cancel(orderId: String, reason: String) = call { rpc.cancelPosCommerceCheckout(orderId, reason) }

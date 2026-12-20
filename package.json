@@ -42,5 +42,6 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^16",
     "tsx": "^4.23.15"
-  }
+  },
+  "workspaces": ["packages/*", "apps/*"]
 }

@@ -1,13 +1,14 @@
 "use client";
 
-import { Banknote, Building2, Car, CircleAlert, CreditCard, KeyRound, Layers, Lock, PackageCheck, Plus, Printer, RefreshCw, ScanLine, ShieldCheck, Smartphone, Trash2, X } from "lucide-react";
+import { Banknote, Building2, Car, CircleAlert, Copy, CreditCard, ExternalLink, KeyRound, Layers, Lock, Mail, MessageCircle, PackageCheck, Plus, Printer, RefreshCw, ScanLine, Send, ShieldCheck, Smartphone, Trash2, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { PaynowButton } from "@/components/paynow-button";
 import { formatMoney, roundMoney } from "@/lib/pos/money";
 import { owedText, type Owed } from "@/lib/money-owed";
 import { THERMAL_COLUMNS, thermalLines } from "@gtr/shared";
 import { webReceiptRows } from "@/lib/pos/receipt";
-import type { ContipayMethod, DigitalProvider, ManagerProof, ManualTender, ManualTenderLine, PaynowMethod, ReasonCode, ReceiptDocument } from "@/lib/pos/types";
+import type { ContipayMethod, DigitalProvider, ManagerProof, ManualTender, ManualTenderLine, PaynowFlow, PaynowLinkChannel, ReasonCode, ReceiptDocument } from "@/lib/pos/types";
 import { reasonActionFor, type PosStore } from "@/lib/pos/use-pos";
 import styles from "./pos.module.css";
 import { SplitPanel } from "./SplitPayment";
@@ -352,12 +353,6 @@ const MANUAL_TENDERS: Array<{ id: ManualTender; label: string }> = [
 
 type PayMode = "manual" | DigitalProvider | "account" | "parts" | "terminal";
 
-const PAYNOW_METHODS: Array<{ id: PaynowMethod; label: string }> = [
-  { id: "ecocash", label: "EcoCash" },
-  { id: "onemoney", label: "OneMoney" },
-  { id: "innbucks", label: "InnBucks" },
-  { id: "visa", label: "Visa / Mastercard" },
-];
 const CONTIPAY_METHODS: Array<{ id: ContipayMethod; label: string }> = [
   { id: "ecocash", label: "EcoCash" },
   { id: "visa", label: "Visa / Mastercard" },
@@ -414,6 +409,10 @@ export function PaymentDialog({
   const [whatsapp, setWhatsapp] = useState("");
   const [msisdn, setMsisdn] = useState("");
   const [method, setMethod] = useState<string>("ecocash");
+  const [paynowFlow, setPaynowFlow] = useState<PaynowFlow>("local_checkout");
+  const [linkChannel, setLinkChannel] = useState<PaynowLinkChannel>("whatsapp");
+  const [linkRecipient, setLinkRecipient] = useState("");
+  const [linkCopied, setLinkCopied] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const registered = Boolean(pos.cart?.customerId) && pos.cart?.customerName !== "POS Walk-in";
   const [suspension, setSuspension] = useState<{ reason: string; owed: Owed } | null>(null);
@@ -534,7 +533,12 @@ export function PaymentDialog({
     // Card machines answer to the paired counter tablet, which signs their results; a browser cannot.
     { id: "terminal", label: "Card machine", icon: <CreditCard size={16} aria-hidden />, reason: "Use the counter tablet paired with the card machine." },
     { id: "ecocash", label: "EcoCash", icon: <Smartphone size={16} aria-hidden />, reason: providerReason("ecocash") },
-    { id: "paynow", label: "Paynow", icon: <Smartphone size={16} aria-hidden />, reason: providerReason("paynow") },
+    { id: "paynow", label: "Paynow", icon: (
+      <span className={styles.paynowMiniBadge} aria-hidden="true">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/payments/paynow-badge.png" alt="" width={36} height={20} />
+      </span>
+    ), reason: providerReason("paynow") },
     { id: "contipay", label: "ContiPay", icon: <Smartphone size={16} aria-hidden />, reason: providerReason("contipay") },
     { id: "account", label: "On account", icon: <Building2 size={16} aria-hidden />, reason: !registered
         ? "Choose a registered customer with credit first."
@@ -602,13 +606,55 @@ export function PaymentDialog({
       ) : null}
 
       {co && inFlight && co.attempt ? (
-        <div className={styles.dueRow} role="status" style={{ flexDirection: "column", alignItems: "flex-start", gap: 6 }}>
+        <div className={styles.dueRow} role="status" style={{ flexDirection: "column", alignItems: "flex-start", gap: 8 }}>
           <strong>
             Waiting for {co.attempt.provider === "ecocash" ? "the customer to approve on their phone" : "the customer to pay"} ·{" "}
             {Math.floor((now - co.attempt.startedAt) / 1000)} s
           </strong>
           {co.message ? <span className={styles.muted}>{co.message}</span> : null}
-          {co.attempt.checkoutUrl ? (
+          {co.attempt.provider === "paynow" && co.attempt.checkoutUrl ? (() => {
+            const url = co.attempt.checkoutUrl;
+            const delivery = co.attempt.linkDelivery;
+            const shareText = `Complete your Nissan GTR Auto payment of ${formatMoney(due, currency)} securely via Paynow: ${url}`;
+            const cleanDigits = delivery ? delivery.recipient.replace(/\D/g, "") : "";
+            const manualHref = delivery && delivery.status !== "sent"
+              ? delivery.channel === "whatsapp"
+                ? `https://wa.me/${cleanDigits}?text=${encodeURIComponent(shareText)}`
+                : delivery.channel === "sms"
+                  ? `sms:${encodeURIComponent(delivery.recipient)}?body=${encodeURIComponent(shareText)}`
+                  : `mailto:${encodeURIComponent(delivery.recipient)}?subject=${encodeURIComponent("Nissan GTR Auto — Paynow payment link")}&body=${encodeURIComponent(shareText)}`
+              : null;
+            const manualLabel = delivery?.channel === "whatsapp"
+              ? "Open WhatsApp"
+              : delivery?.channel === "sms"
+                ? "Open SMS"
+                : "Open Email";
+            return (
+              <div className={styles.paynowActionRow}>
+                <PaynowButton
+                  label="Open Paynow checkout"
+                  onClick={() => window.open(url, "_blank", "noopener,noreferrer")}
+                />
+                <button
+                  type="button"
+                  className={`${styles.softButton} ${styles.inlineButton}`}
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(url).then(() => {
+                      setLinkCopied(true);
+                      window.setTimeout(() => setLinkCopied(false), 2000);
+                    });
+                  }}
+                >
+                  <Copy size={14} aria-hidden /> {linkCopied ? "Copied" : "Copy payment link"}
+                </button>
+                {manualHref ? (
+                  <a href={manualHref} target="_blank" rel="noopener noreferrer" className={`${styles.softButton} ${styles.inlineButton}`}>
+                    <ExternalLink size={14} aria-hidden /> {manualLabel}
+                  </a>
+                ) : null}
+              </div>
+            );
+          })() : co.attempt.checkoutUrl ? (
             <span className={styles.muted}>
               Payment page for the customer:{" "}
               <a href={co.attempt.checkoutUrl} target="_blank" rel="noreferrer">
@@ -665,13 +711,112 @@ export function PaymentDialog({
         </>
       ) : null}
 
-      {choosing && (mode === "ecocash" || mode === "paynow" || mode === "contipay") ? (
+      {choosing && mode === "paynow" ? (() => {
+        const effectiveRecipient = linkRecipient.trim();
+        const selectChannel = (ch: PaynowLinkChannel) => {
+          setLinkChannel(ch);
+          if (!effectiveRecipient) {
+            setLinkRecipient(ch === "email" ? email.trim() : (whatsapp.trim() || msisdn.trim()));
+          }
+        };
+        return (
+          <div className={styles.paynowFlowWrap}>
+            <div className={styles.paynowFlowGrid} role="radiogroup" aria-label="Paynow checkout option">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={paynowFlow === "local_checkout"}
+                className={`${styles.tenderCard} ${paynowFlow === "local_checkout" ? styles.tenderCardActive : ""}`}
+                onClick={() => setPaynowFlow("local_checkout")}
+              >
+                <span className={styles.listTitle}>
+                  <ExternalLink size={16} aria-hidden /> Local checkout
+                </span>
+                <span className={styles.muted}>Open secure Paynow portal on this device — guest checkout</span>
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={paynowFlow === "payment_link"}
+                className={`${styles.tenderCard} ${paynowFlow === "payment_link" ? styles.tenderCardActive : ""}`}
+                onClick={() => {
+                  setPaynowFlow("payment_link");
+                  if (!linkRecipient.trim()) {
+                    setLinkRecipient(linkChannel === "email" ? email.trim() : (whatsapp.trim() || msisdn.trim()));
+                  }
+                }}
+              >
+                <span className={styles.listTitle}>
+                  <Send size={16} aria-hidden /> Payment link
+                </span>
+                <span className={styles.muted}>Send Paynow link via WhatsApp, SMS or email</span>
+              </button>
+            </div>
+            {paynowFlow === "local_checkout" ? (
+              <p className={styles.muted}>
+                Opens Paynow on this device so the customer can enter their own payment details as a guest.
+              </p>
+            ) : (
+              <div className={styles.paynowLinkSection}>
+                <div className={styles.paynowChannelRow} role="radiogroup" aria-label="Preferred delivery channel">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={linkChannel === "whatsapp"}
+                    className={`${styles.tenderCard} ${linkChannel === "whatsapp" ? styles.tenderCardActive : ""}`}
+                    onClick={() => selectChannel("whatsapp")}
+                  >
+                    <span className={styles.listTitle}><MessageCircle size={15} aria-hidden /> WhatsApp</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={linkChannel === "sms"}
+                    className={`${styles.tenderCard} ${linkChannel === "sms" ? styles.tenderCardActive : ""}`}
+                    onClick={() => selectChannel("sms")}
+                  >
+                    <span className={styles.listTitle}><Smartphone size={15} aria-hidden /> SMS / Text</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={linkChannel === "email"}
+                    className={`${styles.tenderCard} ${linkChannel === "email" ? styles.tenderCardActive : ""}`}
+                    onClick={() => selectChannel("email")}
+                  >
+                    <span className={styles.listTitle}><Mail size={15} aria-hidden /> Email</span>
+                  </button>
+                </div>
+                <label className={styles.field}>
+                  <span className={styles.fieldLabel}>
+                    {linkChannel === "email"
+                      ? "Customer email address"
+                      : linkChannel === "whatsapp"
+                        ? "Customer WhatsApp number"
+                        : "Customer mobile number (SMS)"}
+                  </span>
+                  <input
+                    className={styles.input}
+                    type={linkChannel === "email" ? "email" : "tel"}
+                    inputMode={linkChannel === "email" ? "email" : "tel"}
+                    placeholder={linkChannel === "email" ? "customer@example.com" : "+26377…"}
+                    value={linkRecipient}
+                    onChange={(e) => setLinkRecipient(e.target.value)}
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+        );
+      })() : null}
+
+      {choosing && (mode === "ecocash" || mode === "contipay") ? (
         <div className={styles.formGrid}>
           {mode !== "ecocash" ? (
             <label className={styles.field}>
               <span className={styles.fieldLabel}>Method</span>
               <select className={styles.input} value={method} onChange={(e) => setMethod(e.target.value)}>
-                {(mode === "paynow" ? PAYNOW_METHODS : CONTIPAY_METHODS).map((m) => (
+                {CONTIPAY_METHODS.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.label}
                   </option>
@@ -680,7 +825,7 @@ export function PaymentDialog({
             </label>
           ) : null}
           <label className={styles.field}>
-            <span className={styles.fieldLabel}>{mode === "ecocash" ? "Customer EcoCash number" : mode === "contipay" ? "Customer phone" : "Customer phone (optional)"}</span>
+            <span className={styles.fieldLabel}>{mode === "ecocash" ? "Customer EcoCash number" : "Customer phone"}</span>
             <input className={styles.input} value={msisdn} onChange={(e) => setMsisdn(e.target.value)} placeholder="0771 234 567" inputMode="tel" />
           </label>
         </div>
@@ -733,13 +878,65 @@ export function PaymentDialog({
             {!co?.outcome || co.outcome === "error" ? "Take payment" : "Retry payment"} · {formatMoney(due, currency)}
           </button>
         ) : null}
-        {choosing && (mode === "ecocash" || mode === "paynow" || mode === "contipay") ? (
+        {choosing && mode === "paynow" ? (() => {
+          const trimmedRecipient = linkRecipient.trim();
+          const digits = trimmedRecipient.replace(/\D/g, "");
+          const linkRecipientValid = linkChannel === "email"
+            ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedRecipient)
+            : /^(07\d{8}|2637\d{8}|[1-9]\d{7,14})$/.test(digits);
+          const handleLocalPaynow = async () => {
+            const portal = window.open("about:blank", "_blank");
+            if (portal && !portal.closed) {
+              try {
+                portal.document.title = "Opening Paynow…";
+                portal.document.body.textContent = "Opening secure Paynow checkout…";
+              } catch { /* ignore cross-origin restrictions */ }
+            }
+            const started = await pos.payProvider("paynow", { method: "visa", paynowFlow: "local_checkout" }, contacts);
+            if (started?.checkoutUrl) {
+              if (portal && !portal.closed) {
+                try {
+                  portal.opener = null;
+                  portal.location.replace(started.checkoutUrl);
+                } catch {
+                  portal.close();
+                }
+              }
+            } else if (portal && !portal.closed) {
+              portal.close();
+            }
+          };
+          const handlePaynowLink = async () => {
+            await pos.payProvider("paynow", {
+              method: "visa",
+              paynowFlow: "payment_link",
+              linkChannel,
+              linkRecipient: trimmedRecipient,
+            }, contacts);
+          };
+          return paynowFlow === "local_checkout" ? (
+            <PaynowButton
+              label={`Paynow · ${formatMoney(due, currency)}`}
+              busy={pos.busy}
+              disabled={pos.busy}
+              onClick={() => void handleLocalPaynow()}
+            />
+          ) : (
+            <PaynowButton
+              label={`Send Paynow link · ${formatMoney(due, currency)}`}
+              busy={pos.busy}
+              disabled={pos.busy || !linkRecipientValid}
+              onClick={() => void handlePaynowLink()}
+            />
+          );
+        })() : null}
+        {choosing && (mode === "ecocash" || mode === "contipay") ? (
           <button
             type="button"
             className={styles.primaryButton}
-            disabled={pos.busy || ((mode === "ecocash" || mode === "contipay") && !msisdn.trim())}
+            disabled={pos.busy || !msisdn.trim()}
             onClick={() =>
-              void pos.payProvider(mode, { msisdn: msisdn.trim() || undefined, method: mode === "ecocash" ? undefined : (method as PaynowMethod | ContipayMethod) }, contacts)
+              void pos.payProvider(mode, { msisdn: msisdn.trim() || undefined, method: mode === "ecocash" ? undefined : (method as ContipayMethod) }, contacts)
             }
           >
             {mode === "ecocash" ? "Send PIN request" : "Create payment page"} · {formatMoney(due, currency)}

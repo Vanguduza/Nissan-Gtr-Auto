@@ -7,6 +7,9 @@ import co.zw.nissangtr.pos.domain.model.CurrencyCode
 import co.zw.nissangtr.pos.domain.model.DigitalProvider
 import co.zw.nissangtr.pos.domain.model.Money
 import co.zw.nissangtr.pos.domain.model.PaymentStatus
+import co.zw.nissangtr.pos.domain.model.PaynowFlow
+import co.zw.nissangtr.pos.domain.model.PaynowLinkChannel
+import co.zw.nissangtr.pos.domain.model.ProviderMethod
 import co.zw.nissangtr.pos.domain.model.ProviderStart
 import co.zw.nissangtr.pos.domain.model.ReceiptContacts
 import co.zw.nissangtr.pos.domain.model.Tender
@@ -112,6 +115,55 @@ class PosCheckoutTest {
         assertEquals(PosError.BusinessRule("provider_unavailable", "not_configured"), (r.state.feedback as PosFeedback.Failure).error)
         val eco = reduce(s, CheckoutIntent.PayProvider(DigitalProvider.EcoCash, "0771234567", null, none))
         assertTrue(eco.effects.single() is CheckoutEffect.StartProvider)
+    }
+
+    @Test
+    fun `paynow local checkout and payment link flows validate cleanly`() {
+        val s = reduce(reserved(), CheckoutEvent.ProvidersLoaded(mapOf(DigitalProvider.Paynow to null))).state
+        val local = reduce(
+            s,
+            CheckoutIntent.PayProvider(
+                DigitalProvider.Paynow,
+                null,
+                ProviderMethod.Visa,
+                none,
+                paynowFlow = PaynowFlow.LocalCheckout,
+            ),
+        )
+        val localEffect = local.effects.single() as CheckoutEffect.StartProvider
+        assertEquals(PaynowFlow.LocalCheckout, localEffect.paynowFlow)
+
+        val badLink = reduce(
+            s,
+            CheckoutIntent.PayProvider(
+                DigitalProvider.Paynow,
+                null,
+                ProviderMethod.Visa,
+                none,
+                paynowFlow = PaynowFlow.PaymentLink,
+                linkChannel = PaynowLinkChannel.Email,
+                linkRecipient = "not-an-email",
+            ),
+        )
+        assertTrue(badLink.effects.isEmpty())
+        assertTrue(badLink.state.feedback is PosFeedback.Failure)
+
+        val goodLink = reduce(
+            s,
+            CheckoutIntent.PayProvider(
+                DigitalProvider.Paynow,
+                null,
+                ProviderMethod.Visa,
+                none,
+                paynowFlow = PaynowFlow.PaymentLink,
+                linkChannel = PaynowLinkChannel.WhatsApp,
+                linkRecipient = "+263771234567",
+            ),
+        )
+        val linkEffect = goodLink.effects.single() as CheckoutEffect.StartProvider
+        assertEquals(PaynowFlow.PaymentLink, linkEffect.paynowFlow)
+        assertEquals(PaynowLinkChannel.WhatsApp, linkEffect.linkChannel)
+        assertEquals("+263771234567", linkEffect.linkRecipient)
     }
 
     @Test

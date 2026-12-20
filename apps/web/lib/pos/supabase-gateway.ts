@@ -1168,20 +1168,28 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
       const body: Record<string, unknown> = { pos_commerce_order_id: orderId, channel: "pos", metadata: { source: "web_pos" } };
       if (provider === "ecocash") body.payer_msisdn = params.msisdn;
       else {
-        body.method = params.method;
-        body.return_url = provider === "paynow" ? `https://nissangtrauto.co.zw/checkout/return?order=${encodeURIComponent(orderId)}` : params.returnUrl;
+        body.method = provider === "paynow" ? (params.method ?? "visa") : params.method;
+        body.return_url = provider === "paynow" ? `https://www.nissangtrauto.co.zw/checkout/return?order=${encodeURIComponent(orderId)}&source=pos` : params.returnUrl;
         body.cancel_url = params.returnUrl;
-        if (params.msisdn) {
+        const isPaynowGuestHosted = provider === "paynow" && (params.paynowFlow === "local_checkout" || params.paynowFlow === "payment_link");
+        if (params.msisdn && !isPaynowGuestHosted) {
           body.phone = params.msisdn;
           body.authphone = params.msisdn;
         }
         if (provider === "paynow") {
-          const email = params.email?.trim();
-          const name = params.name?.trim();
-          const phone = params.msisdn?.trim();
-          if (email) body.authemail = email;
-          if (name) body.authname = name;
-          if (phone) body.authphone = phone;
+          if (params.paynowFlow) body.paynow_flow = params.paynowFlow;
+          if (params.paynowFlow === "payment_link") {
+            body.link_channel = params.linkChannel;
+            body.link_recipient = params.linkRecipient?.trim();
+          }
+          if (!isPaynowGuestHosted) {
+            const email = params.email?.trim();
+            const name = params.name?.trim();
+            const phone = params.msisdn?.trim();
+            if (email) body.authemail = email;
+            if (name) body.authname = name;
+            if (phone) body.authphone = phone;
+          }
           if (params.settlement) {
             body.settlement_currency = params.settlement.currency;
             body.settlement_amount = roundMoney(params.settlement.amount);
@@ -1198,12 +1206,32 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
         if (!payload?.intent_id) return { ok: false, error: operatorMessage(String(payload?.error ?? error.message), "The payment request was not sent.") };
       }
       if (!payload || typeof payload.intent_id !== "string") return { ok: false, error: "The payment request was not sent." };
+      const rawDelivery = payload.link_delivery as Record<string, unknown> | null | undefined;
+      const linkDelivery =
+        rawDelivery &&
+        (rawDelivery.channel === "whatsapp" || rawDelivery.channel === "sms" || rawDelivery.channel === "email") &&
+        typeof rawDelivery.recipient === "string" &&
+        (rawDelivery.status === "sent" || rawDelivery.status === "provider_unconfigured" || rawDelivery.status === "failed") &&
+        typeof rawDelivery.message === "string"
+          ? {
+            channel: rawDelivery.channel,
+            recipient: rawDelivery.recipient,
+            status: rawDelivery.status,
+            message: rawDelivery.message,
+          }
+          : null;
+      const paynowFlow =
+        payload.paynow_flow === "local_checkout" || payload.paynow_flow === "payment_link"
+          ? payload.paynow_flow
+          : params.paynowFlow ?? null;
       return {
         ok: true,
         data: {
           intentId: payload.intent_id,
           checkoutUrl: typeof payload.checkout_url === "string" ? payload.checkout_url : null,
           message: typeof payload.message === "string" ? payload.message : typeof payload.error === "string" ? payload.error : null,
+          paynowFlow,
+          linkDelivery,
         },
       };
     },

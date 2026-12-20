@@ -2414,7 +2414,16 @@ class FakeRpcClient : RpcClient {
     override suspend fun posProviderAvailability(provider: String): String? =
         if (provider == "contipay") "Not set up for this shop yet." else null
 
-    override suspend fun startPosProviderPayment(orderId: String, provider: String, msisdn: String?, method: String?, returnUrl: String): PosProviderStart {
+    override suspend fun startPosProviderPayment(
+        orderId: String,
+        provider: String,
+        msisdn: String?,
+        method: String?,
+        returnUrl: String,
+        paynowFlow: String?,
+        linkChannel: String?,
+        linkRecipient: String?,
+    ): PosProviderStart {
         val o = fakeOrders[orderId] ?: error("commerce order not found")
         check(provider != "contipay") { "CONTIPAY_API_KEY / CONTIPAY_MERCHANT_ID required" }
         val digits = msisdn.orEmpty().filter { it.isDigit() }

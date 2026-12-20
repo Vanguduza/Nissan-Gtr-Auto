@@ -1,6 +1,7 @@
 package co.zw.nissangtr.pos.ui.sale
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +31,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -40,9 +45,12 @@ import co.zw.nissangtr.pos.design.theme.PosTheme
 import co.zw.nissangtr.pos.design.icons.Smartphone
 import co.zw.nissangtr.pos.design.icons.Trash2
 import co.zw.nissangtr.pos.design.icons.PosIcons
+import co.zw.nissangtr.pos.design.tokens.PosTokens
 import co.zw.nissangtr.pos.domain.model.DigitalProvider
 import co.zw.nissangtr.pos.domain.model.Money
 import co.zw.nissangtr.pos.domain.model.PaymentStatus
+import co.zw.nissangtr.pos.domain.model.PaynowFlow
+import co.zw.nissangtr.pos.domain.model.PaynowLinkChannel
 import co.zw.nissangtr.pos.domain.model.ProviderMethod
 import co.zw.nissangtr.pos.domain.model.ReceiptContacts
 import co.zw.nissangtr.pos.domain.model.Tender
@@ -60,6 +68,7 @@ import co.zw.nissangtr.pos.ui.R
 import co.zw.nissangtr.pos.ui.common.PosField
 import co.zw.nissangtr.pos.ui.common.PosModal
 import co.zw.nissangtr.pos.ui.common.PosPanel
+import co.zw.nissangtr.pos.ui.common.PosPaynowButton
 import co.zw.nissangtr.pos.ui.common.PosPrimaryButton
 import co.zw.nissangtr.pos.ui.common.PosRowEnd
 import co.zw.nissangtr.pos.ui.common.PosSegmented
@@ -115,9 +124,13 @@ fun ReservedPaymentDialog(state: PosState, dispatch: (PosIntent) -> Unit) {
     var cashGiven by rememberSaveable { mutableStateOf("") }
     var phone by rememberSaveable { mutableStateOf(state.customer?.phoneE164 ?: state.customer?.whatsappE164 ?: "") }
     var providerMethod by rememberSaveable { mutableStateOf(ProviderMethod.EcoCash) }
+    var paynowFlow by rememberSaveable { mutableStateOf(PaynowFlow.LocalCheckout) }
+    var linkChannel by rememberSaveable { mutableStateOf(PaynowLinkChannel.WhatsApp) }
+    var linkRecipient by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf(state.customer?.email.orEmpty()) }
     var whatsapp by rememberSaveable { mutableStateOf(state.customer?.whatsappE164.orEmpty()) }
     val contacts = ReceiptContacts(email.ifBlank { null }, whatsapp.ifBlank { null })
+    val uriHandler = LocalUriHandler.current
 
     val outcome = co?.outcome
     val split = state.split
@@ -159,11 +172,18 @@ fun ReservedPaymentDialog(state: PosState, dispatch: (PosIntent) -> Unit) {
                 PosRowEnd { TerminalCheckButton(state, terminalAttempt, dispatch) }
             }
             co.attempt?.takeIf { co.inFlight }?.let { attempt ->
+                if (attempt.provider == DigitalProvider.Paynow && attempt.paynowFlow == PaynowFlow.LocalCheckout && !attempt.checkoutUrl.isNullOrBlank()) {
+                    LaunchedEffect(attempt.intentId, attempt.checkoutUrl) {
+                        runCatching { uriHandler.openUri(attempt.checkoutUrl) }
+                    }
+                }
                 Spacer(Modifier.height(12.dp))
                 ProviderWaiting(
+                    provider = attempt.provider,
                     providerLabel = providerLabel(attempt.provider),
                     checkoutUrl = attempt.checkoutUrl,
                     message = co.message,
+                    onOpenPaynow = { url -> runCatching { uriHandler.openUri(url) } },
                     onCheck = { dispatch(CheckoutIntent.CheckNow) },
                 )
             }
@@ -201,17 +221,69 @@ fun ReservedPaymentDialog(state: PosState, dispatch: (PosIntent) -> Unit) {
         reason = cards.first { it.first == method }.third
         when (method) {
             Method.Manual -> ManualTenders(manual, total, cashGiven, { cashGiven = it }, enabled = !locked)
-            Method.EcoCash, Method.Paynow, Method.ContiPay -> {
+            Method.Paynow -> {
+                PosText(stringResource(R.string.pos_paynow_choose_flow), type.labelMeta, palette.textMuted)
+                Spacer(Modifier.height(6.dp))
+                PosSegmented(
+                    options = PaynowFlow.entries,
+                    selected = paynowFlow,
+                    label = {
+                        stringResource(
+                            if (it == PaynowFlow.LocalCheckout) R.string.pos_paynow_local_checkout else R.string.pos_paynow_payment_link,
+                        )
+                    },
+                    onSelect = { next ->
+                        paynowFlow = next
+                        if (next == PaynowFlow.PaymentLink && linkRecipient.isBlank()) {
+                            linkRecipient = if (linkChannel == PaynowLinkChannel.Email) email else whatsapp.ifBlank { phone }
+                        }
+                    },
+                )
+                Spacer(Modifier.height(8.dp))
+                if (paynowFlow == PaynowFlow.LocalCheckout) {
+                    PosText(stringResource(R.string.pos_paynow_local_hint), type.bodySecondary, palette.textSecondary)
+                } else {
+                    PosSegmented(
+                        options = PaynowLinkChannel.entries,
+                        selected = linkChannel,
+                        label = {
+                            when (it) {
+                                PaynowLinkChannel.WhatsApp -> stringResource(R.string.pos_paynow_channel_whatsapp)
+                                PaynowLinkChannel.Sms -> stringResource(R.string.pos_paynow_channel_sms)
+                                PaynowLinkChannel.Email -> stringResource(R.string.pos_paynow_channel_email)
+                            }
+                        },
+                        onSelect = { next ->
+                            linkChannel = next
+                            if (linkRecipient.isBlank()) {
+                                linkRecipient = if (next == PaynowLinkChannel.Email) email else whatsapp.ifBlank { phone }
+                            }
+                        },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    PosField(
+                        label = when (linkChannel) {
+                            PaynowLinkChannel.Email -> stringResource(R.string.pos_paynow_recipient_email)
+                            PaynowLinkChannel.WhatsApp -> stringResource(R.string.pos_paynow_recipient_whatsapp)
+                            PaynowLinkChannel.Sms -> stringResource(R.string.pos_paynow_recipient_sms)
+                        },
+                        value = linkRecipient,
+                        onValueChange = { linkRecipient = it },
+                        placeholder = if (linkChannel == PaynowLinkChannel.Email) "customer@example.com" else "+26377…",
+                        keyboard = if (linkChannel == PaynowLinkChannel.Email) KeyboardType.Email else KeyboardType.Phone,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            Method.EcoCash, Method.ContiPay -> {
                 val provider = method.provider!!
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
-                    if (provider != DigitalProvider.Paynow || providerMethod != ProviderMethod.Visa) {
-                        PosField(stringResource(R.string.pos_co_provider_phone), phone, { phone = it }, placeholder = "+26377…", keyboard = KeyboardType.Phone, modifier = Modifier.weight(1f))
-                    }
+                    PosField(stringResource(R.string.pos_co_provider_phone), phone, { phone = it }, placeholder = "+26377…", keyboard = KeyboardType.Phone, modifier = Modifier.weight(1f))
                 }
                 if (provider != DigitalProvider.EcoCash) {
                     Spacer(Modifier.height(8.dp))
                     PosText(stringResource(R.string.pos_co_provider_method), type.labelMeta, palette.textMuted)
-                    val options = ProviderMethod.entries.filter { if (provider == DigitalProvider.Paynow) it.paynow else it.contipay }
+                    val options = ProviderMethod.entries.filter { it.contipay }
                     PosSegmented(
                         options = options,
                         selected = providerMethod.takeIf { it in options } ?: options.first(),
@@ -268,7 +340,35 @@ fun ReservedPaymentDialog(state: PosState, dispatch: (PosIntent) -> Unit) {
                         )
                     },
                 )
-                Method.EcoCash, Method.Paynow, Method.ContiPay -> PosPrimaryButton(
+                Method.Paynow -> {
+                    val trimmedRecipient = linkRecipient.trim()
+                    val linkReady = paynowFlow == PaynowFlow.LocalCheckout || when (linkChannel) {
+                        PaynowLinkChannel.Email -> trimmedRecipient.contains("@")
+                        PaynowLinkChannel.WhatsApp, PaynowLinkChannel.Sms -> trimmedRecipient.count { it.isDigit() } >= 9
+                    }
+                    PosPaynowButton(
+                        label = if (paynowFlow == PaynowFlow.LocalCheckout) {
+                            stringResource(R.string.pos_paynow_cta_local, formatMoney(total))
+                        } else {
+                            stringResource(R.string.pos_paynow_cta_link, formatMoney(total))
+                        },
+                        enabled = !locked && reason == null && linkReady,
+                        onClick = {
+                            dispatch(
+                                CheckoutIntent.PayProvider(
+                                    provider = DigitalProvider.Paynow,
+                                    msisdn = null,
+                                    method = ProviderMethod.Visa,
+                                    contacts = contacts,
+                                    paynowFlow = paynowFlow,
+                                    linkChannel = if (paynowFlow == PaynowFlow.PaymentLink) linkChannel else null,
+                                    linkRecipient = if (paynowFlow == PaynowFlow.PaymentLink) trimmedRecipient else null,
+                                ),
+                            )
+                        },
+                    )
+                }
+                Method.EcoCash, Method.ContiPay -> PosPrimaryButton(
                     label = stringResource(R.string.pos_co_send_request),
                     icon = PosIcons.Smartphone,
                     enabled = !locked && reason == null,
@@ -340,7 +440,25 @@ private fun TenderCards(cards: List<Triple<Method, String, String?>>, selected: 
                                 .padding(10.dp),
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            PosText(label, PosTheme.type.labelAction.copy(fontWeight = FontWeight.SemiBold), if (reason == null) palette.textPrimary else palette.textMuted, maxLines = 1)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (m == Method.Paynow) {
+                                    Box(
+                                        Modifier
+                                            .clip(PosTheme.shape.sm)
+                                            .background(PosTokens.ColorTokens.Brand_white)
+                                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Image(
+                                            painter = painterResource(R.drawable.paynow_badge),
+                                            contentDescription = null,
+                                            modifier = Modifier.height(18.dp),
+                                            contentScale = ContentScale.Fit,
+                                        )
+                                    }
+                                }
+                                PosText(label, PosTheme.type.labelAction.copy(fontWeight = FontWeight.SemiBold), if (reason == null) palette.textPrimary else palette.textMuted, maxLines = 1)
+                            }
                             reason?.let { PosText(it, PosTheme.type.labelMeta, palette.textMuted, maxLines = 2) }
                         }
                     }
@@ -457,7 +575,14 @@ private fun OutcomeBanner(outcome: TenderOutcome?, message: String?, status: Pay
 
 /** The customer approves on their phone; a hosted page is offered as a QR they scan. */
 @Composable
-private fun ProviderWaiting(providerLabel: String, checkoutUrl: String?, message: String?, onCheck: () -> Unit) {
+private fun ProviderWaiting(
+    provider: DigitalProvider,
+    providerLabel: String,
+    checkoutUrl: String?,
+    message: String?,
+    onOpenPaynow: (String) -> Unit,
+    onCheck: () -> Unit,
+) {
     val palette = PosTheme.palette
     Row(
         Modifier.fillMaxWidth().clip(PosTheme.shape.sm).background(palette.canvas).padding(14.dp),
@@ -472,6 +597,13 @@ private fun ProviderWaiting(providerLabel: String, checkoutUrl: String?, message
             PosText(stringResource(R.string.pos_co_waiting, providerLabel), PosTheme.type.bodyPrimary.copy(fontWeight = FontWeight.SemiBold), palette.textPrimary)
             if (checkoutUrl != null) PosText(stringResource(R.string.pos_co_scan_to_pay), PosTheme.type.bodySecondary, palette.textSecondary)
             message?.takeIf { it != "no_answer" && it != "captured_unfinished" }?.let { PosText(it, PosTheme.type.bodySecondary, palette.textMuted) }
+            if (provider == DigitalProvider.Paynow && !checkoutUrl.isNullOrBlank()) {
+                PosPaynowButton(
+                    label = stringResource(R.string.pos_paynow_open_checkout),
+                    enabled = true,
+                    onClick = { onOpenPaynow(checkoutUrl) },
+                )
+            }
             SoftButton(stringResource(R.string.pos_co_check_now), null, enabled = true, onClick = onCheck, modifier = Modifier.widthIn(max = 180.dp))
         }
     }
