@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { formatMoney, roundMoney } from "@/lib/pos/money";
 import type { ManagerProof, RefundFeePolicy, SplitLeg, SplitRefund, SplitSession, SplitTender } from "@/lib/pos/types";
 import type { PosStore } from "@/lib/pos/use-pos";
+import { PaynowButton } from "@/components/paynow-button";
 import { PaymentLetters } from "./PaymentLetters";
 import styles from "./pos.module.css";
 
@@ -165,10 +166,22 @@ export function SplitPanel({ pos, onCancelled }: { pos: PosStore; onCancelled: (
       {paynowLeg ? <div className={styles.statusBanner}>
         <strong>Paynow part · {formatMoney(paynowLeg.amount,currency)}</strong>
         <p>Do not record another tender until this part is confirmed or definitively cancelled.</p>
-        <button type="button" className={styles.primaryButton} disabled={pos.busy} onClick={async()=>{
-          const url=await pos.startSplitPaynow(paynowLeg.id);if(url)setPaynowLink({legId:paynowLeg.id,url});
-        }}>{paynowLeg.status==="planned"?"Create Paynow checkout":"Recover Paynow checkout"}</button>
-        {paynowLink?.legId===paynowLeg.id ? <a href={paynowLink.url} target="_blank" rel="noopener noreferrer" className={styles.softButton}>Open secure Paynow checkout</a>:null}
+        <div className={styles.paynowActionRow}>
+          <PaynowButton
+            label={paynowLeg.status==="planned"?"Paynow checkout":"Recover Paynow checkout"}
+            busy={pos.busy}
+            disabled={pos.busy}
+            onClick={async()=>{
+              const url=await pos.startSplitPaynow(paynowLeg.id);if(url)setPaynowLink({legId:paynowLeg.id,url});
+            }}
+          />
+          {paynowLink?.legId===paynowLeg.id ? (
+            <PaynowButton
+              label="Open secure Paynow checkout"
+              onClick={()=>window.open(paynowLink.url,"_blank","noopener,noreferrer")}
+            />
+          ):null}
+        </div>
       </div>:null}
       {open && !paynowLeg && session.availableToAllocate > 0 && !reducing && !cancelling ? (
         <>

@@ -159,8 +159,22 @@ export type PaymentStatus = {
   paymentException: string | null;
   exceptions: PaymentException[];
 };
+export type PaynowFlow = "local_checkout" | "payment_link";
+export type PaynowLinkChannel = "whatsapp" | "sms" | "email";
+export type PaynowLinkDelivery = {
+  channel: PaynowLinkChannel;
+  recipient: string;
+  status: "sent" | "provider_unconfigured" | "failed";
+  message: string;
+};
 /** A started provider attempt; [checkoutUrl] is the hosted page the customer opens (Paynow / ContiPay). */
-export type ProviderStart = { intentId: string; checkoutUrl: string | null; message: string | null };
+export type ProviderStart = {
+  intentId: string;
+  checkoutUrl: string | null;
+  message: string | null;
+  paynowFlow?: PaynowFlow | null;
+  linkDelivery?: PaynowLinkDelivery | null;
+};
 /** Why a digital provider cannot be offered right now; null when it can. */
 export type ProviderAvailability = Record<DigitalProvider, string | null>;
 /** `list_pos_payment_recovery` row: a checkout whose money is not settled cleanly. */

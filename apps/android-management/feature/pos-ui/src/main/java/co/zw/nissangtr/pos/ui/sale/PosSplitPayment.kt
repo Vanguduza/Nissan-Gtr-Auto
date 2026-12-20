@@ -197,9 +197,9 @@ internal fun SplitPanel(state: PosState, session: SplitSession, dispatch: (PosIn
         LaunchedEffect(paynowLeg.id,paynowLeg.status) {
             while(paynowLeg.status!="planned") {delay(3000);dispatch(SplitIntent.RefreshPaynow)}
         }
-        PosPrimaryButton(label="Create or recover Paynow checkout",enabled=!state.splitBusy,onClick={dispatch(SplitIntent.OpenPaynow(paynowLeg.id))},modifier=Modifier.fillMaxWidth())
+        co.zw.nissangtr.pos.ui.common.PosPaynowButton(label="Paynow checkout",enabled=!state.splitBusy,onClick={dispatch(SplitIntent.OpenPaynow(paynowLeg.id))},modifier=Modifier.fillMaxWidth())
         if(state.splitPaynowLegId==paynowLeg.id) state.splitPaynowUrl?.let { url ->
-            PosPrimaryButton(label="Open secure Paynow checkout",enabled=!state.splitBusy,onClick={uriHandler.openUri(url)},modifier=Modifier.fillMaxWidth())
+            co.zw.nissangtr.pos.ui.common.PosPaynowButton(label="Open secure Paynow checkout",enabled=!state.splitBusy,onClick={uriHandler.openUri(url)},modifier=Modifier.fillMaxWidth())
         }
         PosText("Wait for Paynow confirmation before taking another part.",type.bodySecondary,palette.textMuted)
         return

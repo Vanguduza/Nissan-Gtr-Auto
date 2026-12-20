@@ -644,7 +644,17 @@ class PosStore(
                 }
             }
             is CheckoutEffect.StartProvider -> launch {
-                when (val res = r.startProvider(effect.session.orderId, effect.provider, effect.msisdn, effect.method)) {
+                when (
+                    val res = r.startProvider(
+                        effect.session.orderId,
+                        effect.provider,
+                        effect.msisdn,
+                        effect.method,
+                        effect.paynowFlow,
+                        effect.linkChannel,
+                        effect.linkRecipient,
+                    )
+                ) {
                     is PosResult.Ok -> apply(CheckoutEvent.ProviderStarted(effect.provider, res.value, nowMs()))
                     is PosResult.Err -> apply(CheckoutEvent.ProviderFailed(res.error))
                 }

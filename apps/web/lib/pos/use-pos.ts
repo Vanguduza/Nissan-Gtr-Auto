@@ -35,9 +35,13 @@ import type {
   DigitalProvider,
   ManualTenderLine,
   PaymentStatus,
+  PaynowFlow,
+  PaynowLinkChannel,
+  PaynowLinkDelivery,
   PaynowMethod,
   PickupOrder,
   ProviderAvailability,
+  ProviderStart,
   RecoveryItem,
   TenderOutcome,
   BadgeAction,
@@ -87,7 +91,14 @@ export type CheckoutSession = {
   orderId: string;
   cartId: string;
   status: PaymentStatus;
-  attempt: { provider: DigitalProvider; intentId: string; checkoutUrl: string | null; startedAt: number } | null;
+  attempt: {
+    provider: DigitalProvider;
+    intentId: string;
+    checkoutUrl: string | null;
+    startedAt: number;
+    paynowFlow?: PaynowFlow | null;
+    linkDelivery?: PaynowLinkDelivery | null;
+  } | null;
   outcome: TenderOutcome | null;
   message: string | null;
 };
@@ -1145,27 +1156,51 @@ export function usePos(gateway: PosGateway, userId: string | null = null) {
 
   /** Start a digital payment; the order is watched until the provider settles or fails it. */
   const payProvider = useCallback(
-    async (provider: DigitalProvider, params: { msisdn?: string; method?: PaynowMethod | ContipayMethod }, contacts: ReceiptContacts) => {
+    async (
+      provider: DigitalProvider,
+      params: {
+        msisdn?: string;
+        method?: PaynowMethod | ContipayMethod;
+        paynowFlow?: PaynowFlow;
+        linkChannel?: PaynowLinkChannel;
+        linkRecipient?: string;
+      },
+      contacts: ReceiptContacts,
+    ): Promise<ProviderStart | null> => {
       const co = checkoutRef.current;
       const keys = checkoutKeys.current;
-      if (!co || !keys || !guardOnline()) return;
+      if (!co || !keys || !guardOnline()) return null;
       setBusy(true);
       try {
-        if (!report(await gateway.prepareCheckout(co.cartId, keys.requestId, contacts))) return;
+        if (!report(await gateway.prepareCheckout(co.cartId, keys.requestId, contacts))) return null;
         const returnUrl = `${window.location.origin}/staff/pos`;
         const customerName = cartRef.current?.customerName;
+        const isPaynowGuestHosted = provider === "paynow" && (params.paynowFlow === "local_checkout" || params.paynowFlow === "payment_link");
         const res = await gateway.startProvider(co.orderId, provider, {
           ...params,
-          msisdn: params.msisdn ?? contacts.phoneE164 ?? contacts.whatsappE164 ?? undefined,
-          email: contacts.email ?? undefined,
-          name: customerName && customerName !== "POS Walk-in" ? customerName : undefined,
+          msisdn: isPaynowGuestHosted ? undefined : (params.msisdn ?? contacts.phoneE164 ?? contacts.whatsappE164 ?? undefined),
+          email: isPaynowGuestHosted ? undefined : (contacts.email ?? undefined),
+          name: isPaynowGuestHosted ? undefined : (customerName && customerName !== "POS Walk-in" ? customerName : undefined),
           returnUrl,
         });
         if (!res.ok) {
           setCheckout({ ...co, outcome: "error", message: res.error });
-          return;
+          return null;
         }
-        setCheckout({ ...co, attempt: { provider, intentId: res.data.intentId, checkoutUrl: res.data.checkoutUrl, startedAt: Date.now() }, outcome: null, message: res.data.message });
+        setCheckout({
+          ...co,
+          attempt: {
+            provider,
+            intentId: res.data.intentId,
+            checkoutUrl: res.data.checkoutUrl,
+            startedAt: Date.now(),
+            paynowFlow: res.data.paynowFlow ?? params.paynowFlow ?? null,
+            linkDelivery: res.data.linkDelivery ?? null,
+          },
+          outcome: null,
+          message: res.data.message,
+        });
+        return res.data;
       } finally {
         setBusy(false);
       }

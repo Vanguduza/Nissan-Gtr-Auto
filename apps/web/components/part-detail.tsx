@@ -5,7 +5,7 @@ import {StorefrontProductContent} from "./storefront-product-content";
 import {StorefrontGrowthRails} from "./storefront-growth-rails";
 import {PriceWatchForm} from "./customer-service-alerts";
 import { useRouter } from "next/navigation";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ProductPhotoGallery } from "@/components/product-photo-gallery";
 import { ProductRail } from "@/components/product-rail";
 import { recordProductView,relatedRetailProducts } from "@/lib/storefront-discovery";
@@ -16,7 +16,22 @@ import { PriceDual } from "@/components/price-dual";
 import { StockBadge } from "@/components/stock-badge";
 import { ChatEntryLink } from "@/components/chat-entry-link";
 import { WhatsAppCta } from "@/components/whatsapp-cta";
-import { Heart, Images, Star, iconSizeMd, iconStroke } from "@/components/icons";
+import {
+  Camera,
+  Heart,
+  Images,
+  Info,
+  Star,
+  Upload,
+  X,
+  iconSizeMd,
+  iconStroke,
+} from "@/components/icons";
+import {
+  CUSTOMER_SELECTED_VEHICLE_KEY,
+  loadCustomerVehicle,
+} from "@/lib/customer-vehicle-session";
+import type { SelectedFitmentVehicle } from "@/lib/vehicle-catalog";
 import {
   loadCatalogProduct,
   partHref,
@@ -83,6 +98,24 @@ function primaryVehicleFit(
   return { label, fits };
 }
 
+function selectedVehicleFit(
+  v: SelectedFitmentVehicle,
+  fitments: CatalogFitmentLine[],
+): VehicleFit {
+  const label = [v.make, v.model, v.generation, v.engine]
+    .filter(Boolean)
+    .join(" · ");
+  const chassis = norm(v.generation);
+  if (!chassis || fitments.length === 0) return { label, fits: null };
+  const engine = norm(v.engine);
+  const fits = fitments.some(
+    (f) =>
+      norm(f.chassis_code) === chassis &&
+      (!engine || !f.engine_code || norm(f.engine_code) === engine),
+  );
+  return { label, fits };
+}
+
 /** `ref` is the stock item id (customer links) or a legacy part-number URL. */
 export function PartDetail({ oem: ref }: { oem: string }) {
   const router = useRouter();
@@ -99,10 +132,108 @@ export function PartDetail({ oem: ref }: { oem: string }) {
   const [reviewBody, setReviewBody] = useState("");
   const [reviewBusy, setReviewBusy] = useState(false);
   const [reviewPhoto, setReviewPhoto] = useState<File | null>(null);
+  const [photoInfoOpen, setPhotoInfoOpen] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraDialogRef = useRef<HTMLDialogElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [photoUrls, setPhotoUrls] = useState<string[]>([]);
   const [related,setRelated]=useState<CatalogListItem[]>([]);
-  const [vehicleFit, setVehicleFit] = useState<VehicleFit>(null);
+  const [garageFit, setGarageFit] = useState<VehicleFit>(null);
+  const [selectedVehicle, setSelectedVehicle] =
+    useState<SelectedFitmentVehicle | null>(null);
+
+  const stopCamera = useCallback(() => {
+    const stream = streamRef.current;
+    if (stream) {
+      for (const track of stream.getTracks()) track.stop();
+      streamRef.current = null;
+    }
+    if (videoRef.current) videoRef.current.srcObject = null;
+    setCameraOpen(false);
+    setCameraError(null);
+    if (cameraDialogRef.current?.open) cameraDialogRef.current.close();
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      const stream = streamRef.current;
+      if (stream) {
+        for (const track of stream.getTracks()) track.stop();
+        streamRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const syncSelected = () => setSelectedVehicle(loadCustomerVehicle());
+    syncSelected();
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === CUSTOMER_SELECTED_VEHICLE_KEY) syncSelected();
+    };
+    window.addEventListener("gtr:selected-vehicle", syncSelected);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("gtr:selected-vehicle", syncSelected);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
+
+  const clearReviewPhoto = useCallback(() => {
+    setReviewPhoto(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    if (cameraInputRef.current) cameraInputRef.current.value = "";
+  }, []);
+
+  const openReviewCamera = useCallback(async () => {
+    setCameraError(null);
+    const coarsePointer =
+      typeof window !== "undefined" &&
+      Boolean(window.matchMedia?.("(pointer: coarse)").matches);
+    if (coarsePointer || !navigator.mediaDevices?.getUserMedia) {
+      cameraInputRef.current?.click();
+      return;
+    }
+    setCameraOpen(true);
+    cameraDialogRef.current?.showModal();
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 960 } },
+        audio: false,
+      });
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+      }
+    } catch {
+      setCameraError("Camera unavailable or permission denied. Use Upload photo instead.");
+    }
+  }, []);
+
+  const captureReviewPhoto = useCallback(async () => {
+    const video = videoRef.current;
+    if (!video || video.videoWidth === 0) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0);
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", 0.92),
+    );
+    if (!blob) return;
+    const captured = new File([blob], `review-photo-${Date.now()}.jpg`, {
+      type: "image/jpeg",
+    });
+    setReviewPhoto(captured);
+    stopCamera();
+  }, [stopCamera]);
 
   useEffect(() => {
     let cancelled = false;
@@ -111,7 +242,7 @@ export function PartDetail({ oem: ref }: { oem: string }) {
       setStatus({ kind: "loading" });
       setActionMsg(null);
       setPhotoUrls([]);
-      setVehicleFit(null);
+      setGarageFit(null);
       setRelated([]);
       const client = createWebClient();
       if (!client) {
@@ -162,7 +293,7 @@ export function PartDetail({ oem: ref }: { oem: string }) {
       if (stats.ok) setReviewStats(stats.data);
       if (photos.ok) setPhotoUrls(photos.data);
       if (garage.ok) {
-        setVehicleFit(primaryVehicleFit(garage.data, result.data.fitments));
+        setGarageFit(primaryVehicleFit(garage.data, result.data.fitments));
       }
     }
 
@@ -260,13 +391,13 @@ export function PartDetail({ oem: ref }: { oem: string }) {
           `Review submitted, but photo upload failed: ${photo.error}`,
         );
         setReviewBody("");
-        setReviewPhoto(null);
+        clearReviewPhoto();
         return;
       }
     }
     setReviewBusy(false);
     setReviewBody("");
-    setReviewPhoto(null);
+    clearReviewPhoto();
     setActionMsg("Review submitted — pending moderation.");
     const stats = await getProductReviewStats(client, { oem: productOem });
     if (stats.ok) setReviewStats(stats.data);
@@ -339,6 +470,10 @@ export function PartDetail({ oem: ref }: { oem: string }) {
     reviewStats && reviewStats.review_count > 0
       ? Number(reviewStats.avg_rating)
       : null;
+
+  const activeFit: VehicleFit = selectedVehicle
+    ? selectedVehicleFit(selectedVehicle, p.fitments)
+    : garageFit;
 
   return (
     <article className={styles.wrap}>
@@ -427,25 +562,25 @@ export function PartDetail({ oem: ref }: { oem: string }) {
             <strong>USD {p.coreCharge.toFixed(2)}</strong> (separate cart line)
           </p>
         ) : null}
-        <div className={vehicleFit?.fits===true?styles.verifiedFit:styles.fitment}>
-          {vehicleFit == null ? (
+        <div className={activeFit?.fits===true?styles.verifiedFit:styles.fitment}>
+          {activeFit == null ? (
             <p className={styles.muted}>
               <Link href="/vehicle">Select your vehicle</Link> to check
               fitment before you buy.
             </p>
-          ) : vehicleFit.fits === true ? (
+          ) : activeFit.fits === true ? (
             <p>
-              Fits your <strong>{vehicleFit.label}</strong>
+              Fits your <strong>{activeFit.label}</strong>
             </p>
-          ) : vehicleFit.fits === false ? (
+          ) : activeFit.fits === false ? (
             <p>
-              Not listed for your <strong>{vehicleFit.label}</strong> — ask the
+              Not listed for your <strong>{activeFit.label}</strong> — ask the
               counter to confirm.
             </p>
           ) : (
             <p className={styles.muted}>
               Ask the counter to confirm fitment for your{" "}
-              <strong>{vehicleFit.label}</strong>.
+              <strong>{activeFit.label}</strong>.
             </p>
           )}
         </div>
@@ -557,23 +692,95 @@ export function PartDetail({ oem: ref }: { oem: string }) {
                 Submit
               </button>
             </div>
-            <label className={styles.muted} style={{ display: "block", marginTop: "0.5rem" }}>
-              Photo (optional, jpeg/png/webp · file upload — not camera capture)
+            <div className={styles.reviewPhotoRow}>
               <input
+                ref={fileInputRef}
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
                 disabled={reviewBusy}
+                hidden
                 onChange={(e) =>
                   setReviewPhoto(e.target.files?.[0] ?? null)
                 }
-                style={{ display: "block", marginTop: "0.25rem" }}
               />
-            </label>
+              <input
+                ref={cameraInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                capture="environment"
+                disabled={reviewBusy}
+                hidden
+                onChange={(e) =>
+                  setReviewPhoto(e.target.files?.[0] ?? null)
+                }
+              />
+              <button
+                type="button"
+                className={styles.wish}
+                disabled={reviewBusy}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload size={15} aria-hidden /> Upload photo
+              </button>
+              <button
+                type="button"
+                className={styles.wish}
+                disabled={reviewBusy}
+                onClick={() => void openReviewCamera()}
+              >
+                <Camera size={15} aria-hidden /> Take photo
+              </button>
+              <button
+                type="button"
+                className={styles.infoIconBtn}
+                aria-label="Allowed photo formats"
+                aria-expanded={photoInfoOpen}
+                title="Allowed formats: JPEG, PNG, or WebP"
+                onClick={() => setPhotoInfoOpen((v) => !v)}
+              >
+                <Info size={16} aria-hidden />
+              </button>
+            </div>
+            {photoInfoOpen ? (
+              <p className={styles.photoFormatPopover} role="note">
+                Allowed formats: JPEG, PNG, or WebP (optional).
+              </p>
+            ) : null}
+            {reviewPhoto ? (
+              <div className={styles.reviewPhotoChosen}>
+                <span>{reviewPhoto.name}</span>
+                <button
+                  type="button"
+                  className={styles.descToggle}
+                  disabled={reviewBusy}
+                  onClick={clearReviewPhoto}
+                >
+                  <X size={14} aria-hidden /> Remove
+                </button>
+              </div>
+            ) : null}
+            <dialog
+              ref={cameraDialogRef}
+              className={styles.cameraDialog}
+              aria-label="Camera capture"
+              onClose={() => stopCamera()}
+            >
+              <video ref={videoRef} playsInline muted className={styles.cameraVideo} />
+              {cameraError ? (
+                <p className={styles.muted} role="alert">{cameraError}</p>
+              ) : null}
+              <div className={styles.cameraActions}>
+                <button type="button" className={styles.wish} onClick={stopCamera}>
+                  Cancel
+                </button>
+                {cameraOpen && !cameraError ? (
+                  <button type="button" className={styles.add} onClick={() => void captureReviewPhoto()}>
+                    Capture
+                  </button>
+                ) : null}
+              </div>
+            </dialog>
           </form> : <p className={styles.muted}><Link href={signInHref}>Sign in to write a review</Link></p>}
-          <p className={styles.muted}>
-            Or manage all reviews from{" "}
-            <Link href="/account/reviews">My Account</Link>.
-          </p>
         </section>
         <section className={styles.block}>
           <h2>Fulfillment</h2>

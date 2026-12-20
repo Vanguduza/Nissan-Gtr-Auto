@@ -32,6 +32,211 @@ import {
   type MobileTransport,
   sendMobileExpress,
 } from "../_shared/paynow_express_transport.ts";
+import { getSmsGatewayConfig, sendSms } from "../_shared/sms_gateway.ts";
+import { getEmailSendConfig, sendEmail } from "../_shared/email_send.ts";
+import { getBrevoSendConfig, sendBrevoEmail } from "../_shared/brevo_send.ts";
+import { buildBrandedEmailHtml } from "../_shared/branded_email.ts";
+import { brandSmsText, brandWhatsAppText } from "../_shared/message_branding.ts";
+import { getWhatsAppCloudConfig, sendWhatsAppText } from "../_shared/whatsapp_cloud.ts";
+import { submitWahaCandidate, type WahaConfig } from "../_shared/waha_transport.ts";
+import { validWahaIdentity } from "../_shared/waha_identity.ts";
+
+type PaynowFlow = "local_checkout" | "payment_link";
+type PaynowLinkChannel = "whatsapp" | "sms" | "email";
+type PaynowLinkDelivery = {
+  channel: PaynowLinkChannel;
+  recipient: string;
+  status: "sent" | "provider_unconfigured" | "failed";
+  message: string;
+};
+
+function normalizeZwPhoneE164(raw: string): string | null {
+  const cleaned = raw.trim().replace(/[\s\-()]/g, "");
+  if (/^07\d{8}$/.test(cleaned)) return `+263${cleaned.slice(1)}`;
+  if (/^2637\d{8}$/.test(cleaned)) return `+${cleaned}`;
+  if (/^\+[1-9]\d{7,14}$/.test(cleaned)) return cleaned;
+  return null;
+}
+
+function readOptionalWahaLinkConfig(): WahaConfig | null {
+  const origin = Deno.env.get("WAHA_ORIGIN")?.trim() ?? "";
+  const apiKey = Deno.env.get("WAHA_API_KEY")?.trim() ?? "";
+  const session = Deno.env.get("WAHA_SESSION")?.trim() ?? "";
+  const accountId = Deno.env.get("WAHA_ACCOUNT_ID")?.trim() ?? "";
+  if (!origin || !apiKey || !session || !accountId) return null;
+  const candidate: WahaConfig = { origin, apiKey, session, accountId };
+  if (!validWahaIdentity(candidate)) return null;
+  try {
+    const url = new URL(origin);
+    if (
+      url.protocol !== "https:" || url.username || url.password ||
+      url.pathname !== "/" || url.search || url.hash
+    ) return null;
+  } catch {
+    return null;
+  }
+  return Object.freeze(candidate);
+}
+
+async function dispatchPaymentLink(opts: {
+  channel: PaynowLinkChannel;
+  recipient: string;
+  checkoutUrl: string;
+  amountText: string;
+  reference: string;
+}): Promise<PaynowLinkDelivery> {
+  const { channel, recipient, checkoutUrl, amountText, reference } = opts;
+  const body =
+    `Complete your Nissan GTR Auto payment of ${amountText} (Ref: ${reference}) securely via Paynow: ${checkoutUrl}`;
+
+  if (channel === "sms") {
+    const cfg = getSmsGatewayConfig();
+    if (!cfg) {
+      return {
+        channel,
+        recipient,
+        status: "provider_unconfigured",
+        message: "SMS gateway is not configured on this server. Share or open the payment link manually.",
+      };
+    }
+    try {
+      await sendSms(cfg, recipient, brandSmsText(body));
+      return {
+        channel,
+        recipient,
+        status: "sent",
+        message: `Paynow payment link sent by SMS to ${recipient}.`,
+      };
+    } catch {
+      return {
+        channel,
+        recipient,
+        status: "failed",
+        message: "SMS could not be sent automatically. Copy or send the payment link manually.",
+      };
+    }
+  }
+
+  if (channel === "whatsapp") {
+    const wahaCfg = readOptionalWahaLinkConfig();
+    if (wahaCfg) {
+      try {
+        const res = await submitWahaCandidate(
+          wahaCfg,
+          {
+            recipient,
+            purpose: "requested_update",
+            consentVerified: true,
+            content: { kind: "text", text: brandWhatsAppText(body) },
+          },
+          fetch,
+          () => Promise.resolve(true),
+          15000,
+        );
+        if (res.disposition === "submitted") {
+          return {
+            channel,
+            recipient,
+            status: "sent",
+            message: `Paynow payment link sent by WhatsApp to ${recipient}.`,
+          };
+        }
+        return {
+          channel,
+          recipient,
+          status: "failed",
+          message: "WhatsApp could not send the link automatically. Open WhatsApp or copy the link manually.",
+        };
+      } catch {
+        return {
+          channel,
+          recipient,
+          status: "failed",
+          message: "WhatsApp could not send the link automatically. Open WhatsApp or copy the link manually.",
+        };
+      }
+    }
+    const waCfg = getWhatsAppCloudConfig();
+    if (!waCfg) {
+      return {
+        channel,
+        recipient,
+        status: "provider_unconfigured",
+        message: "WhatsApp sending is not configured on this server. Use Open WhatsApp or copy the link.",
+      };
+    }
+    try {
+      await sendWhatsAppText(waCfg, recipient, brandWhatsAppText(body));
+      return {
+        channel,
+        recipient,
+        status: "sent",
+        message: `Paynow payment link sent by WhatsApp to ${recipient}.`,
+      };
+    } catch {
+      return {
+        channel,
+        recipient,
+        status: "failed",
+        message: "WhatsApp could not send the link automatically. Open WhatsApp or copy the link manually.",
+      };
+    }
+  }
+
+  const subject = `Nissan GTR Auto — Paynow payment link (${amountText})`;
+  const html = buildBrandedEmailHtml({
+    title: "Complete your Paynow payment",
+    bodyText:
+      `Please complete your payment of ${amountText} for reference ${reference} using the secure Paynow portal.\n\nIf the button below does not open, copy this link into your browser:\n${checkoutUrl}`,
+    actionLabel: "Pay with Paynow",
+    actionUrl: checkoutUrl,
+    footerNote: "You can pay as a guest on the secure Paynow checkout page.",
+  });
+  const resendCfg = getEmailSendConfig();
+  if (resendCfg) {
+    try {
+      await sendEmail(resendCfg, { to: recipient, subject, text: body, html });
+      return {
+        channel,
+        recipient,
+        status: "sent",
+        message: `Paynow payment link emailed to ${recipient}.`,
+      };
+    } catch {
+      return {
+        channel,
+        recipient,
+        status: "failed",
+        message: "Email could not be sent automatically. Copy the link or open your email app.",
+      };
+    }
+  }
+  const brevoCfg = getBrevoSendConfig();
+  if (brevoCfg) {
+    try {
+      await sendBrevoEmail(brevoCfg, { to: recipient, subject, text: body, html });
+      return {
+        channel,
+        recipient,
+        status: "sent",
+        message: `Paynow payment link emailed to ${recipient}.`,
+      };
+    } catch {
+      return {
+        channel,
+        recipient,
+        status: "failed",
+        message: "Email could not be sent automatically. Copy the link or open your email app.",
+      };
+    }
+  }
+  return {
+    channel,
+    recipient,
+    status: "provider_unconfigured",
+    message: "Email sending is not configured on this server. Copy the link or use Open Email.",
+  };
+}
 
 function runtimeClient(){return createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});}
 
@@ -331,23 +536,59 @@ export async function handle(req: Request): Promise<Response> {
       authname,
       phone,
       checkout_mode = "hosted",
+      paynow_flow,
+      link_channel,
+      link_recipient,
     } = body ?? {};
     const customerOrderRef = commerce_order_id ?? sales_invoice_id ?? null;
 
     if (checkout_mode !== "hosted" && checkout_mode !== "mobile_express") {
       return jsonResponse({ error: "Unsupported Paynow checkout_mode" }, 400, cors);
     }
+    let resolvedFlow: PaynowFlow | null = null;
+    if (paynow_flow != null && paynow_flow !== "") {
+      if (paynow_flow !== "local_checkout" && paynow_flow !== "payment_link") {
+        return jsonResponse({ error: "Unsupported paynow_flow" }, 400, cors);
+      }
+      resolvedFlow = paynow_flow;
+    }
+    let resolvedLinkChannel: PaynowLinkChannel | null = null;
+    let resolvedLinkRecipient: string | null = null;
+    if (resolvedFlow === "payment_link") {
+      if (link_channel !== "whatsapp" && link_channel !== "sms" && link_channel !== "email") {
+        return jsonResponse({ error: "link_channel must be whatsapp, sms, or email" }, 400, cors);
+      }
+      const rawRecipient = typeof link_recipient === "string" ? link_recipient.trim() : "";
+      if (link_channel === "email") {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawRecipient)) {
+          return jsonResponse({ error: "Valid email address required for Paynow payment link" }, 400, cors);
+        }
+        resolvedLinkRecipient = rawRecipient;
+      } else {
+        const e164 = normalizeZwPhoneE164(rawRecipient);
+        if (!e164) {
+          return jsonResponse(
+            { error: "Valid phone number (07XXXXXXXX or +2637XXXXXXXX) required for Paynow payment link" },
+            400,
+            cors,
+          );
+        }
+        resolvedLinkRecipient = e164;
+      }
+      resolvedLinkChannel = link_channel;
+    }
+    const effectiveMethod = method || (pos_commerce_order_id && resolvedFlow ? "visa" : "");
     const isMobileExpress = checkout_mode === "mobile_express";
     const expressPhone = typeof (phone ?? authphone) === "string"
       ? String(phone ?? authphone).trim()
       : "";
     const expressEmail = typeof authemail === "string" ? authemail.trim() : "";
 
-    if (!method) {
+    if (!effectiveMethod) {
       return jsonResponse({ error: "method required" }, 400, cors);
     }
     if (isMobileExpress) {
-      if (method !== "ecocash" && method !== "onemoney") {
+      if (effectiveMethod !== "ecocash" && effectiveMethod !== "onemoney") {
         return jsonResponse(
           { error: "Mobile Express Checkout supports ecocash or onemoney only" },
           400,
@@ -410,7 +651,7 @@ export async function handle(req: Request): Promise<Response> {
     }
     const { data, error } = guestIntent ? {data:guestIntent,error:null} : pos_split_leg_id
       ? await supabase.rpc("create_pos_split_paynow_intent", {
-        p_leg_id: pos_split_leg_id, p_method: method,
+        p_leg_id: pos_split_leg_id, p_method: effectiveMethod,
         p_external_ref: `PN-SPLIT-${pos_split_leg_id}`,
         p_settlement_currency: settlement_currency ?? null,
         p_settlement_amount: settlement_amount ?? null,
@@ -419,7 +660,7 @@ export async function handle(req: Request): Promise<Response> {
       })
       : pos_commerce_order_id
       ? await supabase.rpc("create_pos_paynow_intent", {
-        p_order_id: pos_commerce_order_id, p_method: method,
+        p_order_id: pos_commerce_order_id, p_method: effectiveMethod,
         p_external_ref: external_ref ?? `PN-POS-${crypto.randomUUID()}`,
         p_settlement_currency: settlement_currency ?? null,
         p_settlement_amount: settlement_amount ?? null,
@@ -429,7 +670,7 @@ export async function handle(req: Request): Promise<Response> {
       : customerOrderRef
       ? await supabase.rpc("create_customer_paynow_intent", {
           p_sales_invoice_id: customerOrderRef,
-          p_method: method,
+          p_method: effectiveMethod,
           p_external_ref: external_ref ?? null,
           p_amount: amount ?? null,
           p_settlement_currency: settlement_currency ?? null,
@@ -439,7 +680,7 @@ export async function handle(req: Request): Promise<Response> {
         })
       : await supabase.rpc("create_paynow_intent", {
           p_external_ref: external_ref,
-          p_method: method,
+          p_method: effectiveMethod,
           p_amount: amount,
           p_currency: currency,
           p_exchange_rate: exchange_rate,
@@ -461,11 +702,23 @@ export async function handle(req: Request): Promise<Response> {
         typeof return_url === "string" && return_url.trim()
           ? stubCheckoutUrl(return_url.trim(), "paynow", intentId)
           : null;
+      const stubLinkDelivery: PaynowLinkDelivery | null =
+        resolvedFlow === "payment_link" && resolvedLinkChannel && resolvedLinkRecipient
+          ? {
+            channel: resolvedLinkChannel,
+            recipient: resolvedLinkRecipient,
+            status: "provider_unconfigured",
+            message: "Local stub payment link created.",
+          }
+          : null;
       return jsonResponse(
         {
           intent_id: data,
           status: "pending",
           checkout_url: checkoutUrl,
+          paynow_flow: resolvedFlow,
+          link_delivery: stubLinkDelivery,
+          message: stubLinkDelivery?.message ?? null,
           return_url: typeof return_url === "string" ? return_url : null,
           cancel_url: typeof cancel_url === "string" ? cancel_url : null,
           stub: true,
@@ -590,7 +843,7 @@ export async function handle(req: Request): Promise<Response> {
             returnurl: browserReturn,
             resulturl: resultUrl,
             authemail: expressEmail,
-            method: method as MobileMethod,
+            method: effectiveMethod as MobileMethod,
             phone: expressPhone,
             merchanttrace: merchantTrace!,
           },
@@ -634,6 +887,8 @@ export async function handle(req: Request): Promise<Response> {
         );
       }
 
+      // Keep local_checkout and payment_link free of forced auth fields so payers can enter details as guests.
+      const isGuestHostedFlow = resolvedFlow === "local_checkout" || resolvedFlow === "payment_link";
       const initiated = await initiatePaynowTransaction({
         ...merchant,
         reference: intent.external_ref,
@@ -644,16 +899,19 @@ export async function handle(req: Request): Promise<Response> {
             : `Invoice payment ${intent.external_ref}`,
         returnurl: browserReturn,
         resulturl: resultUrl,
-        authemail:
-          typeof authemail === "string" && authemail.trim()
+        authemail: isGuestHostedFlow
+          ? undefined
+          : typeof authemail === "string" && authemail.trim()
             ? authemail.trim()
             : undefined,
-        authphone:
-          typeof authphone === "string" && authphone.trim()
+        authphone: resolvedFlow === "local_checkout"
+          ? undefined
+          : typeof authphone === "string" && authphone.trim()
             ? authphone.trim()
             : undefined,
-        authname:
-          typeof authname === "string" && authname.trim()
+        authname: resolvedFlow === "local_checkout"
+          ? undefined
+          : typeof authname === "string" && authname.trim()
             ? authname.trim()
             : undefined,
       });
@@ -669,11 +927,24 @@ export async function handle(req: Request): Promise<Response> {
         state:"ready", checkout_url:checkout.href, poll_url:poll.href, updated_at:new Date().toISOString(),
       }).eq("intent_id",intentId).eq("state","initiating").select("intent_id").maybeSingle();
       if (stored || !saved) throw new Error("Could not persist provider session");
+      const linkDelivery: PaynowLinkDelivery | null =
+        resolvedFlow === "payment_link" && resolvedLinkChannel && resolvedLinkRecipient
+          ? await dispatchPaymentLink({
+            channel: resolvedLinkChannel,
+            recipient: resolvedLinkRecipient,
+            checkoutUrl: checkout.href,
+            amountText: `${settlement.currency === "ZIG" ? "ZiG" : "USD"} ${formatMoney2(settlement.amount)}`,
+            reference: intent.external_ref,
+          })
+          : null;
       return jsonResponse(
         {
           intent_id: data,
           status: "pending",
           checkout_url: initiated.browserurl,
+          paynow_flow: resolvedFlow,
+          link_delivery: linkDelivery,
+          message: linkDelivery?.message ?? null,
           // poll_url stays server-side only (webhook poll confirm).
           return_url: browserReturn,
           cancel_url: typeof cancel_url === "string" ? cancel_url : null,

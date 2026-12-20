@@ -605,10 +605,21 @@ export function createPreviewPosGateway(): PosGateway {
         resolveAt: digits.endsWith("9") ? Number.POSITIVE_INFINITY : Date.now() + 5_000,
         outcome: digits.endsWith("0") ? "failed" : "settled",
       });
+      const linkDelivery =
+        provider === "paynow" && params.paynowFlow === "payment_link" && params.linkChannel && params.linkRecipient
+          ? {
+            channel: params.linkChannel,
+            recipient: params.linkRecipient.trim(),
+            status: "sent" as const,
+            message: `Preview: Paynow payment link queued via ${params.linkChannel} to ${params.linkRecipient.trim()}.`,
+          }
+          : null;
       return ok({
         intentId: o.intentId!,
         checkoutUrl: provider === "paynow" ? `https://www.paynow.co.zw/payment/preview/${o.intentId}` : null,
-        message: provider === "ecocash" ? `PIN request sent to ${params.msisdn}.` : null,
+        message: linkDelivery?.message ?? (provider === "ecocash" ? `PIN request sent to ${params.msisdn}.` : null),
+        paynowFlow: provider === "paynow" ? params.paynowFlow ?? null : null,
+        linkDelivery,
       });
     },
     cancelCheckout: (orderId) => {

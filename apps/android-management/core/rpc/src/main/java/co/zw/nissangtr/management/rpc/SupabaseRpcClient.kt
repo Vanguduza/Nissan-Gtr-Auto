@@ -3012,7 +3012,16 @@ class SupabaseRpcClient(
         "Provider unreachable."
     }
 
-    override suspend fun startPosProviderPayment(orderId: String, provider: String, msisdn: String?, method: String?, returnUrl: String): PosProviderStart {
+    override suspend fun startPosProviderPayment(
+        orderId: String,
+        provider: String,
+        msisdn: String?,
+        method: String?,
+        returnUrl: String,
+        paynowFlow: String?,
+        linkChannel: String?,
+        linkRecipient: String?,
+    ): PosProviderStart {
         val body = buildJsonObject {
             put("pos_commerce_order_id", orderId)
             put("channel", "pos")
@@ -3020,10 +3029,18 @@ class SupabaseRpcClient(
             if (provider == "ecocash") {
                 put("payer_msisdn", msisdn ?: "")
             } else {
-                put("method", method ?: "ecocash")
+                val guestHosted = provider == "paynow" && (paynowFlow == "local_checkout" || paynowFlow == "payment_link")
+                put("method", method ?: if (provider == "paynow") "visa" else "ecocash")
                 put("return_url", returnUrl)
                 put("cancel_url", returnUrl)
-                if (!msisdn.isNullOrBlank()) {
+                if (provider == "paynow" && !paynowFlow.isNullOrBlank()) {
+                    put("paynow_flow", paynowFlow)
+                    if (paynowFlow == "payment_link") {
+                        if (!linkChannel.isNullOrBlank()) put("link_channel", linkChannel)
+                        if (!linkRecipient.isNullOrBlank()) put("link_recipient", linkRecipient)
+                    }
+                }
+                if (!guestHosted && !msisdn.isNullOrBlank()) {
                     put("phone", msisdn)
                     put("authphone", msisdn)
                 }

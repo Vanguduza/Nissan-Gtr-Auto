@@ -16,6 +16,8 @@ import co.zw.nissangtr.pos.domain.model.InvoiceSummary
 import co.zw.nissangtr.pos.domain.model.ManagerCredentials
 import co.zw.nissangtr.pos.domain.model.Money
 import co.zw.nissangtr.pos.domain.model.ParkedSale
+import co.zw.nissangtr.pos.domain.model.PaynowFlow
+import co.zw.nissangtr.pos.domain.model.PaynowLinkChannel
 import co.zw.nissangtr.pos.domain.model.QuoteChannel
 import co.zw.nissangtr.pos.domain.model.Quotation
 import co.zw.nissangtr.pos.domain.model.ReceiptContacts
@@ -317,7 +319,15 @@ interface ReserveCheckoutGateway {
     suspend fun settle(orderId: String, paymentRequestId: String, tenders: List<TenderLine>): PosResult<CheckoutResult>
     /** Why each provider cannot be offered now (null = available). */
     suspend fun providerAvailability(): PosResult<Map<DigitalProvider, String?>>
-    suspend fun startProvider(orderId: String, provider: DigitalProvider, msisdn: String?, method: ProviderMethod?): PosResult<ProviderStart>
+    suspend fun startProvider(
+        orderId: String,
+        provider: DigitalProvider,
+        msisdn: String?,
+        method: ProviderMethod?,
+        paynowFlow: PaynowFlow? = null,
+        linkChannel: PaynowLinkChannel? = null,
+        linkRecipient: String? = null,
+    ): PosResult<ProviderStart>
     /** Releases the reservation and unlocks the sale; refused while money is in flight. */
     suspend fun cancel(orderId: String, reason: String): PosResult<Unit>
     /** On account for a registered customer with credit; the server checks limit, hold and currency. */
@@ -335,7 +345,15 @@ interface ReserveCheckoutGateway {
         override suspend fun status(orderId: String) = refused
         override suspend fun settle(orderId: String, paymentRequestId: String, tenders: List<TenderLine>) = refused
         override suspend fun providerAvailability(): PosResult<Map<DigitalProvider, String?>> = PosResult.Ok(emptyMap())
-        override suspend fun startProvider(orderId: String, provider: DigitalProvider, msisdn: String?, method: ProviderMethod?) = refused
+        override suspend fun startProvider(
+            orderId: String,
+            provider: DigitalProvider,
+            msisdn: String?,
+            method: ProviderMethod?,
+            paynowFlow: PaynowFlow?,
+            linkChannel: PaynowLinkChannel?,
+            linkRecipient: String?,
+        ) = refused
         override suspend fun cancel(orderId: String, reason: String): PosResult<Unit> = PosResult.Ok(Unit)
         override suspend fun onAccount(cartId: String, contacts: ReceiptContacts) = refused
         override suspend fun documentNumber(invoiceId: String): String? = null

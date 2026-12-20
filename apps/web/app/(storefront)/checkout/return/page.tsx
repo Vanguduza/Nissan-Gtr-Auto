@@ -12,23 +12,32 @@ export const metadata = { title: "Payment return" };
 export default async function CheckoutReturnPage({
   searchParams,
 }: {
-  searchParams: Promise<{ order?: string; invoice?: string }>;
+  searchParams: Promise<{ order?: string; invoice?: string; source?: string }>;
 }) {
   const sp = await searchParams;
   const orderRef = sp.order?.trim() || sp.invoice?.trim() || null;
+  const fromPos = sp.source?.trim() === "pos";
 
   return (
     <div className={styles.page}>
-      <h1 className={styles.title}>Checking payment status</h1>
+      <h1 className={styles.title}>{fromPos ? "Payment submitted" : "Checking payment status"}</h1>
       <p className={styles.lede}>
-        Returning from the payment provider does not confirm payment. Your order will show the confirmed status once the provider payment is verified and posted.
+        {fromPos
+          ? "You can close this tab and return to the POS counter screen. The sale will complete automatically once Paynow confirms the payment."
+          : "Returning from the payment provider does not confirm payment. Your order will show the confirmed status once the provider payment is verified and posted."}
       </p>
-      <p className={styles.muted}>
-        Do not refresh the payment provider page. You can safely leave this
-        screen and check your order.
-      </p>
+      {!fromPos && (
+        <p className={styles.muted}>
+          Do not refresh the payment provider page. You can safely leave this
+          screen and check your order.
+        </p>
+      )}
       <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
-        {orderRef ? (
+        {fromPos ? (
+          <Link href="/staff/pos" className={styles.button}>
+            Return to POS
+          </Link>
+        ) : orderRef ? (
           <Link
             href={`/account/orders/${encodeURIComponent(orderRef)}`}
             className={styles.button}
@@ -40,13 +49,15 @@ export default async function CheckoutReturnPage({
             My orders
           </Link>
         )}
-        <Link
-          href="/shop"
-          className={styles.button}
-          style={{ background: "var(--gtr-steel)" }}
-        >
-          Continue shopping
-        </Link>
+        {!fromPos && (
+          <Link
+            href="/shop"
+            className={styles.button}
+            style={{ background: "var(--gtr-steel)" }}
+          >
+            Continue shopping
+          </Link>
+        )}
       </div>
     </div>
   );
