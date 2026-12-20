@@ -1,22 +1,17 @@
 {
   "actor": "agy-tapiwa",
   "branch_at_record": "feat/pdp-review-fitment-and-pos-paynow",
-  "change_id": "447275a4df58c8a63b65",
+  "change_id": "b8edf07f8813ac73a8ea",
   "changed_files": [
-    "apps/android-management/feature/pos-data/src/main/java/co/zw/nissangtr/pos/data/RpcReserveCheckoutGateway.kt",
-    "apps/android-management/feature/pos-domain/src/main/kotlin/co/zw/nissangtr/pos/domain/gateway/Gateways.kt",
-    "apps/android-management/feature/pos-domain/src/main/kotlin/co/zw/nissangtr/pos/domain/state/PosCheckout.kt",
-    "apps/web/lib/pos/supabase-gateway.ts",
-    "supabase/functions/paynow-initiate/handler.ts"
+    "apps/android-management/feature/pos-ui/src/main/java/co/zw/nissangtr/pos/ui/common/PosDialogKit.kt",
+    "apps/android-management/feature/pos-ui/src/main/java/co/zw/nissangtr/pos/ui/sale/PosReservedPayment.kt"
   ],
-  "diff_sha256": "447275a4df58c8a63b651e790fe3a0d88ba9ff3503bcadc093798a8cfef8d944",
+  "diff_sha256": "b8edf07f8813ac73a8ea92874455b11c4d9362108f0163833bf94640adf80c7d",
   "domains": [
-    "backend",
-    "management-android",
-    "web"
+    "management-android"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-20T05:56:33.322170+00:00",
+  "recorded_at_utc": "2026-12-20T06:07:03.416132+00:00",
   "schema_version": 2,
-  "source_parent": "ca312a7fae78a4bd9b951fdca12784ed45a171a2"
+  "source_parent": "c3eabd8d4f785bfe020215ade5602136ce4e1c7b"
 }

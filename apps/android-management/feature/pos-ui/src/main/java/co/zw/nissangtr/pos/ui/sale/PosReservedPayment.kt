@@ -172,9 +172,10 @@ fun ReservedPaymentDialog(state: PosState, dispatch: (PosIntent) -> Unit) {
                 PosRowEnd { TerminalCheckButton(state, terminalAttempt, dispatch) }
             }
             co.attempt?.takeIf { co.inFlight }?.let { attempt ->
-                if (attempt.provider == DigitalProvider.Paynow && attempt.paynowFlow == PaynowFlow.LocalCheckout && !attempt.checkoutUrl.isNullOrBlank()) {
-                    LaunchedEffect(attempt.intentId, attempt.checkoutUrl) {
-                        runCatching { uriHandler.openUri(attempt.checkoutUrl) }
+                val localCheckoutUrl = attempt.checkoutUrl?.takeIf { it.isNotBlank() }
+                if (attempt.provider == DigitalProvider.Paynow && attempt.paynowFlow == PaynowFlow.LocalCheckout && localCheckoutUrl != null) {
+                    LaunchedEffect(attempt.intentId, localCheckoutUrl) {
+                        runCatching { uriHandler.openUri(localCheckoutUrl) }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -268,7 +269,7 @@ fun ReservedPaymentDialog(state: PosState, dispatch: (PosIntent) -> Unit) {
                             PaynowLinkChannel.Sms -> stringResource(R.string.pos_paynow_recipient_sms)
                         },
                         value = linkRecipient,
-                        onValueChange = { linkRecipient = it },
+                        onChange = { linkRecipient = it },
                         placeholder = if (linkChannel == PaynowLinkChannel.Email) "customer@example.com" else "+26377…",
                         keyboard = if (linkChannel == PaynowLinkChannel.Email) KeyboardType.Email else KeyboardType.Phone,
                         modifier = Modifier.fillMaxWidth(),
@@ -597,11 +598,12 @@ private fun ProviderWaiting(
             PosText(stringResource(R.string.pos_co_waiting, providerLabel), PosTheme.type.bodyPrimary.copy(fontWeight = FontWeight.SemiBold), palette.textPrimary)
             if (checkoutUrl != null) PosText(stringResource(R.string.pos_co_scan_to_pay), PosTheme.type.bodySecondary, palette.textSecondary)
             message?.takeIf { it != "no_answer" && it != "captured_unfinished" }?.let { PosText(it, PosTheme.type.bodySecondary, palette.textMuted) }
-            if (provider == DigitalProvider.Paynow && !checkoutUrl.isNullOrBlank()) {
+            val openPaynowUrl = checkoutUrl?.takeIf { it.isNotBlank() }
+            if (provider == DigitalProvider.Paynow && openPaynowUrl != null) {
                 PosPaynowButton(
                     label = stringResource(R.string.pos_paynow_open_checkout),
                     enabled = true,
-                    onClick = { onOpenPaynow(checkoutUrl) },
+                    onClick = { onOpenPaynow(openPaynowUrl) },
                 )
             }
             SoftButton(stringResource(R.string.pos_co_check_now), null, enabled = true, onClick = onCheck, modifier = Modifier.widthIn(max = 180.dp))
