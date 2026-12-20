@@ -89,8 +89,9 @@ class CartViewModel(
         _state.update { it.copy(selectedWarehouseId = warehouseId, error = null) }
         if (cart == null || cart.fulfillmentMode != FulfillmentMode.IMMEDIATE) return
         viewModelScope.launch {
-            if (cart.checkoutOrderId != null) {
-                val unlock = runCatching { rpc.cancelCustomerCommerceOrder(cart.checkoutOrderId) }
+            val checkoutOrderId = cart.checkoutOrderId
+            if (checkoutOrderId != null) {
+                val unlock = runCatching { rpc.cancelCustomerCommerceOrder(checkoutOrderId) }
                 val unlockState = unlock.getOrNull()
                 if (unlock.isFailure) {
                     _state.update {
