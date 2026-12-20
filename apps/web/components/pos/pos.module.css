@@ -475,7 +475,7 @@
   height: 88px;
   margin-bottom: 6px;
   border-radius: var(--gtr-radius-sm);
-  background: var(--gtr-color-neutral-canvas);
+  background: var(--gtr-color-brand-white);
   color: var(--pos-muted);
   overflow: hidden;
 }

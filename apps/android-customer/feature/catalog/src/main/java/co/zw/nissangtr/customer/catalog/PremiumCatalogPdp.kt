@@ -79,16 +79,18 @@ fun PremiumCatalogPdp(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 88.dp),
         ) {
+            val hasPhoto = !photo.isNullOrBlank()
+            val heroIconTint = if (hasPhoto) Color(0xFF15181F) else GtrPremiumColors.TextPrimary
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(300.dp)
-                    .background(GtrPremiumColors.SurfaceRaised),
+                    .background(if (hasPhoto) Color.White else GtrPremiumColors.SurfaceRaised),
             ) {
                 ShopRemoteImage(
                     url = photo,
                     contentDescription = product.name,
-                    modifier = Modifier.fillMaxSize().padding(20.dp),
+                    modifier = Modifier.fillMaxSize().padding(if (hasPhoto) 12.dp else 20.dp),
                     contentScale = ContentScale.Fit,
                     placeholderLabel = "Product photo unavailable",
                 )
@@ -99,7 +101,7 @@ fun PremiumCatalogPdp(
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowBack,
                         "Back",
-                        tint = GtrPremiumColors.TextPrimary,
+                        tint = heroIconTint,
                     )
                 }
                 IconButton(
@@ -109,7 +111,7 @@ fun PremiumCatalogPdp(
                     Icon(
                         if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                         "Wishlist",
-                        tint = if (liked) GtrPremiumColors.RedBright else GtrPremiumColors.TextPrimary,
+                        tint = if (liked) GtrPremiumColors.RedBright else heroIconTint,
                     )
                 }
             }

@@ -840,8 +840,10 @@ struct ShopImageGalleryStrip: View {
                             ShopRemoteImage(
                                 url: url,
                                 placeholderLabel: "\(index + 1)",
-                                selected: selected == key
+                                selected: selected == key,
+                                contentMode: .fit
                             )
+                            .background(Color.white)
                             .frame(width: 56, height: 56)
                         }
                         .buttonStyle(.plain)
@@ -935,7 +937,14 @@ struct ShopProductGalleryHero: View {
                     .padding()
             } else {
                 let idx = min(max(selectedIndex, 0), imageUrls.count - 1)
-                ShopRemoteImage(url: imageUrls[idx], placeholderLabel: heroLabel)
+                ShopRemoteImage(
+                    url: imageUrls[idx],
+                    placeholderLabel: heroLabel,
+                    contentMode: .fit
+                )
+                .padding(12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.white)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

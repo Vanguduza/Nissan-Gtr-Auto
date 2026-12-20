@@ -526,11 +526,12 @@ fun PremiumProductCard(
         border = androidx.compose.foundation.BorderStroke(LocalGtrPalette.current.productCardBorderWidth.dp, LocalGtrPalette.current.productCardBorder),
     ) {
         Column(Modifier.fillMaxSize()) {
+            val hasPhoto = !imageUrl.isNullOrBlank()
             Box(
                 Modifier
                     .fillMaxWidth()
                     .height(GtrPremiumDimens.ProductImageHeight)
-                    .background(GtrPremiumColors.SurfaceSoft)
+                    .background(if (hasPhoto) Color.White else GtrPremiumColors.SurfaceSoft)
             ) {
                 ShopRemoteImage(
                     url = imageUrl,
@@ -546,7 +547,7 @@ fun PremiumProductCard(
                     Icon(
                         if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                         "Wishlist",
-                        tint = if (liked) GtrPremiumColors.RedBright else GtrPremiumColors.TextPrimary,
+                        tint = if (liked) GtrPremiumColors.RedBright else if (hasPhoto) Color(0xFF15181F) else GtrPremiumColors.TextPrimary,
                     )
                 }
             }

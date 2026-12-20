@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -235,16 +236,17 @@ internal fun StorefrontCarouselRail(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        val slideImageUrl = ProductImageStorage.publicUrl(slide.imagePath)
                         Box(
                             Modifier
                                 .width(92.dp)
                                 .height(84.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(GtrPremiumColors.SurfaceSoft),
+                                .background(if (!slideImageUrl.isNullOrBlank()) Color.White else GtrPremiumColors.SurfaceSoft),
                             contentAlignment = Alignment.Center,
                         ) {
                             ShopRemoteImage(
-                                url = ProductImageStorage.publicUrl(slide.imagePath),
+                                url = slideImageUrl,
                                 contentDescription = slide.name,
                                 modifier = Modifier.fillMaxSize().padding(4.dp),
                                 contentScale = ContentScale.Fit,
