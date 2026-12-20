@@ -4,6 +4,8 @@ import co.zw.nissangtr.pos.domain.error.PosError
 import co.zw.nissangtr.pos.domain.model.DigitalProvider
 import co.zw.nissangtr.pos.domain.model.Money
 import co.zw.nissangtr.pos.domain.model.PaymentStatus
+import co.zw.nissangtr.pos.domain.model.PaynowFlow
+import co.zw.nissangtr.pos.domain.model.PaynowLinkChannel
 import co.zw.nissangtr.pos.domain.model.PickupOrder
 import co.zw.nissangtr.pos.domain.model.ProviderAttempt
 import co.zw.nissangtr.pos.domain.model.ProviderMethod

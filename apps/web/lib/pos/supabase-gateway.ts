@@ -24,6 +24,9 @@ import type {
   VehicleVariant,
   Governed,
   PaymentStatus,
+  PaynowFlow,
+  PaynowLinkChannel,
+  PaynowLinkDelivery,
   SplitSession,
   SplitRecoveryItem,
   CardTerminal,
@@ -1207,20 +1210,20 @@ export function createSupabasePosGateway(client: SupabaseClient): PosGateway {
       }
       if (!payload || typeof payload.intent_id !== "string") return { ok: false, error: "The payment request was not sent." };
       const rawDelivery = payload.link_delivery as Record<string, unknown> | null | undefined;
-      const linkDelivery =
+      const linkDelivery: PaynowLinkDelivery | null =
         rawDelivery &&
         (rawDelivery.channel === "whatsapp" || rawDelivery.channel === "sms" || rawDelivery.channel === "email") &&
         typeof rawDelivery.recipient === "string" &&
         (rawDelivery.status === "sent" || rawDelivery.status === "provider_unconfigured" || rawDelivery.status === "failed") &&
         typeof rawDelivery.message === "string"
           ? {
-            channel: rawDelivery.channel,
+            channel: rawDelivery.channel as PaynowLinkChannel,
             recipient: rawDelivery.recipient,
-            status: rawDelivery.status,
+            status: rawDelivery.status as PaynowLinkDelivery["status"],
             message: rawDelivery.message,
           }
           : null;
-      const paynowFlow =
+      const paynowFlow: PaynowFlow | null =
         payload.paynow_flow === "local_checkout" || payload.paynow_flow === "payment_link"
           ? payload.paynow_flow
           : params.paynowFlow ?? null;

@@ -1,16 +1,22 @@
 {
   "actor": "agy-tapiwa",
   "branch_at_record": "feat/pdp-review-fitment-and-pos-paynow",
-  "change_id": "f4f8935fb7fc8b27a7de",
+  "change_id": "447275a4df58c8a63b65",
   "changed_files": [
-    "package.json"
+    "apps/android-management/feature/pos-data/src/main/java/co/zw/nissangtr/pos/data/RpcReserveCheckoutGateway.kt",
+    "apps/android-management/feature/pos-domain/src/main/kotlin/co/zw/nissangtr/pos/domain/gateway/Gateways.kt",
+    "apps/android-management/feature/pos-domain/src/main/kotlin/co/zw/nissangtr/pos/domain/state/PosCheckout.kt",
+    "apps/web/lib/pos/supabase-gateway.ts",
+    "supabase/functions/paynow-initiate/handler.ts"
   ],
-  "diff_sha256": "f4f8935fb7fc8b27a7de9439164d9bff365df2e933a972a66b1e28e85a45d214",
+  "diff_sha256": "447275a4df58c8a63b651e790fe3a0d88ba9ff3503bcadc093798a8cfef8d944",
   "domains": [
-    "repository"
+    "backend",
+    "management-android",
+    "web"
   ],
   "intent": "automatic-file-level-record",
-  "recorded_at_utc": "2026-12-20T05:14:30.886109+00:00",
+  "recorded_at_utc": "2026-12-20T05:56:33.322170+00:00",
   "schema_version": 2,
-  "source_parent": "c2cc450bbf9fdc53890d7ddcb67544a7ef18074c"
+  "source_parent": "ca312a7fae78a4bd9b951fdca12784ed45a171a2"
 }

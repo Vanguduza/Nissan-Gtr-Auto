@@ -16,6 +16,8 @@ import co.zw.nissangtr.pos.domain.model.InvoiceSummary
 import co.zw.nissangtr.pos.domain.model.ManagerCredentials
 import co.zw.nissangtr.pos.domain.model.Money
 import co.zw.nissangtr.pos.domain.model.ParkedSale
+import co.zw.nissangtr.pos.domain.model.PaynowFlow
+import co.zw.nissangtr.pos.domain.model.PaynowLinkChannel
 import co.zw.nissangtr.pos.domain.model.QuoteChannel
 import co.zw.nissangtr.pos.domain.model.Quotation
 import co.zw.nissangtr.pos.domain.model.ReceiptContacts

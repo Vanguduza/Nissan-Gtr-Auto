@@ -130,7 +130,8 @@ async function dispatchPaymentLink(opts: {
             content: { kind: "text", text: brandWhatsAppText(body) },
           },
           fetch,
-          AbortSignal.timeout(15000),
+          () => Promise.resolve(true),
+          15000,
         );
         if (res.disposition === "submitted") {
           return {
